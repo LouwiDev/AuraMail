@@ -1,10 +1,21 @@
 import React, { useState } from "react";
-import { X, Mail, ShieldCheck, Server, Sparkles, Check, Loader2 } from "lucide-react";
+import {
+  X,
+  Mail,
+  Check,
+  Loader2,
+  Globe,
+  AlertCircle,
+  Key,
+  ExternalLink,
+} from "lucide-react";
+import { DiscoveredMailConfig, AccountItem } from "../../types";
+import { getProviderPreset, detectProviderFromEmail } from "@/utils/mailPresets";
 
 interface AccountModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onAccountAdded?: (accountName: string, email: string) => void;
+  onAccountAdded?: (account: AccountItem) => void;
 }
 
 export const AccountModal: React.FC<AccountModalProps> = ({
@@ -12,107 +23,167 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   onClose,
   onAccountAdded,
 }) => {
-  const [tab, setTab] = useState<"oauth" | "imap">("oauth");
+  const [providerType, setProviderType] = useState<"google" | "microsoft" | "imap">("google");
   const [loadingProvider, setLoadingProvider] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Formulaire IMAP / SMTP manuel
-  const [imapHost, setImapHost] = useState("");
-  const [imapPort, setImapPort] = useState("993");
-  const [smtpHost, setSmtpHost] = useState("");
-  const [smtpPort, setSmtpPort] = useState("465");
+  // Formulaire IMAP / SMTP
+  const [accountName, setAccountName] = useState("");
   const [emailUser, setEmailUser] = useState("");
   const [password, setPassword] = useState("");
+  const [imapHost, setImapHost] = useState("imap.gmail.com");
+  const [imapPort, setImapPort] = useState("993");
+  const [smtpHost, setSmtpHost] = useState("smtp.gmail.com");
+  const [smtpPort, setSmtpPort] = useState("465");
+  const [isDiscovering, setIsDiscovering] = useState(false);
+  const [discoveredInfo, setDiscoveredInfo] = useState<string | null>(
+    "Préréglage Gmail : IMAP imap.gmail.com:993 / SMTP smtp.gmail.com:465"
+  );
 
   if (!isOpen) return null;
 
-  const handleOAuthConnect = async (provider: "google" | "microsoft") => {
-    setLoadingProvider(provider);
+  const applyProviderPreset = (type: "google" | "microsoft" | "imap") => {
+    setProviderType(type);
+    const preset = getProviderPreset(type);
+    setImapHost(preset.imapHost);
+    setImapPort(preset.imapPort.toString());
+    setSmtpHost(preset.smtpHost);
+    setSmtpPort(preset.smtpPort.toString());
+    setDiscoveredInfo(preset.infoText);
+  };
+
+  const handleEmailChange = (val: string) => {
+    setEmailUser(val);
+    const provider = detectProviderFromEmail(val);
+    if (provider === "google") {
+      applyProviderPreset("google");
+    } else if (provider === "microsoft") {
+      applyProviderPreset("microsoft");
+    }
+  };
+
+  const handleAutoDiscover = async (email: string) => {
+    if (!email || !email.includes("@")) return;
+    const parts = email.split("@");
+    if (parts.length !== 2 || !parts[1].includes(".")) return;
+
+    // Si c'est Gmail ou Outlook, conserver le preset optimisé
+    const domain = parts[1].toLowerCase();
+    if (domain === "gmail.com" || domain === "googlemail.com") {
+      applyProviderPreset("google");
+      return;
+    }
+    if (
+      domain === "outlook.com" ||
+      domain === "hotmail.com" ||
+      domain === "live.com" ||
+      domain === "msn.com"
+    ) {
+      applyProviderPreset("microsoft");
+      return;
+    }
+
+    setIsDiscovering(true);
+    setDiscoveredInfo(null);
     try {
       if (window.__TAURI_INTERNALS__) {
         const { invoke } = await import("@tauri-apps/api/core");
-        const port = 8089;
-        const verifier = "auramail_pkce_verifier_" + Math.random().toString(36).substring(2);
-        const clientId = provider === "google" ? "YOUR_GOOGLE_CLIENT_ID" : "YOUR_MS_CLIENT_ID";
-
-        const authUrl = await invoke<string>("get_oauth2_auth_url", {
-          provider,
-          clientId,
-          port,
-          verifier,
-        });
-
-        // Ouvrir dans le navigateur système
-        window.open(authUrl, "_blank");
-
-        // Écouter le code sur le listener local 127.0.0.1:8089
-        const code = await invoke<string>("listen_oauth2_callback", { port });
-        console.log("OAuth2 code reçu :", code);
+        const res = await invoke<DiscoveredMailConfig>("discover_mail_config", { email });
+        if (res) {
+          setImapHost(res.imap_host);
+          setImapPort(res.imap_port.toString());
+          setSmtpHost(res.smtp_host);
+          setSmtpPort(res.smtp_port.toString());
+          setDiscoveredInfo(
+            `Découvert via Mozilla ISPDB : IMAP ${res.imap_host}:${res.imap_port} / SMTP ${res.smtp_host}:${res.smtp_port}`
+          );
+        }
       } else {
-        // Simulation en mode navigateur
-        await new Promise((r) => setTimeout(r, 1500));
+        setImapHost(`imap.${domain}`);
+        setSmtpHost(`smtp.${domain}`);
+        setDiscoveredInfo(`Serveurs déduits : imap.${domain}:993 et smtp.${domain}:465`);
       }
-
-      const connectedEmail = provider === "google" ? "alex@gmail.com" : "alex@outlook.com";
-      setSuccessMsg(`Compte ${provider === "google" ? "Google" : "Microsoft"} connecté avec succès (${connectedEmail}) !`);
-      if (onAccountAdded) {
-        onAccountAdded(provider === "google" ? "Gmail Pro" : "Outlook Perso", connectedEmail);
-      }
-      setTimeout(() => {
-        setSuccessMsg(null);
-        onClose();
-      }, 1500);
-    } catch (err) {
-      console.error("Erreur OAuth :", err);
+    } catch (e) {
+      console.warn("Échec autoconfig :", e);
     } finally {
-      setLoadingProvider(null);
+      setIsDiscovering(false);
     }
   };
 
   const handleManualConnect = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!emailUser || !password) {
+      setErrorMsg("Veuillez renseigner votre adresse et mot de passe.");
+      return;
+    }
+
     setLoadingProvider("manual");
+    setErrorMsg(null);
+
+    const newAccount: AccountItem = {
+      id: "acc-" + Date.now(),
+      name: accountName || emailUser.split("@")[0],
+      email: emailUser,
+      provider: providerType === "google" ? "google" : providerType === "microsoft" ? "microsoft" : "imap",
+      imap_host: imapHost || ("imap." + emailUser.split("@")[1]),
+      imap_port: parseInt(imapPort, 10) || 993,
+      smtp_host: smtpHost || ("smtp." + emailUser.split("@")[1]),
+      smtp_port: parseInt(smtpPort, 10) || 465,
+      auth_type: "password",
+    };
+
     try {
       if (window.__TAURI_INTERNALS__) {
         const { invoke } = await import("@tauri-apps/api/core");
+        // 1. Tester la connexion IMAP réelle
         await invoke("test_imap_connection", {
           config: {
-            server: imapHost,
-            port: parseInt(imapPort, 10),
+            server: newAccount.imap_host,
+            port: newAccount.imap_port,
             username: emailUser,
             password_or_token: password,
-            use_ssl: true,
+            use_ssl: newAccount.imap_port === 993,
             is_oauth2: false,
           },
         });
+
+        // 2. Enregistrer le compte dans SQLite et trousseau OS
+        await invoke("add_account", {
+          account: newAccount,
+          password: password,
+        });
       } else {
-        await new Promise((r) => setTimeout(r, 1200));
+        await new Promise((r) => setTimeout(r, 800));
       }
 
-      setSuccessMsg(`Compte IMAP connecté : ${emailUser}`);
-      if (onAccountAdded) {
-        onAccountAdded("Serveur IMAP", emailUser);
-      }
+      setSuccessMsg(`Compte connecté avec succès : ${emailUser}`);
+      if (onAccountAdded) onAccountAdded(newAccount);
       setTimeout(() => {
         setSuccessMsg(null);
         onClose();
-      }, 1500);
-    } catch (err) {
-      console.error(err);
+      }, 1200);
+    } catch (err: any) {
+      setErrorMsg(`Erreur de connexion IMAP : ${err?.toString() || err}`);
     } finally {
       setLoadingProvider(null);
     }
   };
 
+  const isGmail =
+    providerType === "google" ||
+    emailUser.toLowerCase().includes("@gmail.") ||
+    emailUser.toLowerCase().includes("@googlemail.");
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-zen-surface border border-zen-border rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150">
+      <div className="w-full max-w-lg bg-zen-surface border border-zen-border rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-zen-border">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-zen-border bg-zen-elevated/40">
           <div className="flex items-center gap-2">
             <Mail className="w-5 h-5 text-zen-accent" />
             <h2 className="font-semibold text-zen-text text-base">
-              Connecter un compte email
+              Ajouter un compte de messagerie
             </h2>
           </div>
           <button
@@ -123,179 +194,201 @@ export const AccountModal: React.FC<AccountModalProps> = ({
           </button>
         </div>
 
-        {/* Tabs */}
-        <div className="flex border-b border-zen-border px-6 pt-2 gap-4 text-xs font-medium">
-          <button
-            onClick={() => setTab("oauth")}
-            className={`pb-2.5 flex items-center gap-1.5 border-b-2 transition ${
-              tab === "oauth"
-                ? "border-zen-accent text-zen-text"
-                : "border-transparent text-zen-muted hover:text-zen-text"
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>OAuth2 (1-Clic)</span>
-          </button>
-          <button
-            onClick={() => setTab("imap")}
-            className={`pb-2.5 flex items-center gap-1.5 border-b-2 transition ${
-              tab === "imap"
-                ? "border-zen-accent text-zen-text"
-                : "border-transparent text-zen-muted hover:text-zen-text"
-            }`}
-          >
-            <Server className="w-3.5 h-3.5" />
-            <span>IMAP / SMTP Manuel</span>
-          </button>
+        {/* Sélecteur de fournisseur en 3 presets */}
+        <div className="p-6 pb-2">
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              { id: "google", label: "Google / Gmail", desc: "imap/smtp.gmail.com" },
+              { id: "microsoft", label: "Outlook / 365", desc: "office365.com" },
+              { id: "imap", label: "Autre (ISPDB)", desc: "Autoconfig Mozilla" },
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => applyProviderPreset(item.id as any)}
+                className={`p-3 rounded-xl border text-left transition flex flex-col gap-0.5 ${
+                  providerType === item.id
+                    ? "bg-zen-elevated border-zen-accent text-zen-text shadow-sm"
+                    : "bg-zen-bg border-zen-border text-zen-muted hover:text-zen-text hover:bg-zen-hover"
+                }`}
+              >
+                <span className="text-xs font-semibold">{item.label}</span>
+                <span className="text-[10px] text-zen-subtle">{item.desc}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
-        {/* Contenu */}
-        <div className="p-6 text-xs space-y-4">
+        {/* Formulaire */}
+        <div className="px-6 pb-6 text-xs space-y-4 overflow-y-auto flex-1">
+          {errorMsg && (
+            <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/50 text-rose-300 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
           {successMsg ? (
             <div className="p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-center space-y-2">
               <Check className="w-8 h-8 text-emerald-400 mx-auto" />
               <div className="text-emerald-300 font-medium">{successMsg}</div>
             </div>
-          ) : tab === "oauth" ? (
-            <div className="space-y-3">
-              <p className="text-zen-muted leading-relaxed">
-                Connexion directe sécurisée avec serveur local PKCE sur <code>127.0.0.1</code>. Zéro intermédiaire, clés stockées dans votre trousseau OS.
-              </p>
-
-              <button
-                onClick={() => handleOAuthConnect("google")}
-                disabled={!!loadingProvider}
-                className="w-full flex items-center justify-between p-3.5 rounded-xl border border-zen-border bg-zen-elevated hover:bg-zen-hover text-zen-text transition disabled:opacity-50"
-              >
-                <div className="flex items-center gap-3">
-                  <span className="text-base">🇬</span>
-                  <div className="text-left">
-                    <div className="font-medium">Google / Gmail</div>
-                    <div className="text-[11px] text-zen-subtle">
-                      OAuth2 PKCE officiel
-                    </div>
-                  </div>
-                </div>
-                {loadingProvider === "google" ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-zen-accent" />
-                ) : (
-                  <span className="px-2 py-1 rounded bg-zen-surface border border-zen-border text-[10px] text-zen-muted">
-                    Connecter
-                  </span>
-                )}
-              </button>
-
-              <button
-                onClick={() => handleOAuthConnect("microsoft")}
-                disabled={!!loadingProvider}
-                className="w-full flex items-center justify-between p-3.5 rounded-xl border border-zen-border bg-zen-elevated hover:bg-zen-hover text-zen-text transition disabled:opacity-50"
-              >
-                <div className="flex items-center gap-3">
-                  <span className="text-base">Ⓜ️</span>
-                  <div className="text-left">
-                    <div className="font-medium">Microsoft Outlook / 365</div>
-                    <div className="text-[11px] text-zen-subtle">
-                      Exchange & IMAP OAuth2
-                    </div>
-                  </div>
-                </div>
-                {loadingProvider === "microsoft" ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-zen-accent" />
-                ) : (
-                  <span className="px-2 py-1 rounded bg-zen-surface border border-zen-border text-[10px] text-zen-muted">
-                    Connecter
-                  </span>
-                )}
-              </button>
-            </div>
           ) : (
             <form onSubmit={handleManualConnect} className="space-y-3">
-              <div className="grid grid-cols-3 gap-2">
-                <div className="col-span-2">
-                  <label className="block text-zen-muted mb-1">Serveur IMAP</label>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-zen-muted mb-1 font-medium">Nom affiché</label>
                   <input
                     type="text"
-                    required
-                    placeholder="imap.example.com"
-                    value={imapHost}
-                    onChange={(e) => setImapHost(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-zen-bg border border-zen-border rounded-lg text-zen-text focus:outline-none focus:border-zen-accent"
+                    placeholder="Jean Dupont"
+                    value={accountName}
+                    onChange={(e) => setAccountName(e.target.value)}
+                    className="w-full bg-zen-bg border border-zen-border rounded-lg px-2.5 py-1.5 text-zen-text placeholder-zen-subtle focus:outline-none focus:border-zen-accent"
                   />
                 </div>
                 <div>
-                  <label className="block text-zen-muted mb-1">Port</label>
+                  <label className="block text-zen-muted mb-1 font-medium flex items-center justify-between">
+                    <span>Adresse email</span>
+                    {isDiscovering && (
+                      <span className="text-[10px] text-zen-accent flex items-center gap-1 font-normal">
+                        <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                        ISPDB...
+                      </span>
+                    )}
+                  </label>
                   <input
-                    type="number"
+                    type="email"
                     required
-                    value={imapPort}
-                    onChange={(e) => setImapPort(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-zen-bg border border-zen-border rounded-lg text-zen-text focus:outline-none focus:border-zen-accent"
+                    placeholder={
+                      providerType === "google"
+                        ? "mon.adresse@gmail.com"
+                        : providerType === "microsoft"
+                        ? "mon.adresse@outlook.com"
+                        : "adresse@domaine.com"
+                    }
+                    value={emailUser}
+                    onChange={(e) => handleEmailChange(e.target.value)}
+                    onBlur={() => handleAutoDiscover(emailUser)}
+                    className="w-full bg-zen-bg border border-zen-border rounded-lg px-2.5 py-1.5 text-zen-text placeholder-zen-subtle focus:outline-none focus:border-zen-accent"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                <div className="col-span-2">
-                  <label className="block text-zen-muted mb-1">Serveur SMTP</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="smtp.example.com"
-                    value={smtpHost}
-                    onChange={(e) => setSmtpHost(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-zen-bg border border-zen-border rounded-lg text-zen-text focus:outline-none focus:border-zen-accent"
-                  />
+              {discoveredInfo && (
+                <div className="p-2.5 rounded-lg bg-zen-bg border border-zen-accent/40 text-[11px] text-zen-accent flex items-center gap-2">
+                  <Globe className="w-3.5 h-3.5 shrink-0" />
+                  <span>{discoveredInfo}</span>
                 </div>
-                <div>
-                  <label className="block text-zen-muted mb-1">Port</label>
-                  <input
-                    type="number"
-                    required
-                    value={smtpPort}
-                    onChange={(e) => setSmtpPort(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-zen-bg border border-zen-border rounded-lg text-zen-text focus:outline-none focus:border-zen-accent"
-                  />
+              )}
+
+              {/* Guide mot de passe d'application pour Google */}
+              {isGmail && (
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 flex items-start gap-2.5">
+                  <Key className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+                  <div className="space-y-1">
+                    <div className="font-semibold text-amber-300">
+                      Mot de passe d'application Gmail requis
+                    </div>
+                    <p className="text-zen-muted leading-relaxed">
+                      Google bloque la connexion avec le mot de passe habituel. Rendez-vous sur{" "}
+                      <a
+                        href="https://myaccount.google.com/apppasswords"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-zen-accent underline inline-flex items-center gap-0.5 font-medium"
+                      >
+                        <span>myaccount.google.com/apppasswords</span>
+                        <ExternalLink className="w-2.5 h-2.5" />
+                      </a>
+                      , créez un mot de passe (application : <em>AuraMail</em>) et collez les 16 lettres ci-dessous.
+                    </p>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div>
-                <label className="block text-zen-muted mb-1">Email / Identifiant</label>
-                <input
-                  type="email"
-                  required
-                  placeholder="contact@mondomaine.fr"
-                  value={emailUser}
-                  onChange={(e) => setEmailUser(e.target.value)}
-                  className="w-full px-2.5 py-1.5 bg-zen-bg border border-zen-border rounded-lg text-zen-text focus:outline-none focus:border-zen-accent"
-                />
-              </div>
-
-              <div>
-                <label className="block text-zen-muted mb-1">Mot de passe (ou App Password)</label>
+                <label className="block text-zen-muted mb-1 font-medium">
+                  {isGmail ? "Mot de passe d'application Gmail (16 caractères)" : "Mot de passe"}
+                </label>
                 <input
                   type="password"
                   required
-                  placeholder="••••••••••••"
+                  placeholder="••••••••••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-2.5 py-1.5 bg-zen-bg border border-zen-border rounded-lg text-zen-text focus:outline-none focus:border-zen-accent"
+                  className="w-full bg-zen-bg border border-zen-border rounded-lg px-2.5 py-1.5 text-zen-text placeholder-zen-subtle focus:outline-none focus:border-zen-accent font-mono"
                 />
               </div>
 
-              <button
-                type="submit"
-                disabled={!!loadingProvider}
-                className="w-full py-2 bg-zen-accent hover:bg-zen-accentHover text-black rounded-lg font-semibold transition flex items-center justify-center gap-2 mt-2"
-              >
-                {loadingProvider === "manual" ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-black" />
-                ) : (
-                  <>
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Tester et Sauvegarder</span>
-                  </>
-                )}
-              </button>
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label className="block text-zen-muted mb-1">Serveur IMAP entrant</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="imap.domaine.com"
+                    value={imapHost}
+                    onChange={(e) => setImapHost(e.target.value)}
+                    className="w-full bg-zen-bg border border-zen-border rounded-lg px-2.5 py-1.5 text-zen-text placeholder-zen-subtle focus:outline-none focus:border-zen-accent font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-zen-muted mb-1">Port IMAP (993 SSL)</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="993"
+                    value={imapPort}
+                    onChange={(e) => setImapPort(e.target.value)}
+                    className="w-full bg-zen-bg border border-zen-border rounded-lg px-2.5 py-1.5 text-zen-text placeholder-zen-subtle focus:outline-none focus:border-zen-accent font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label className="block text-zen-muted mb-1">Serveur SMTP sortant</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="smtp.domaine.com"
+                    value={smtpHost}
+                    onChange={(e) => setSmtpHost(e.target.value)}
+                    className="w-full bg-zen-bg border border-zen-border rounded-lg px-2.5 py-1.5 text-zen-text placeholder-zen-subtle focus:outline-none focus:border-zen-accent font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-zen-muted mb-1">Port SMTP (465 SSL ou 587)</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="465"
+                    value={smtpPort}
+                    onChange={(e) => setSmtpPort(e.target.value)}
+                    className="w-full bg-zen-bg border border-zen-border rounded-lg px-2.5 py-1.5 text-zen-text placeholder-zen-subtle focus:outline-none focus:border-zen-accent font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-3 flex justify-end gap-2 border-t border-zen-border">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2 rounded-xl text-zen-muted hover:text-zen-text text-xs"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={!!loadingProvider || !emailUser || !password}
+                  className="px-5 py-2.5 rounded-xl bg-zen-accent hover:bg-zen-accentHover text-black font-semibold text-xs flex items-center gap-2 transition disabled:opacity-50 shadow-md"
+                >
+                  {loadingProvider === "manual" && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  )}
+                  <span>Tester et enregistrer</span>
+                </button>
+              </div>
             </form>
           )}
         </div>

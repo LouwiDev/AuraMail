@@ -11,6 +11,8 @@ import {
   Bot,
   Command,
   Compass,
+  PenSquare,
+  UserPlus,
 } from "lucide-react";
 import { Workspace } from "../../types";
 import { WorkspaceSwitcher } from "../workspace/WorkspaceSwitcher";
@@ -26,6 +28,9 @@ interface ZenSidebarProps {
   onOpenSettings: () => void;
   onOpenCommandPalette?: () => void;
   onOpenOnboarding?: () => void;
+  onOpenCompose?: () => void;
+  onOpenAddAccount?: () => void;
+  folderCounts?: Record<string, number>;
 }
 
 export const ZenSidebar: React.FC<ZenSidebarProps> = ({
@@ -39,13 +44,16 @@ export const ZenSidebar: React.FC<ZenSidebarProps> = ({
   onOpenSettings,
   onOpenCommandPalette,
   onOpenOnboarding,
+  onOpenCompose,
+  onOpenAddAccount,
+  folderCounts = {},
 }) => {
   const folders = [
-    { id: "inbox", label: "Boîte de réception", icon: Inbox, count: 12 },
-    { id: "starred", label: "Épinglés", icon: Star, count: 3 },
-    { id: "sent", label: "Envoyés", icon: Send },
-    { id: "archive", label: "Archives", icon: Archive },
-    { id: "trash", label: "Corbeille", icon: Trash2 },
+    { id: "inbox", label: "Boîte de réception", icon: Inbox, count: folderCounts["inbox"] },
+    { id: "starred", label: "Épinglés", icon: Star, count: folderCounts["starred"] },
+    { id: "sent", label: "Envoyés", icon: Send, count: folderCounts["sent"] },
+    { id: "archive", label: "Archives", icon: Archive, count: folderCounts["archive"] },
+    { id: "trash", label: "Corbeille", icon: Trash2, count: folderCounts["trash"] },
   ];
 
   const aiSmartViews = [
@@ -80,6 +88,22 @@ export const ZenSidebar: React.FC<ZenSidebarProps> = ({
         </button>
       </div>
 
+      {/* Bouton Nouveau Message (Compose façon Thunderbird) */}
+      {onOpenCompose && (
+        <div className="p-2 border-b border-zen-border/60">
+          <button
+            onClick={onOpenCompose}
+            title="Écrire un nouveau message"
+            className={`w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-zen-accent hover:bg-zen-accentHover text-black font-semibold text-xs transition shadow-sm ${
+              isCollapsed ? "px-0" : ""
+            }`}
+          >
+            <PenSquare className="w-4 h-4 shrink-0" />
+            {!isCollapsed && <span>Écrire un message</span>}
+          </button>
+        </div>
+      )}
+
       {/* Switcher de Workspaces */}
       <WorkspaceSwitcher
         workspaces={workspaces}
@@ -88,7 +112,7 @@ export const ZenSidebar: React.FC<ZenSidebarProps> = ({
         isCollapsed={isCollapsed}
       />
 
-      {/* Navigation Principale */}
+      {/* Navigation Principale des Dossiers */}
       <div className="flex-1 overflow-y-auto px-2 py-3 flex flex-col gap-1">
         {folders.map((folder) => {
           const Icon = folder.icon;
@@ -108,8 +132,10 @@ export const ZenSidebar: React.FC<ZenSidebarProps> = ({
               {!isCollapsed && (
                 <>
                   <span className="truncate flex-1 text-left">{folder.label}</span>
-                  {folder.count && (
-                    <span className="text-xs text-zen-subtle">{folder.count}</span>
+                  {typeof folder.count === "number" && folder.count > 0 && (
+                    <span className="text-xs px-1.5 py-0.2 rounded-full bg-zen-elevated text-zen-subtle font-mono">
+                      {folder.count}
+                    </span>
                   )}
                 </>
               )}
@@ -148,13 +174,26 @@ export const ZenSidebar: React.FC<ZenSidebarProps> = ({
         </div>
       </div>
 
-      {/* Footer avec Palette de commande & Paramètres */}
+      {/* Footer avec Palette de commande, Comptes & Paramètres */}
       <div className="p-2 border-t border-zen-border flex flex-col gap-1">
+        {onOpenAddAccount && (
+          <button
+            onClick={onOpenAddAccount}
+            title="Ajouter un compte email"
+            className={`flex items-center gap-2.5 w-full p-2 rounded-lg text-xs text-zen-muted hover:text-zen-text hover:bg-zen-hover transition ${
+              isCollapsed ? "justify-center" : ""
+            }`}
+          >
+            <UserPlus className="w-4 h-4 shrink-0 text-zen-subtle" />
+            {!isCollapsed && <span>Ajouter un compte</span>}
+          </button>
+        )}
+
         {onOpenCommandPalette && (
           <button
             onClick={onOpenCommandPalette}
             title="Palette de commandes (Ctrl+K)"
-            className={`flex items-center gap-2.5 w-full p-2 rounded-lg text-sm text-zen-muted hover:text-zen-text hover:bg-zen-hover transition ${
+            className={`flex items-center gap-2.5 w-full p-2 rounded-lg text-xs text-zen-muted hover:text-zen-text hover:bg-zen-hover transition ${
               isCollapsed ? "justify-center" : "justify-between"
             }`}
           >
@@ -174,7 +213,7 @@ export const ZenSidebar: React.FC<ZenSidebarProps> = ({
           <button
             onClick={onOpenOnboarding}
             title="Guide de démarrage & Bienvenue"
-            className={`flex items-center gap-2.5 w-full p-2 rounded-lg text-sm text-zen-muted hover:text-zen-text hover:bg-zen-hover transition ${
+            className={`flex items-center gap-2.5 w-full p-2 rounded-lg text-xs text-zen-muted hover:text-zen-text hover:bg-zen-hover transition ${
               isCollapsed ? "justify-center" : ""
             }`}
           >
@@ -186,7 +225,7 @@ export const ZenSidebar: React.FC<ZenSidebarProps> = ({
         <button
           onClick={onOpenSettings}
           title="Paramètres IA & Comptes"
-          className={`flex items-center gap-2.5 w-full p-2 rounded-lg text-sm text-zen-muted hover:text-zen-text hover:bg-zen-hover transition ${
+          className={`flex items-center gap-2.5 w-full p-2 rounded-lg text-xs text-zen-muted hover:text-zen-text hover:bg-zen-hover transition ${
             isCollapsed ? "justify-center" : ""
           }`}
         >

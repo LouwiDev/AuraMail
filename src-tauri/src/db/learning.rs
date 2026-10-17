@@ -175,3 +175,98 @@ pub async fn clear_learning_data(pool: &DbPool) -> Result<(), String> {
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn create_test_pool() -> DbPool {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+
+        sqlx::query(
+            r#"
+            CREATE TABLE ai_corrections (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                email_id TEXT NOT NULL,
+                sender TEXT NOT NULL,
+                subject_keywords TEXT,
+                original_category TEXT NOT NULL,
+                corrected_category TEXT NOT NULL,
+                original_priority INTEGER NOT NULL,
+                corrected_priority INTEGER NOT NULL,
+                user_note TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE ai_learned_rules (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                workspace_id TEXT NOT NULL,
+                rule_text TEXT NOT NULL,
+                confidence REAL NOT NULL,
+                sample_count INTEGER NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            "#,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        pool
+    }
+
+    #[tokio::test]
+    async fn test_save_correction_and_rules() {
+        let pool = create_test_pool().await;
+
+        let entry = CorrectionEntry {
+            id: None,
+            email_id: "mail-123".to_string(),
+            sender: "test@domain.com".to_string(),
+            subject_keywords: "urgent invoice".to_string(),
+            original_category: "promotions".to_string(),
+            corrected_category: "urgent".to_string(),
+            original_priority: 1,
+            corrected_priority: 5,
+            user_note: Some("Facture critique".to_string()),
+            created_at: None,
+        };
+
+        save_correction(&pool, &entry).await.expect("Save correction 1 doit réussir");
+
+        // 1 seule correction : pas encore de règle synthétisée (seuil = 2)
+        let rules_1 = get_all_learned_rules(&pool, "default").await.expect("Récupération règles");
+        assert_eq!(rules_1.len(), 0);
+
+        // Deuxième correction similaire : seuil de 2 atteint -> création automatique de la règle
+        let entry2 = CorrectionEntry {
+            id: None,
+            email_id: "mail-124".to_string(),
+            sender: "test@domain.com".to_string(),
+            subject_keywords: "urgent invoice 2".to_string(),
+            original_category: "promotions".to_string(),
+            corrected_category: "urgent".to_string(),
+            original_priority: 1,
+            corrected_priority: 5,
+            user_note: Some("Deuxième facture".to_string()),
+            created_at: None,
+        };
+        save_correction(&pool, &entry2).await.expect("Save correction 2 doit réussir");
+
+        let corrections = get_relevant_corrections(&pool, "test@domain.com", "urgent invoice", 5)
+            .await
+            .expect("Récupération corrections");
+        assert_eq!(corrections.len(), 2);
+
+        let rules = get_all_learned_rules(&pool, "default").await.expect("Récupération règles");
+        assert_eq!(rules.len(), 1);
+        assert_eq!(rules[0].sample_count, 2);
+        assert!(rules[0].confidence > 0.0);
+
+        clear_learning_data(&pool).await.expect("Clear data");
+        let rules_after = get_all_learned_rules(&pool, "default").await.expect("Après clear");
+        assert_eq!(rules_after.len(), 0);
+    }
+}

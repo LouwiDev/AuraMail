@@ -12,16 +12,19 @@ import {
   SlidersHorizontal,
   Bot,
   Zap,
-  ShieldCheck,
   Loader2,
   X,
+  Globe,
+  Key,
+  ExternalLink,
 } from "lucide-react";
-import { AISettings } from "../../types";
+import { AISettings, DiscoveredMailConfig } from "../../types";
+import { getProviderPreset, detectProviderFromEmail } from "@/utils/mailPresets";
 
 interface OnboardingWizardProps {
   isOpen: boolean;
   onClose: () => void;
-  onFinishOnboarding: (accountAdded?: { name: string; email: string }, aiConfig?: Partial<AISettings>) => void;
+  onFinishOnboarding: (accountAdded?: { id: string; name: string; email: string }, aiConfig?: Partial<AISettings>) => void;
 }
 
 export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
@@ -32,7 +35,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
 
   // Étape 2 : Compte
-  const [accountType, setAccountType] = useState<"google" | "microsoft" | "imap">("google");
+  const [accountType, setAccountType] = useState<"google" | "microsoft" | "imap">("imap");
   const [accountName, setAccountName] = useState("");
   const [emailAddress, setEmailAddress] = useState("");
   const [password, setPassword] = useState("");
@@ -40,8 +43,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [imapPort, setImapPort] = useState("993");
   const [smtpHost, setSmtpHost] = useState("");
   const [smtpPort, setSmtpPort] = useState("465");
+  const [isDiscovering, setIsDiscovering] = useState(false);
+  const [discoveredInfo, setDiscoveredInfo] = useState<string | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
-  const [connectedAccount, setConnectedAccount] = useState<{ name: string; email: string } | null>(null);
+  const [connectError, setConnectError] = useState<string | null>(null);
+  const [connectedAccount, setConnectedAccount] = useState<{ id: string; name: string; email: string } | null>(null);
 
   // Étape 3 : IA
   const [selectedProvider, setSelectedProvider] = useState<"ollama" | "claude" | "gemini" | "openai_compatible" | "none">("ollama");
@@ -51,72 +57,124 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
   if (!isOpen) return null;
 
-  const handleOAuthConnect = async (provider: "google" | "microsoft") => {
-    setIsConnecting(true);
+  const applyProviderPreset = (type: "google" | "microsoft" | "imap") => {
+    setAccountType(type);
+    const preset = getProviderPreset(type);
+    setImapHost(preset.imapHost);
+    setImapPort(preset.imapPort.toString());
+    setSmtpHost(preset.smtpHost);
+    setSmtpPort(preset.smtpPort.toString());
+    setDiscoveredInfo(preset.infoText);
+  };
+
+  const handleEmailChange = (val: string) => {
+    setEmailAddress(val);
+    const provider = detectProviderFromEmail(val);
+    if (provider === "google") {
+      setAccountType("google");
+      const preset = getProviderPreset("google");
+      setImapHost(preset.imapHost);
+      setImapPort(preset.imapPort.toString());
+      setSmtpHost(preset.smtpHost);
+      setSmtpPort(preset.smtpPort.toString());
+      setDiscoveredInfo(preset.infoText);
+    } else if (provider === "microsoft") {
+      setAccountType("microsoft");
+      const preset = getProviderPreset("microsoft");
+      setImapHost(preset.imapHost);
+      setImapPort(preset.imapPort.toString());
+      setSmtpHost(preset.smtpHost);
+      setSmtpPort(preset.smtpPort.toString());
+      setDiscoveredInfo(preset.infoText);
+    }
+  };
+
+  // Découverte automatique des serveurs via Mozilla ISPDB (Thunderbird Autoconfig)
+  const handleAutoDiscover = async (email: string) => {
+    if (!email || !email.includes("@")) return;
+    const parts = email.split("@");
+    if (parts.length !== 2 || !parts[1].includes(".")) return;
+
+    setIsDiscovering(true);
+    setDiscoveredInfo(null);
     try {
       if (window.__TAURI_INTERNALS__) {
         const { invoke } = await import("@tauri-apps/api/core");
-        const port = 8089;
-        const verifier = "auramail_pkce_" + Math.random().toString(36).substring(2);
-        const clientId = provider === "google" ? "YOUR_GOOGLE_CLIENT_ID" : "YOUR_MS_CLIENT_ID";
-
-        const authUrl = await invoke<string>("get_oauth2_auth_url", {
-          provider,
-          clientId,
-          port,
-          verifier,
-        });
-
-        window.open(authUrl, "_blank");
-        await invoke<string>("listen_oauth2_callback", { port });
+        const res = await invoke<DiscoveredMailConfig>("discover_mail_config", { email });
+        if (res) {
+          setImapHost(res.imap_host);
+          setImapPort(res.imap_port.toString());
+          setSmtpHost(res.smtp_host);
+          setSmtpPort(res.smtp_port.toString());
+          setDiscoveredInfo(
+            `Découvert via Mozilla ISPDB : IMAP ${res.imap_host}:${res.imap_port} / SMTP ${res.smtp_host}:${res.smtp_port}`
+          );
+        }
       } else {
-        await new Promise((r) => setTimeout(r, 1200));
+        const domain = parts[1].toLowerCase();
+        setImapHost(`imap.${domain}`);
+        setSmtpHost(`smtp.${domain}`);
+        setDiscoveredInfo(`Serveurs déduits : imap.${domain}:993 et smtp.${domain}:465`);
       }
-
-      const connected = {
-        name: provider === "google" ? "Compte Google" : "Compte Outlook",
-        email: provider === "google" ? "utilisateur@gmail.com" : "utilisateur@outlook.com",
-      };
-      setConnectedAccount(connected);
     } catch (e) {
-      console.warn("Connexion OAuth2 annulée ou simulée :", e);
-      setConnectedAccount({
-        name: provider === "google" ? "Compte Google" : "Compte Outlook",
-        email: provider === "google" ? "utilisateur@gmail.com" : "utilisateur@outlook.com",
-      });
+      console.warn("Échec autoconfig :", e);
     } finally {
-      setIsConnecting(false);
+      setIsDiscovering(false);
     }
   };
 
   const handleManualImapConnect = async () => {
-    if (!emailAddress) return;
+    if (!emailAddress || !password) {
+      setConnectError("Veuillez renseigner votre adresse et mot de passe.");
+      return;
+    }
     setIsConnecting(true);
+    setConnectError(null);
+
+    const accountId = "acc-" + Date.now();
+    const displayName = accountName || emailAddress.split("@")[0];
+
     try {
       if (window.__TAURI_INTERNALS__) {
         const { invoke } = await import("@tauri-apps/api/core");
+        // 1. Tester la connexion
         await invoke("test_imap_connection", {
           config: {
-            host: imapHost || "imap." + emailAddress.split("@")[1],
-            port: parseInt(imapPort) || 993,
+            server: imapHost || ("imap." + emailAddress.split("@")[1]),
+            port: parseInt(imapPort, 10) || 993,
             username: emailAddress,
-            password: password,
-            use_ssl: true,
+            password_or_token: password,
+            use_ssl: (parseInt(imapPort, 10) || 993) === 993,
+            is_oauth2: false,
           },
         });
+
+        // 2. Enregistrer le compte en SQLite
+        await invoke("add_account", {
+          account: {
+            id: accountId,
+            name: displayName,
+            email: emailAddress,
+            provider: "imap",
+            imap_host: imapHost || ("imap." + emailAddress.split("@")[1]),
+            imap_port: parseInt(imapPort, 10) || 993,
+            smtp_host: smtpHost || ("smtp." + emailAddress.split("@")[1]),
+            smtp_port: parseInt(smtpPort, 10) || 465,
+            auth_type: "password",
+          },
+          password: password,
+        });
       } else {
-        await new Promise((r) => setTimeout(r, 1000));
+        await new Promise((r) => setTimeout(r, 800));
       }
+
       setConnectedAccount({
-        name: accountName || emailAddress.split("@")[0],
+        id: accountId,
+        name: displayName,
         email: emailAddress,
       });
-    } catch (e) {
-      console.warn("Test IMAP fallback :", e);
-      setConnectedAccount({
-        name: accountName || emailAddress.split("@")[0],
-        email: emailAddress,
-      });
+    } catch (err: any) {
+      setConnectError(`Échec de connexion : ${err?.toString() || err}`);
     } finally {
       setIsConnecting(false);
     }
@@ -150,7 +208,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   Setup
                 </span>
               </div>
-              <p className="text-[11px] text-zen-muted">Configuration initiale & découverte</p>
+              <p className="text-[11px] text-zen-muted">Configuration initiale & découverte automatique</p>
             </div>
           </div>
 
@@ -174,7 +232,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
           <button
             onClick={onClose}
-            title="Fermer et explorer l'application"
+            title="Fermer"
             className="p-1.5 rounded-lg text-zen-muted hover:text-zen-text hover:bg-zen-hover transition"
           >
             <X className="w-4 h-4" />
@@ -195,7 +253,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   Bienvenue dans AuraMail
                 </h1>
                 <p className="text-sm text-zen-muted leading-relaxed">
-                  Le client email de nouvelle génération inspiré par Zen Browser : épuré, ultra-rapide et respectueux de votre vie privée.
+                  Le client email de nouvelle génération inspiré par Zen Browser : épuré, ultra-rapide, direct et respectueux de votre vie privée.
                 </p>
               </div>
 
@@ -207,7 +265,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   </div>
                   <div className="font-semibold text-xs text-zen-text">Zéro Intermédiaire</div>
                   <div className="text-[11px] text-zen-muted leading-normal">
-                    Connexion directe IMAP/SMTP & OAuth2. Vos identifiants restent stockés dans le trousseau de votre OS.
+                    Protocoles IMAP/SMTP natifs avec autoconfig Mozilla ISPDB et trousseau OS sécurisé.
                   </div>
                 </div>
 
@@ -217,7 +275,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   </div>
                   <div className="font-semibold text-xs text-zen-text">Triage & Apprentissage</div>
                   <div className="text-[11px] text-zen-muted leading-normal">
-                    Résumés instantanés et apprentissage au fil de vos corrections via Ollama local ou cloud BYOK.
+                    Analyse en direct et apprentissage adaptatif continu stocké localement en SQLite.
                   </div>
                 </div>
 
@@ -227,24 +285,18 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   </div>
                   <div className="font-semibold text-xs text-zen-text">Zen & Clavier</div>
                   <div className="text-[11px] text-zen-muted leading-normal">
-                    Palette Ctrl+K, barre rétractable, contraste pur noir et blanc et personnalisation CSS en direct.
+                    Palette universelle Ctrl+K, barre latérale rétractable et vue épurée sans distraction.
                   </div>
                 </div>
               </div>
 
-              <div className="pt-4 flex flex-col sm:flex-row items-center gap-3 w-full">
+              <div className="pt-4 flex items-center justify-center w-full">
                 <button
                   onClick={() => setStep(2)}
-                  className="w-full sm:flex-1 py-2.5 px-4 rounded-xl bg-zen-accent hover:bg-zen-accentHover text-black font-semibold text-sm flex items-center justify-center gap-2 transition shadow-md"
+                  className="w-full sm:w-auto px-8 py-3 rounded-xl bg-zen-accent hover:bg-zen-accentHover text-black font-semibold text-sm flex items-center justify-center gap-2 transition shadow-md"
                 >
-                  <span>Configurer mon compte</span>
+                  <span>Configurer mon compte de messagerie</span>
                   <ArrowRight className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={handleComplete}
-                  className="w-full sm:w-auto py-2.5 px-4 rounded-xl bg-zen-elevated hover:bg-zen-hover border border-zen-border text-zen-muted hover:text-zen-text text-sm transition"
-                >
-                  Explorer avec les e-mails de démo
                 </button>
               </div>
             </div>
@@ -258,7 +310,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   Connectez votre messagerie
                 </h2>
                 <p className="text-xs text-zen-muted">
-                  Comme dans Thunderbird, vos e-mails sont synchronisés directement entre votre serveur et votre machine.
+                  Comme dans Thunderbird, vos e-mails sont échangés directement entre votre serveur et votre machine.
                 </p>
               </div>
 
@@ -277,21 +329,28 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     onClick={() => setConnectedAccount(null)}
                     className="text-xs text-zen-muted hover:text-zen-text underline"
                   >
-                    Changer
+                    Changer de compte
                   </button>
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {/* Sélecteur de type */}
+                  {connectError && (
+                    <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/50 text-rose-300 text-xs">
+                      {connectError}
+                    </div>
+                  )}
+
+                  {/* Sélecteur de type rapide */}
                   <div className="grid grid-cols-3 gap-2">
                     {[
-                      { id: "google", label: "Google", desc: "Gmail / G-Suite" },
-                      { id: "microsoft", label: "Outlook", desc: "365 / Hotmail" },
-                      { id: "imap", label: "IMAP / SMTP", desc: "Standard / Perso" },
+                      { id: "google", label: "Google / Gmail", desc: "imap/smtp.gmail.com" },
+                      { id: "microsoft", label: "Outlook / 365", desc: "office365.com" },
+                      { id: "imap", label: "Autre (ISPDB)", desc: "Autoconfig automatique" },
                     ].map((item) => (
                       <button
                         key={item.id}
-                        onClick={() => setAccountType(item.id as any)}
+                        type="button"
+                        onClick={() => applyProviderPreset(item.id as any)}
                         className={`p-3 rounded-xl border text-left transition flex flex-col gap-1 ${
                           accountType === item.id
                             ? "bg-zen-elevated border-zen-accent text-zen-text"
@@ -304,124 +363,141 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     ))}
                   </div>
 
-                  {/* Vue Google & Microsoft */}
-                  {(accountType === "google" || accountType === "microsoft") && (
-                    <div className="p-6 rounded-xl bg-zen-elevated/50 border border-zen-border flex flex-col items-center text-center gap-4">
-                      <div className="w-12 h-12 rounded-xl bg-zen-bg border border-zen-border flex items-center justify-center text-zen-text">
-                        <ShieldCheck className="w-6 h-6 text-zen-accent" />
-                      </div>
+                  {/* Formulaire universel pré-rempli */}
+                  <div className="space-y-3 p-4 rounded-xl bg-zen-elevated/40 border border-zen-border text-xs">
+                    <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <div className="text-sm font-medium text-zen-text">
-                          Connexion sécurisée OAuth2 PKCE
-                        </div>
-                        <p className="text-xs text-zen-muted max-w-sm mt-1">
-                          Un serveur éphémère local intercepte l'autorisation sans aucun relais tiers dans le cloud.
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => handleOAuthConnect(accountType)}
-                        disabled={isConnecting}
-                        className="py-2.5 px-6 rounded-xl bg-zen-accent hover:bg-zen-accentHover text-black font-semibold text-xs flex items-center gap-2 transition disabled:opacity-50"
-                      >
-                        {isConnecting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                        <span>Se connecter avec {accountType === "google" ? "Google" : "Microsoft"}</span>
-                      </button>
-                    </div>
-                  )}
-
-                  {/* Vue IMAP / SMTP Standard */}
-                  {accountType === "imap" && (
-                    <div className="space-y-3 p-4 rounded-xl bg-zen-elevated/40 border border-zen-border text-xs">
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-zen-muted mb-1 font-medium">Nom complet</label>
-                          <input
-                            type="text"
-                            placeholder="Alexandre Martin"
-                            value={accountName}
-                            onChange={(e) => setAccountName(e.target.value)}
-                            className="w-full bg-zen-bg border border-zen-border rounded-lg px-2.5 py-1.5 text-zen-text placeholder-zen-subtle focus:outline-none focus:border-zen-accent"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-zen-muted mb-1 font-medium">Adresse email</label>
-                          <input
-                            type="email"
-                            placeholder="alexandre@domaine.fr"
-                            value={emailAddress}
-                            onChange={(e) => setEmailAddress(e.target.value)}
-                            className="w-full bg-zen-bg border border-zen-border rounded-lg px-2.5 py-1.5 text-zen-text placeholder-zen-subtle focus:outline-none focus:border-zen-accent"
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-zen-muted mb-1 font-medium">Mot de passe / Token d'application</label>
+                        <label className="block text-zen-muted mb-1 font-medium">Nom affiché</label>
                         <input
-                          type="password"
-                          placeholder="••••••••••••••••"
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
+                          type="text"
+                          placeholder="Jean Dupont"
+                          value={accountName}
+                          onChange={(e) => setAccountName(e.target.value)}
                           className="w-full bg-zen-bg border border-zen-border rounded-lg px-2.5 py-1.5 text-zen-text placeholder-zen-subtle focus:outline-none focus:border-zen-accent"
                         />
                       </div>
-
-                      <div className="grid grid-cols-2 gap-3 pt-1">
-                        <div>
-                          <label className="block text-zen-muted mb-1">Serveur entrant IMAP</label>
-                          <input
-                            type="text"
-                            placeholder="imap.domaine.fr"
-                            value={imapHost}
-                            onChange={(e) => setImapHost(e.target.value)}
-                            className="w-full bg-zen-bg border border-zen-border rounded-lg px-2.5 py-1.5 text-zen-text placeholder-zen-subtle focus:outline-none focus:border-zen-accent"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-zen-muted mb-1">Port IMAP (défaut: 993)</label>
-                          <input
-                            type="text"
-                            placeholder="993"
-                            value={imapPort}
-                            onChange={(e) => setImapPort(e.target.value)}
-                            className="w-full bg-zen-bg border border-zen-border rounded-lg px-2.5 py-1.5 text-zen-text placeholder-zen-subtle focus:outline-none focus:border-zen-accent"
-                          />
-                        </div>
+                      <div>
+                        <label className="block text-zen-muted mb-1 font-medium flex items-center justify-between">
+                          <span>Adresse email</span>
+                          {isDiscovering && (
+                            <span className="text-[10px] text-zen-accent flex items-center gap-1 font-normal">
+                              <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                              ISPDB...
+                            </span>
+                          )}
+                        </label>
+                        <input
+                          type="email"
+                          placeholder={accountType === "google" ? "mon.adresse@gmail.com" : accountType === "microsoft" ? "mon.adresse@outlook.com" : "adresse@domaine.fr"}
+                          value={emailAddress}
+                          onChange={(e) => handleEmailChange(e.target.value)}
+                          onBlur={() => handleAutoDiscover(emailAddress)}
+                          className="w-full bg-zen-bg border border-zen-border rounded-lg px-2.5 py-1.5 text-zen-text placeholder-zen-subtle focus:outline-none focus:border-zen-accent"
+                        />
                       </div>
-
-                      <div className="grid grid-cols-2 gap-3 pt-1">
-                        <div>
-                          <label className="block text-zen-muted mb-1">Serveur sortant SMTP</label>
-                          <input
-                            type="text"
-                            placeholder="smtp.domaine.fr"
-                            value={smtpHost}
-                            onChange={(e) => setSmtpHost(e.target.value)}
-                            className="w-full bg-zen-bg border border-zen-border rounded-lg px-2.5 py-1.5 text-zen-text placeholder-zen-subtle focus:outline-none focus:border-zen-accent"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-zen-muted mb-1">Port SMTP (défaut: 465)</label>
-                          <input
-                            type="text"
-                            placeholder="465"
-                            value={smtpPort}
-                            onChange={(e) => setSmtpPort(e.target.value)}
-                            className="w-full bg-zen-bg border border-zen-border rounded-lg px-2.5 py-1.5 text-zen-text placeholder-zen-subtle focus:outline-none focus:border-zen-accent"
-                          />
-                        </div>
-                      </div>
-
-                      <button
-                        onClick={handleManualImapConnect}
-                        disabled={isConnecting || !emailAddress}
-                        className="w-full mt-2 py-2 rounded-lg bg-zen-elevated hover:bg-zen-hover border border-zen-border text-zen-text font-semibold flex items-center justify-center gap-2 transition disabled:opacity-50"
-                      >
-                        {isConnecting && <Loader2 className="w-3.5 h-3.5 animate-spin text-zen-accent" />}
-                        <span>Tester et valider la connexion IMAP</span>
-                      </button>
                     </div>
-                  )}
+
+                    {discoveredInfo && (
+                      <div className="p-2.5 rounded-lg bg-zen-bg border border-zen-accent/40 text-[11px] text-zen-accent flex items-center gap-2">
+                        <Globe className="w-3.5 h-3.5 shrink-0" />
+                        <span>{discoveredInfo}</span>
+                      </div>
+                    )}
+
+                    {/* Guide d'aide pour mot de passe d'application Gmail */}
+                    {(accountType === "google" || emailAddress.toLowerCase().includes("@gmail.") || emailAddress.toLowerCase().includes("@googlemail.")) && (
+                      <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 flex items-start gap-2.5">
+                        <Key className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+                        <div className="space-y-1">
+                          <div className="font-semibold text-amber-300">
+                            Mot de passe d'application Gmail requis
+                          </div>
+                          <p className="text-zen-muted leading-relaxed">
+                            Google bloque la connexion avec le mot de passe habituel. Rendez-vous sur{" "}
+                            <a
+                              href="https://myaccount.google.com/apppasswords"
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-zen-accent underline inline-flex items-center gap-0.5 font-medium"
+                            >
+                              <span>myaccount.google.com/apppasswords</span>
+                              <ExternalLink className="w-2.5 h-2.5" />
+                            </a>
+                            , créez un mot de passe (application : <em>AuraMail</em>) et collez les 16 lettres ci-dessous.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="block text-zen-muted mb-1 font-medium">
+                        {accountType === "google" ? "Mot de passe d'application Gmail (16 caractères)" : "Mot de passe"}
+                      </label>
+                      <input
+                        type="password"
+                        placeholder="••••••••••••••••"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="w-full bg-zen-bg border border-zen-border rounded-lg px-2.5 py-1.5 text-zen-text placeholder-zen-subtle focus:outline-none focus:border-zen-accent font-mono"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 pt-1">
+                      <div>
+                        <label className="block text-zen-muted mb-1">Serveur IMAP entrant</label>
+                        <input
+                          type="text"
+                          placeholder="imap.domaine.fr"
+                          value={imapHost}
+                          onChange={(e) => setImapHost(e.target.value)}
+                          className="w-full bg-zen-bg border border-zen-border rounded-lg px-2.5 py-1.5 text-zen-text placeholder-zen-subtle focus:outline-none focus:border-zen-accent font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-zen-muted mb-1">Port IMAP (993 SSL)</label>
+                        <input
+                          type="text"
+                          placeholder="993"
+                          value={imapPort}
+                          onChange={(e) => setImapPort(e.target.value)}
+                          className="w-full bg-zen-bg border border-zen-border rounded-lg px-2.5 py-1.5 text-zen-text placeholder-zen-subtle focus:outline-none focus:border-zen-accent font-mono"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 pt-1">
+                      <div>
+                        <label className="block text-zen-muted mb-1">Serveur SMTP sortant</label>
+                        <input
+                          type="text"
+                          placeholder="smtp.domaine.fr"
+                          value={smtpHost}
+                          onChange={(e) => setSmtpHost(e.target.value)}
+                          className="w-full bg-zen-bg border border-zen-border rounded-lg px-2.5 py-1.5 text-zen-text placeholder-zen-subtle focus:outline-none focus:border-zen-accent font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-zen-muted mb-1">Port SMTP (465 SSL ou 587)</label>
+                        <input
+                          type="text"
+                          placeholder="465"
+                          value={smtpPort}
+                          onChange={(e) => setSmtpPort(e.target.value)}
+                          className="w-full bg-zen-bg border border-zen-border rounded-lg px-2.5 py-1.5 text-zen-text placeholder-zen-subtle focus:outline-none focus:border-zen-accent font-mono"
+                        />
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleManualImapConnect}
+                      disabled={isConnecting || !emailAddress || !password}
+                      className="w-full mt-2 py-2.5 rounded-lg bg-zen-accent hover:bg-zen-accentHover text-black font-semibold flex items-center justify-center gap-2 transition disabled:opacity-50 shadow-md"
+                    >
+                      {isConnecting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>Tester la connexion & enregistrer le compte</span>
+                    </button>
+                  </div>
                 </div>
               )}
 

@@ -1,9 +1,59 @@
-use sqlx::{sqlite::SqlitePoolOptions, Pool, Sqlite};
+use sqlx::{sqlite::SqlitePoolOptions, Pool, Row, Sqlite};
 use std::path::PathBuf;
+use chrono::{DateTime, Utc};
 
 pub mod learning;
 
 pub type DbPool = Pool<Sqlite>;
+
+/// Represents an email to be inserted into the database
+#[derive(Debug, Clone)]
+pub struct NewEmail {
+    pub id: String,
+    pub account_id: String,
+    pub folder: String,
+    pub message_id: String,
+    pub thread_id: Option<String>,
+    pub from_name: Option<String>,
+    pub from_address: String,
+    pub to_addresses: String,
+    pub cc_addresses: Option<String>,
+    pub subject: Option<String>,
+    pub date: DateTime<Utc>,
+    pub body_plain: Option<String>,
+    pub body_html: Option<String>,
+    pub snippet: Option<String>,
+    pub is_read: bool,
+    pub is_starred: bool,
+    pub has_attachments: bool,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+pub struct EmailRow {
+    pub id: String,
+    pub account_id: String,
+    pub folder: String,
+    pub message_id: String,
+    pub thread_id: Option<String>,
+    pub from_name: Option<String>,
+    pub from_address: String,
+    pub to_addresses: String,
+    pub cc_addresses: Option<String>,
+    pub subject: Option<String>,
+    pub date: String, // Stored as TIMESTAMP string in SQLite
+    pub body_plain: Option<String>,
+    pub body_html: Option<String>,
+    pub snippet: Option<String>,
+    pub is_read: bool,
+    pub is_starred: bool,
+    pub has_attachments: bool,
+    // AI triage fields (optional, from left join)
+    pub category: Option<String>,
+    pub priority_score: Option<i64>,
+    pub summary: Option<String>,
+    pub reasoning: Option<String>,
+    pub suggested_actions: Option<String>,
+}
 
 pub async fn init_db(data_dir: PathBuf) -> Result<DbPool, String> {
     tokio::fs::create_dir_all(&data_dir)
@@ -18,6 +68,27 @@ pub async fn init_db(data_dir: PathBuf) -> Result<DbPool, String> {
         .connect(&conn_str)
         .await
         .map_err(|e| format!("Échec connexion SQLite : {}", e))?;
+
+    // Migration FTS5 automatique si l'ancienne table virtuelle ne contient pas la colonne 'id'
+    let needs_fts_recreate = match sqlx::query("SELECT id FROM emails_fts LIMIT 0").execute(&pool).await {
+        Ok(_) => false,
+        Err(_) => {
+            let table_exists: bool = sqlx::query_scalar::<_, i32>(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='emails_fts'"
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap_or(0) > 0;
+            table_exists
+        }
+    };
+
+    if needs_fts_recreate {
+        let _ = sqlx::query("DROP TRIGGER IF EXISTS emails_fts_insert").execute(&pool).await;
+        let _ = sqlx::query("DROP TRIGGER IF EXISTS emails_fts_delete").execute(&pool).await;
+        let _ = sqlx::query("DROP TRIGGER IF EXISTS emails_fts_update").execute(&pool).await;
+        let _ = sqlx::query("DROP TABLE IF EXISTS emails_fts").execute(&pool).await;
+    }
 
     // Exécution des migrations et création des tables FTS5
     sqlx::query(
@@ -75,15 +146,39 @@ pub async fn init_db(data_dir: PathBuf) -> Result<DbPool, String> {
             triaged_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
 
-        -- Table virtuelle FTS5 pour recherche instantanée
+        -- Table virtuelle FTS5 pour recherche instantanée (standalone avec triggers)
         CREATE VIRTUAL TABLE IF NOT EXISTS emails_fts USING fts5(
+            id UNINDEXED,
+            account_id UNINDEXED,
             subject,
             from_name,
             from_address,
-            body_plain,
-            content='emails',
-            content_rowid='rowid'
+            snippet,
+            body_plain
         );
+
+        -- Trigger pour synchronisation INSERT
+        CREATE TRIGGER IF NOT EXISTS emails_fts_insert AFTER INSERT ON emails BEGIN
+            INSERT INTO emails_fts (id, account_id, subject, from_name, from_address, snippet, body_plain)
+            VALUES (new.id, new.account_id, new.subject, new.from_name, new.from_address, new.snippet, new.body_plain);
+        END;
+
+        -- Trigger pour synchronisation DELETE
+        CREATE TRIGGER IF NOT EXISTS emails_fts_delete AFTER DELETE ON emails BEGIN
+            DELETE FROM emails_fts WHERE id = old.id;
+        END;
+
+        -- Trigger pour synchronisation UPDATE
+        CREATE TRIGGER IF NOT EXISTS emails_fts_update AFTER UPDATE ON emails BEGIN
+            UPDATE emails_fts SET
+                account_id = new.account_id,
+                subject = new.subject,
+                from_name = new.from_name,
+                from_address = new.from_address,
+                snippet = new.snippet,
+                body_plain = new.body_plain
+            WHERE id = new.id;
+        END;
 
         -- Corrections manuelles de l'utilisateur (pour Few-Shot Learning)
         CREATE TABLE IF NOT EXISTS ai_corrections (
@@ -108,11 +203,32 @@ pub async fn init_db(data_dir: PathBuf) -> Result<DbPool, String> {
             sample_count INTEGER NOT NULL,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
+
+        -- Index d'accélération pour les requêtes courantes
+        CREATE INDEX IF NOT EXISTS idx_emails_acc_folder_date ON emails(account_id, folder, date DESC);
+        CREATE INDEX IF NOT EXISTS idx_emails_message_id ON emails(message_id);
         "#
     )
     .execute(&pool)
     .await
     .map_err(|e| format!("Échec initialisation schéma DB : {}", e))?;
+
+    // Peupler la table FTS5 avec les emails existants si elle est vide
+    let count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM emails_fts")
+        .fetch_one(&pool)
+        .await
+        .map_err(|e| format!("Échec de comptage des lignes FTS5 : {}", e))?;
+    if count.0 == 0 {
+        sqlx::query(
+            r#"
+            INSERT INTO emails_fts (id, account_id, subject, from_name, from_address, snippet, body_plain)
+            SELECT id, account_id, subject, from_name, from_address, snippet, body_plain FROM emails
+            "#
+        )
+        .execute(&pool)
+        .await
+        .map_err(|e| format!("Échec de remplissage de la table FTS5 : {}", e))?;
+    }
 
     // Insérer un workspace par défaut si vide
     let _ = sqlx::query(
@@ -122,4 +238,419 @@ pub async fn init_db(data_dir: PathBuf) -> Result<DbPool, String> {
     .await;
 
     Ok(pool)
+}
+
+pub async fn save_emails_batch(pool: &DbPool, emails: &[NewEmail]) -> Result<(), sqlx::Error> {
+    for email in emails {
+        sqlx::query(
+            r#"
+            INSERT OR REPLACE INTO emails (
+                id, account_id, folder, message_id, thread_id, from_name, from_address,
+                to_addresses, cc_addresses, subject, date, body_plain, body_html,
+                snippet, is_read, is_starred, has_attachments
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            "#,
+        )
+        .bind(&email.id)
+        .bind(&email.account_id)
+        .bind(&email.folder)
+        .bind(&email.message_id)
+        .bind(&email.thread_id)
+        .bind(&email.from_name)
+        .bind(&email.from_address)
+        .bind(&email.to_addresses)
+        .bind(&email.cc_addresses)
+        .bind(&email.subject)
+        .bind(email.date.to_rfc3339())
+        .bind(&email.body_plain)
+        .bind(&email.body_html)
+        .bind(&email.snippet)
+        .bind(email.is_read)
+        .bind(email.is_starred)
+        .bind(email.has_attachments)
+        .execute(pool)
+        .await?;
+    }
+    Ok(())
+}
+
+pub async fn get_emails(pool: &DbPool, account_id: Option<String>, folder: &str) -> Result<Vec<EmailRow>, sqlx::Error> {
+    let query_str = if account_id.is_some() {
+        "SELECT id, account_id, folder, message_id, from_name, from_address, to_addresses, subject, date, snippet, is_read, is_starred, has_attachments FROM emails WHERE account_id = ? AND folder = ? ORDER BY date DESC"
+    } else {
+        "SELECT id, account_id, folder, message_id, from_name, from_address, to_addresses, subject, date, snippet, is_read, is_starred, has_attachments FROM emails WHERE folder = ? ORDER BY date DESC"
+    };
+
+    let rows = if let Some(ref acc_id) = account_id {
+        sqlx::query(query_str)
+            .bind(acc_id)
+            .bind(folder)
+            .fetch_all(pool)
+            .await
+            .unwrap_or_default()
+    } else {
+        sqlx::query(query_str)
+            .bind(folder)
+            .fetch_all(pool)
+            .await
+            .unwrap_or_default()
+    };
+
+    let items = rows
+        .into_iter()
+        .map(|r| EmailRow {
+            id: r.get("id"),
+            account_id: r.get("account_id"),
+            folder: r.get("folder"),
+            message_id: r.get("message_id"),
+            thread_id: None, // Not selected in query, set to None
+            from_name: r.get("from_name"),
+            from_address: r.get("from_address"),
+            to_addresses: r.get("to_addresses"),
+            cc_addresses: None, // Not selected in query, set to None
+            subject: r.get("subject"),
+            date: r.get("date"),
+            body_plain: None, // Not selected in query, set to None
+            body_html: None, // Not selected in query, set to None
+            snippet: r.get("snippet"),
+            is_read: r.get("is_read"),
+            is_starred: r.get("is_starred"),
+            has_attachments: r.get("has_attachments"),
+            category: None, // Not selected in query, set to None
+            priority_score: None, // Not selected in query, set to None
+            summary: None, // Not selected in query, set to None
+            reasoning: None, // Not selected in query, set to None
+            suggested_actions: None, // Not selected in query, set to None
+        })
+        .collect();
+
+    Ok(items)
+}
+
+pub fn sanitize_fts5_query(term: &str) -> String {
+    let clean = term.replace('"', "\"\"");
+    let tokens: Vec<String> = clean
+        .split_whitespace()
+        .filter(|t| !t.is_empty())
+        .map(|t| format!("\"{}*\"", t))
+        .collect();
+    tokens.join(" ")
+}
+
+pub async fn search_emails_fts(
+    pool: &DbPool,
+    search_term: &str,
+    account_id: Option<&str>,
+) -> Result<Vec<EmailRow>, sqlx::Error> {
+    let sanitized = sanitize_fts5_query(search_term);
+    if sanitized.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    // Recherche FTS5 avec MATCH et jointure avec ai_triage pour obtenir les champs d'IA
+    let query = r#"
+        SELECT e.*,
+               t.category,
+               t.priority_score,
+               t.summary,
+               t.reasoning,
+               t.suggested_actions
+        FROM emails e
+        INNER JOIN emails_fts f ON e.id = f.id
+        LEFT JOIN ai_triage t ON e.id = t.email_id
+        WHERE f.emails_fts MATCH ?1
+          AND (?2 IS NULL OR e.account_id = ?2)
+    "#;
+
+    sqlx::query_as::<_, EmailRow>(query)
+        .bind(sanitized)
+        .bind(account_id)
+        .fetch_all(pool)
+        .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn create_test_pool() -> DbPool {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+
+        // Create tables
+        sqlx::query(
+            r#"
+            CREATE TABLE workspaces (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                icon TEXT NOT NULL,
+                color TEXT NOT NULL,
+                ai_prompt_override TEXT
+            );
+
+            CREATE TABLE accounts (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL UNIQUE,
+                provider TEXT NOT NULL,
+                imap_host TEXT NOT NULL,
+                imap_port INTEGER NOT NULL,
+                smtp_host TEXT NOT NULL,
+                smtp_port INTEGER NOT NULL,
+                auth_type TEXT NOT NULL,
+                workspace_id TEXT REFERENCES workspaces(id),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE emails (
+                id TEXT PRIMARY KEY,
+                account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+                folder TEXT NOT NULL,
+                message_id TEXT NOT NULL,
+                thread_id TEXT,
+                from_name TEXT,
+                from_address TEXT NOT NULL,
+                to_addresses TEXT NOT NULL,
+                cc_addresses TEXT,
+                subject TEXT,
+                date TIMESTAMP NOT NULL,
+                body_plain TEXT,
+                body_html TEXT,
+                snippet TEXT,
+                is_read BOOLEAN DEFAULT 0,
+                is_starred BOOLEAN DEFAULT 0,
+                has_attachments BOOLEAN DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS ai_triage (
+                email_id TEXT PRIMARY KEY REFERENCES emails(id) ON DELETE CASCADE,
+                category TEXT NOT NULL,
+                priority_score INTEGER NOT NULL,
+                summary TEXT NOT NULL,
+                reasoning TEXT,
+                suggested_actions TEXT,
+                model_used TEXT NOT NULL,
+                triaged_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            -- Table virtuelle FTS5 pour recherche instantanée (standalone avec triggers)
+            CREATE VIRTUAL TABLE IF NOT EXISTS emails_fts USING fts5(
+                id UNINDEXED,
+                account_id UNINDEXED,
+                subject,
+                from_name,
+                from_address,
+                snippet,
+                body_plain
+            );
+
+            -- Trigger pour synchronisation INSERT
+            CREATE TRIGGER IF NOT EXISTS emails_fts_insert AFTER INSERT ON emails BEGIN
+                INSERT INTO emails_fts (id, account_id, subject, from_name, from_address, snippet, body_plain)
+                VALUES (new.id, new.account_id, new.subject, new.from_name, new.from_address, new.snippet, new.body_plain);
+            END;
+
+            -- Trigger pour synchronisation DELETE
+            CREATE TRIGGER IF NOT EXISTS emails_fts_delete AFTER DELETE ON emails BEGIN
+                DELETE FROM emails_fts WHERE id = old.id;
+            END;
+
+            -- Trigger pour synchronisation UPDATE
+            CREATE TRIGGER IF NOT EXISTS emails_fts_update AFTER UPDATE ON emails BEGIN
+                UPDATE emails_fts SET
+                    account_id = new.account_id,
+                    subject = new.subject,
+                    from_name = new.from_name,
+                    from_address = new.from_address,
+                    snippet = new.snippet,
+                    body_plain = new.body_plain
+                WHERE id = new.id;
+            END;
+
+            -- Corrections manuelles de l'utilisateur (pour Few-Shot Learning)
+            CREATE TABLE IF NOT EXISTS ai_corrections (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                email_id TEXT NOT NULL,
+                sender TEXT NOT NULL,
+                subject_keywords TEXT,
+                original_category TEXT NOT NULL,
+                corrected_category TEXT NOT NULL,
+                original_priority INTEGER NOT NULL,
+                corrected_priority INTEGER NOT NULL,
+                user_note TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            -- Règles synthétisées apprises au fil de l'eau
+            CREATE TABLE IF NOT EXISTS ai_learned_rules (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                workspace_id TEXT NOT NULL,
+                rule_text TEXT NOT NULL,
+                confidence REAL NOT NULL,
+                sample_count INTEGER NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            "#,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        // Insert workspace and account for testing
+        let _ = sqlx::query(
+            "INSERT OR IGNORE INTO workspaces (id, name, icon, color) VALUES ('default', 'Personnel', 'user', '#6366f1')"
+        )
+        .execute(&pool)
+        .await;
+
+        let _ = sqlx::query(
+            "INSERT OR IGNORE INTO accounts (id, name, email, provider, imap_host, imap_port, smtp_host, smtp_port, auth_type, workspace_id) VALUES ('acc-123', 'Test Account', 'test@example.com', 'IMAP', 'imap.example.com', 993, 'smtp.example.com', 465, 'password', 'default')"
+        )
+        .execute(&pool)
+        .await;
+
+        pool
+    }
+
+    #[tokio::test]
+    async fn test_save_and_get_emails() {
+        let pool = create_test_pool().await;
+
+        let now = Utc::now();
+        let emails = vec![
+            NewEmail {
+                id: "email-1".to_string(),
+                account_id: "acc-123".to_string(),
+                folder: "INBOX".to_string(),
+                message_id: "<msg1@example.com>".to_string(),
+                thread_id: Some("thread-1".to_string()),
+                from_name: Some("Sender One".to_string()),
+                from_address: "sender1@example.com".to_string(),
+                to_addresses: "test@example.com".to_string(),
+                cc_addresses: None,
+                subject: Some("Hello World".to_string()),
+                date: now,
+                body_plain: Some("Hello body".to_string()),
+                body_html: Some("<p>Hello body</p>".to_string()),
+                snippet: Some("Hello body".to_string()),
+                is_read: false,
+                is_starred: true,
+                has_attachments: false,
+            },
+            NewEmail {
+                id: "email-2".to_string(),
+                account_id: "acc-123".to_string(),
+                folder: "INBOX".to_string(),
+                message_id: "<msg2@example.com>".to_string(),
+                thread_id: None,
+                from_name: Some("Sender Two".to_string()),
+                from_address: "sender2@example.com".to_string(),
+                to_addresses: "test@example.com".to_string(),
+                cc_addresses: Some("cc@example.com".to_string()),
+                subject: Some("Another email".to_string()),
+                date: now,
+                body_plain: Some("Another body".to_string()),
+                body_html: Some("<p>Another body</p>".to_string()),
+                snippet: Some("Another body".to_string()),
+                is_read: true,
+                is_starred: false,
+                has_attachments: true,
+            },
+        ];
+
+        // Test batch insert
+        save_emails_batch(&pool, &emails).await.expect("Batch insert should succeed");
+
+        // Test retrieval
+        let retrieved = get_emails(&pool, Some("acc-123".to_string()), "INBOX")
+            .await
+            .expect("Get emails should succeed");
+        assert_eq!(retrieved.len(), 2);
+        assert_eq!(retrieved[0].id, "email-1");
+        assert_eq!(retrieved[0].subject.as_deref(), Some("Hello World"));
+        assert_eq!(retrieved[1].id, "email-2");
+        assert_eq!(retrieved[1].subject.as_deref(), Some("Another email"));
+
+        // Test retrieval without account filter
+        let all_emails = get_emails(&pool, None, "INBOX")
+            .await
+            .expect("Get emails without account filter should succeed");
+        assert_eq!(all_emails.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn test_search_emails_fts() {
+        let pool = create_test_pool().await;
+
+        let now = Utc::now();
+        let emails = vec![
+            NewEmail {
+                id: "email-fts-1".to_string(),
+                account_id: "acc-123".to_string(),
+                folder: "INBOX".to_string(),
+                message_id: "<fts1@example.com>".to_string(),
+                thread_id: None,
+                from_name: Some("Test User".to_string()),
+                from_address: "test@example.com".to_string(),
+                to_addresses: "user@example.com".to_string(),
+                cc_addresses: None,
+                subject: Some("Important meeting tomorrow".to_string()),
+                date: now,
+                body_plain: Some("Please remember the meeting at 3pm".to_string()),
+                body_html: Some("<p>Please remember the meeting at 3pm</p>".to_string()),
+                snippet: Some("Please remember the meeting".to_string()),
+                is_read: false,
+                is_starred: false,
+                has_attachments: false,
+            },
+            NewEmail {
+                id: "email-fts-2".to_string(),
+                account_id: "acc-123".to_string(),
+                folder: "INBOX".to_string(),
+                message_id: "<fts2@example.com>".to_string(),
+                thread_id: None,
+                from_name: Some("Another User".to_string()),
+                from_address: "another@example.com".to_string(),
+                to_addresses: "user@example.com".to_string(),
+                cc_addresses: None,
+                subject: None,
+                date: now,
+                body_plain: Some("No subject here just content".to_string()),
+                body_html: Some("<p>No subject here just content</p>".to_string()),
+                snippet: Some("No subject here".to_string()),
+                is_read: true,
+                is_starred: false,
+                has_attachments: false,
+            },
+        ];
+
+        save_emails_batch(&pool, &emails).await.expect("Batch insert for FTS should succeed");
+
+        // Test FTS search
+        let results = search_emails_fts(&pool, "meeting", None)
+            .await
+            .expect("FTS search should succeed");
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].id, "email-fts-1");
+        assert_eq!(results[0].subject.as_deref(), Some("Important meeting tomorrow"));
+
+        let results2 = search_emails_fts(&pool, "content", None)
+            .await
+            .expect("FTS search should succeed");
+        assert_eq!(results2.len(), 1);
+        assert_eq!(results2[0].id, "email-fts-2");
+
+        let results3 = search_emails_fts(&pool, "nonexistent", None)
+            .await
+            .expect("FTS search should succeed");
+        assert_eq!(results3.len(), 0);
+
+        // Test with account filter
+        let results4 = search_emails_fts(&pool, "meeting", Some("acc-123"))
+            .await
+            .expect("FTS search with account filter should succeed");
+        assert_eq!(results4.len(), 1);
+    }
 }

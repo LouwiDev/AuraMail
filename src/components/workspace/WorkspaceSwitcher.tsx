@@ -51,7 +51,7 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
               onClick={() => onSelect(ws.id)}
               className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-sm font-medium transition-all ${
                 isActive
-                  ? "bg-zen-accent text-white shadow-sm"
+                  ? "bg-zen-elevated text-zen-text border border-zen-border"
                   : "text-zen-muted hover:text-zen-text hover:bg-zen-hover"
               } ${isCollapsed ? "justify-center px-0 py-2" : ""}`}
               title={ws.name}

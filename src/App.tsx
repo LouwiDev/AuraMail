@@ -5,146 +5,44 @@ import { MailReader } from "./components/mail/MailReader";
 import { SettingsModal } from "./components/ai/SettingsModal";
 import { CommandPalette } from "./components/layout/CommandPalette";
 import { AccountModal } from "./components/mail/AccountModal";
+import { ComposeModal } from "./components/mail/ComposeModal";
 import { OnboardingWizard } from "./components/onboarding/OnboardingWizard";
-import { Email, Workspace, AISettings, LearnedRule, EmailCategory, PriorityScore } from "./types";
+import {
+  Email,
+  Workspace,
+  AISettings,
+  LearnedRule,
+  EmailCategory,
+  PriorityScore,
+  AccountItem,
+} from "./types";
 
-const INITIAL_WORKSPACES: Workspace[] = [
-  { id: "personal", name: "Personnel", icon: "user", color: "#6366f1", unreadCount: 3 },
-  { id: "work", name: "Travail & Clients", icon: "work", color: "#10b981", unreadCount: 5 },
-  { id: "opensource", name: "Open Source", icon: "tech", color: "#f59e0b", unreadCount: 1 },
-];
-
-const INITIAL_EMAILS: Email[] = [
-  {
-    id: "mail-1",
-    accountId: "acc-1",
-    folder: "inbox",
-    fromName: "Alexandre Martin",
-    fromAddress: "alexandre.martin@client-corp.fr",
-    subject: "🚨 Urgent : Validation du contrat de prestation avant 17h",
-    date: "14:25",
-    snippet: "Bonjour, nous devons impérativement valider les clauses de confidentialité...",
-    bodyPlain: `Bonjour,\n\nNous devons impérativement valider les clauses de confidentialité de l'annexe B du contrat avant 17h aujourd'hui pour débloquer le versement de l'acompte.\n\nPeux-tu me confirmer ton accord ou me renvoyer le document signé ?\n\nMerci,\nAlexandre Martin\nDirecteur des Opérations`,
-    isRead: false,
-    isStarred: true,
-    hasAttachments: true,
-    triage: {
-      category: "urgent",
-      priorityScore: 5,
-      summary: "Validation urgente du contrat et signature demandées avant 17h.",
-      reasoning: "Échéance courte (aujourd'hui 17h) conditionnant le versement financier.",
-      suggestedQuickReplies: [
-        "J'examine l'annexe B et je te renvoie le contrat signé sous 1 heure.",
-        "Bien reçu Alexandre, tout est conforme, je signe et te renvoie l'annexe.",
-        "J'ai une réserve sur la clause 4, pouvons-nous faire un point téléphonique rapide ?"
-      ],
-    },
-  },
-  {
-    id: "mail-2",
-    accountId: "acc-1",
-    folder: "inbox",
-    fromName: "GitHub Notifications",
-    fromAddress: "notifications@github.com",
-    subject: "[AuraMail] Pull Request #12 : Add OAuth2 PKCE callback for Google",
-    date: "11:10",
-    snippet: "contributor-42 opened a pull request: Add OAuth2 PKCE callback...",
-    bodyPlain: `contributor-42 wants to merge 3 commits into main from feature/oauth2-pkce.\n\nReviewers requested: @louwi.\n\nThis PR implements a local lightweight HTTP server on 127.0.0.1 to intercept OAuth2 code redirects cleanly without needing external hosted auth proxies.`,
-    isRead: true,
-    isStarred: false,
-    hasAttachments: false,
-    triage: {
-      category: "action_required",
-      priorityScore: 3,
-      summary: "Nouvelle PR #12 sur AuraMail à relire (OAuth2 PKCE local).",
-      reasoning: "Demande de revue de code directe sur votre dépôt open-source.",
-      suggestedQuickReplies: [
-        "Thanks for the PR! Reviewing your changes right now.",
-        "Looks very clean, merging after the CI passes."
-      ],
-    },
-  },
-  {
-    id: "mail-3",
-    accountId: "acc-1",
-    folder: "inbox",
-    fromName: "Stripe Invoicing",
-    fromAddress: "invoice+statements@stripe.com",
-    subject: "Reçu de paiement pour votre abonnement serveur cloud (78,40 €)",
-    date: "Hier",
-    snippet: "Votre paiement a été traité avec succès. Téléchargez votre reçu fiscal...",
-    bodyPlain: `Bonjour,\n\nVotre carte bancaire a été débitée de 78,40 € pour votre instance serveur haute performance.\n\nNuméro de facture : INV-2026-90412\nStatut : Payé`,
-    isRead: true,
-    isStarred: false,
-    hasAttachments: true,
-    triage: {
-      category: "receipt",
-      priorityScore: 1,
-      summary: "Reçu de prélèvement serveur cloud de 78,40 € acquitté.",
-      reasoning: "Transaction comptable standard ne nécessitant aucune intervention.",
-      suggestedQuickReplies: [
-        "Transférer au comptable",
-        "Télécharger le PDF"
-      ],
-    },
-  },
-  {
-    id: "mail-4",
-    accountId: "acc-1",
-    folder: "inbox",
-    fromName: "TLDR Tech",
-    fromAddress: "dan@tldrnewsletter.com",
-    subject: "TLDR Tech : Les nouveautés Rust 2026 et l'IA en local",
-    date: "Hier",
-    snippet: "L'actualité tech en 5 minutes : Rust passe une étape majeure...",
-    bodyPlain: `Au sommaire aujourd'hui :\n1. Rust et la gestion de mémoire asynchrone simplifiée\n2. Pourquoi les clients lourds locaux détrônent le tout-SaaS\n3. Les nouveaux modèles d'embedding ultralégers de 30 Mo`,
-    isRead: true,
-    isStarred: false,
-    hasAttachments: false,
-    triage: {
-      category: "newsletter",
-      priorityScore: 2,
-      summary: "Newsletter tech : actualités Rust 2026 et essor de l'IA locale.",
-      reasoning: "Contenu informatif périodique sans urgence.",
-      suggestedQuickReplies: [
-        "Marquer comme lu",
-        "Archiver dans Veille"
-      ],
-    },
-  },
+const DEFAULT_WORKSPACES: Workspace[] = [
+  { id: "default", name: "Général", icon: "user", color: "#6366f1", unreadCount: 0 },
 ];
 
 export const App: React.FC = () => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const [workspaces] = useState<Workspace[]>(INITIAL_WORKSPACES);
-  const [activeWorkspaceId, setActiveWorkspaceId] = useState("personal");
+  const [workspaces] = useState<Workspace[]>(DEFAULT_WORKSPACES);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState("default");
   const [activeFolder, setActiveFolder] = useState("inbox");
-  const [emails, setEmails] = useState<Email[]>(INITIAL_EMAILS);
-  const [selectedEmailId, setSelectedEmailId] = useState<string | null>("mail-1");
+  const [accounts, setAccounts] = useState<AccountItem[]>([]);
+  const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
+  const [emails, setEmails] = useState<Email[]>([]);
+  const [inboxUnreadCount, setInboxUnreadCount] = useState(0);
+  const [selectedEmailId, setSelectedEmailId] = useState<string | null>(null);
   const [isTriaging, setIsTriaging] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<"byok" | "learning" | "theme">("byok");
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
+  const [isComposeOpen, setIsComposeOpen] = useState(false);
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(() => {
     return localStorage.getItem("auramail_onboarded") !== "true";
   });
-  const [learnedRules, setLearnedRules] = useState<LearnedRule[]>([
-    {
-      id: 1,
-      workspaceId: "personal",
-      ruleText: "Toujours classer les emails d'Alexandre Martin en Urgent (5/5)",
-      confidence: 0.95,
-      sampleCount: 3,
-    },
-    {
-      id: 2,
-      workspaceId: "personal",
-      ruleText: "Classer les notifications de paiements Stripe en Reçu / Facture (1/5)",
-      confidence: 0.99,
-      sampleCount: 8,
-    },
-  ]);
+  const [learnedRules, setLearnedRules] = useState<LearnedRule[]>([]);
   const [aiSettings, setAiSettings] = useState<AISettings>({
     providerType: "ollama",
     baseUrl: "http://127.0.0.1:11434",
@@ -153,12 +51,143 @@ export const App: React.FC = () => {
     autoTriage: true,
   });
 
-  // Écouteur global pour le raccourci Ctrl+K / Cmd+K
+  // Initialisation au montage : Charger comptes & règles réelles depuis SQLite
+  const loadAccountsAndData = async () => {
+    if (window.__TAURI_INTERNALS__) {
+      try {
+        const { invoke } = await import("@tauri-apps/api/core");
+        const loadedAccounts = await invoke<AccountItem[]>("get_accounts");
+        setAccounts(loadedAccounts);
+
+        if (loadedAccounts.length > 0) {
+          const firstId = loadedAccounts[0].id;
+          setActiveAccountId((prev) => prev || firstId);
+          loadFolderEmails(firstId, activeFolder);
+        } else {
+          setEmails([]);
+          setSelectedEmailId(null);
+        }
+
+        const rules = await invoke<LearnedRule[]>("get_learned_rules", {
+          workspaceId: activeWorkspaceId,
+        });
+        setLearnedRules(rules);
+      } catch (err) {
+        console.warn("Échec chargement SQLite initial :", err);
+      }
+    }
+  };
+
+  const loadFolderEmails = async (accId: string, folder: string) => {
+    if (window.__TAURI_INTERNALS__) {
+      try {
+        const { invoke } = await import("@tauri-apps/api/core");
+        const loadedEmails = await invoke<any[]>("get_emails", {
+          accountId: accId,
+          folder: folder,
+        });
+
+        const mapped: Email[] = loadedEmails.map((m) => ({
+          id: m.id,
+          accountId: m.account_id,
+          folder: m.folder,
+          fromName: m.from_name || m.from_address,
+          fromAddress: m.from_address,
+          subject: m.subject || "(Sans objet)",
+          date: m.date,
+          snippet: m.snippet || "",
+          bodyPlain: m.body_plain || m.snippet || "",
+          bodyHtml: m.body_html || undefined,
+          isRead: m.is_read,
+          isStarred: m.is_starred,
+          hasAttachments: m.has_attachments,
+          triage: m.ai_category
+            ? {
+                category: m.ai_category,
+                priorityScore: m.ai_priority || 3,
+                summary: m.ai_summary || "",
+                reasoning: m.ai_reasoning || "",
+                suggestedQuickReplies: m.ai_quick_replies || [],
+              }
+            : undefined,
+        }));
+
+        setEmails(mapped);
+        if (folder.toLowerCase() === "inbox") {
+          setInboxUnreadCount(mapped.filter((e) => !e.isRead).length);
+        }
+        if (mapped.length > 0 && !selectedEmailId) {
+          setSelectedEmailId(mapped[0].id);
+        } else if (mapped.length === 0) {
+          setSelectedEmailId(null);
+        }
+      } catch (err) {
+        console.warn("Erreur chargement emails :", err);
+      }
+    }
+  };
+
+  useEffect(() => {
+    loadAccountsAndData();
+  }, []);
+
+  useEffect(() => {
+    if (activeAccountId) {
+      loadFolderEmails(activeAccountId, activeFolder);
+    }
+  }, [activeAccountId, activeFolder]);
+
+  // Synchronisation IMAP réelle (façon bouton "Relever" de Thunderbird)
+  const handleSyncFolder = async () => {
+    if (!activeAccountId) return;
+    const currentAcc = accounts.find((a) => a.id === activeAccountId);
+    if (!currentAcc) return;
+
+    setIsSyncing(true);
+    setSyncError(null);
+    try {
+      if (window.__TAURI_INTERNALS__) {
+        const { invoke } = await import("@tauri-apps/api/core");
+        const password = await invoke<string>("retrieve_api_credential", {
+          provider: `account_pass_${currentAcc.id}`,
+        }).catch(() => "");
+
+        const imapFolderName = activeFolder === "inbox" ? "INBOX" : activeFolder;
+        await invoke<any[]>("sync_imap_folder", {
+          accountId: currentAcc.id,
+          config: {
+            server: currentAcc.imap_host,
+            port: currentAcc.imap_port,
+            username: currentAcc.email,
+            password_or_token: password,
+            use_ssl: currentAcc.imap_port === 993,
+            is_oauth2: currentAcc.auth_type === "oauth2",
+          },
+          folder: imapFolderName,
+          limit: 50,
+        });
+
+        // Recharger immédiatement depuis la base SQLite persistante
+        await loadFolderEmails(currentAcc.id, activeFolder);
+      }
+    } catch (err: any) {
+      console.error("Échec de synchronisation IMAP :", err);
+      setSyncError(err?.toString() || "Erreur de connexion au serveur IMAP");
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  // Écouteur global pour raccourcis clavier : Ctrl+K (Palette) & Ctrl+N (Nouveau message)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setIsCommandPaletteOpen((prev) => !prev);
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        setIsComposeOpen(true);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -173,7 +202,6 @@ export const App: React.FC = () => {
     newPriority: PriorityScore,
     userNote?: string
   ) => {
-    // 1. Mettre à jour l'email localement
     setEmails((prev) =>
       prev.map((m) =>
         m.id === email.id
@@ -185,7 +213,7 @@ export const App: React.FC = () => {
                 summary: m.triage?.summary || "Email mis à jour",
                 reasoning: userNote
                   ? `Règle apprise : ${userNote}`
-                  : `Correction manuelle appliquée par l'utilisateur (${newCategory}, priorité ${newPriority}/5).`,
+                  : `Correction manuelle appliquée (${newCategory}, ${newPriority}/5).`,
                 suggestedQuickReplies: m.triage?.suggestedQuickReplies || [],
               },
             }
@@ -193,7 +221,6 @@ export const App: React.FC = () => {
       )
     );
 
-    // 2. Synthétiser la nouvelle règle apprise dans l'état
     const newRuleText = `Toujours classer les emails de '${email.fromName}' en '${newCategory}' (Priorité ${newPriority}/5)`;
     setLearnedRules((prev) => {
       const existing = prev.find((r) => r.ruleText === newRuleText);
@@ -216,7 +243,6 @@ export const App: React.FC = () => {
       ];
     });
 
-    // 3. Persistance dans la base SQLite via Tauri si actif
     if (window.__TAURI_INTERNALS__) {
       try {
         const { invoke } = await import("@tauri-apps/api/core");
@@ -235,7 +261,7 @@ export const App: React.FC = () => {
           },
         });
       } catch (err) {
-        console.warn("Échec persistance Tauri correction :", err);
+        console.warn("Échec persistance correction :", err);
       }
     }
   };
@@ -247,36 +273,66 @@ export const App: React.FC = () => {
         const { invoke } = await import("@tauri-apps/api/core");
         await invoke("reset_learning");
       } catch (err) {
-        console.warn("Échec reset learning Tauri :", err);
+        console.warn("Échec reset learning :", err);
       }
     }
   };
 
   const handleTriageAll = async () => {
+    if (emails.length === 0) return;
     setIsTriaging(true);
-    setTimeout(() => {
-      setEmails((prev) =>
-        prev.map((m) =>
-          m.triage
-            ? m
-            : {
-                ...m,
-                triage: {
-                  category: "low_priority",
-                  priorityScore: 2,
-                  summary: "Email trié et classé automatiquement.",
-                  reasoning: "Classification par défaut.",
-                  suggestedQuickReplies: ["Merci, bien reçu."],
+
+    if (window.__TAURI_INTERNALS__) {
+      try {
+        const { invoke } = await import("@tauri-apps/api/core");
+        const updated = await Promise.all(
+          emails.map(async (mail) => {
+            if (mail.triage) return mail;
+            try {
+              const res = await invoke<any>("triage_email_direct", {
+                email: {
+                  id: mail.id,
+                  from: mail.fromAddress,
+                  subject: mail.subject,
+                  body_plain: mail.bodyPlain,
+                  date: mail.date,
                 },
-              }
-        )
-      );
-      setIsTriaging(false);
-    }, 1200);
+                config: {
+                  provider_type: aiSettings.providerType,
+                  base_url: aiSettings.baseUrl,
+                  api_key: aiSettings.apiKey,
+                  model: aiSettings.model,
+                },
+              });
+              return {
+                ...mail,
+                triage: {
+                  category: res.category as EmailCategory,
+                  priorityScore: res.priority_score as PriorityScore,
+                  summary: res.summary,
+                  reasoning: res.reasoning,
+                  suggestedQuickReplies: res.suggested_quick_replies || [],
+                },
+              };
+            } catch {
+              return mail;
+            }
+          })
+        );
+        setEmails(updated);
+      } catch (err) {
+        console.error("Erreur triage :", err);
+      } finally {
+        setIsTriaging(false);
+      }
+    } else {
+      setTimeout(() => {
+        setIsTriaging(false);
+      }, 1000);
+    }
   };
 
   const handleGenerateReply = async (email: Email, intent: string): Promise<string> => {
-    // Si exécuté dans Tauri
     if (window.__TAURI_INTERNALS__) {
       try {
         const { invoke } = await import("@tauri-apps/api/core");
@@ -298,16 +354,59 @@ export const App: React.FC = () => {
         });
         return reply;
       } catch (e) {
-        console.warn("Échec Tauri IPC direct, fallback simulation :", e);
+        console.warn("Échec génération réponse IA :", e);
       }
     }
+    return `Bonjour,\n\nMerci pour votre message.\n\n${intent}\n\nBien cordialement,`;
+  };
 
-    // Réponse immédiate de fallback pour tester sans backend compilé
-    return `Bonjour Alexandre,\n\nJ'ai bien pris connaissance de votre message concernant l'annexe B du contrat.\n\n${intent}\n\nBien cordialement,\nLouwi`;
+  const handleSendReply = async (
+    to: string,
+    subject: string,
+    body: string,
+    replyToId: string
+  ) => {
+    if (!activeAccountId) throw new Error("Aucun compte sélectionné");
+    const currentAcc = accounts.find((a) => a.id === activeAccountId);
+    if (!currentAcc) throw new Error("Compte introuvable");
+
+    if (window.__TAURI_INTERNALS__) {
+      const { invoke } = await import("@tauri-apps/api/core");
+      const password = await invoke<string>("retrieve_api_credential", {
+        provider: `account_pass_${currentAcc.id}`,
+      }).catch(() => "");
+
+      await invoke("send_smtp_email", {
+        config: {
+          server: currentAcc.smtp_host,
+          port: currentAcc.smtp_port,
+          username: currentAcc.email,
+          password_or_token: password,
+          use_tls: currentAcc.smtp_port === 465,
+          is_oauth2: currentAcc.auth_type === "oauth2",
+        },
+        email: {
+          to: [to],
+          cc: [],
+          bcc: [],
+          subject,
+          body_plain: body,
+          body_html: null,
+          reply_to_id: replyToId,
+        },
+      });
+    }
+  };
+
+  // Calcul dynamique des compteurs non-lus
+  const currentFolderUnread = emails.filter((e) => !e.isRead).length;
+  const folderCounts: Record<string, number> = {
+    inbox: activeFolder.toLowerCase() === "inbox" ? currentFolderUnread : inboxUnreadCount,
+    starred: emails.filter((e) => e.isStarred).length,
   };
 
   return (
-    <div className="flex w-screen h-screen bg-zen-bg text-zen-text overflow-hidden">
+    <div className="flex w-screen h-screen bg-zen-bg text-zen-text overflow-hidden select-none">
       {/* 1. Barre latérale rétractable façon Zen Browser */}
       <ZenSidebar
         isCollapsed={isSidebarCollapsed}
@@ -323,9 +422,12 @@ export const App: React.FC = () => {
         }}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
         onOpenOnboarding={() => setIsOnboardingOpen(true)}
+        onOpenCompose={() => setIsComposeOpen(true)}
+        onOpenAddAccount={() => setIsAccountModalOpen(true)}
+        folderCounts={folderCounts}
       />
 
-      {/* 2. Liste des emails avec badges IA et filtres */}
+      {/* 2. Liste des courriels & état vierge */}
       <MailList
         emails={emails}
         selectedEmailId={selectedEmailId}
@@ -333,16 +435,33 @@ export const App: React.FC = () => {
         onTriageAll={handleTriageAll}
         isTriaging={isTriaging}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+        hasAccounts={accounts.length > 0}
+        onOpenAddAccount={() => setIsAccountModalOpen(true)}
+        onSyncFolder={handleSyncFolder}
+        isSyncing={isSyncing}
+        syncError={syncError}
       />
 
-      {/* 3. Lecteur Zen & Éditeur de réponse avec suggestions IA et bouton d'apprentissage */}
+      {/* 3. Lecteur Zen épuré, Sandboxing HTML et éditeur de réponse */}
       <MailReader
         email={selectedEmail}
         onGenerateAIReply={handleGenerateReply}
         onCorrectTriage={handleCorrectTriage}
+        onSendReply={handleSendReply}
+        onDeleteEmail={(id) => {
+          setEmails((prev) => prev.filter((m) => m.id !== id));
+          if (selectedEmailId === id) setSelectedEmailId(null);
+        }}
       />
 
-      {/* 4. Modale de configuration BYOK IA & Tableau des règles apprises */}
+      {/* 4. Modale de composition de courriel (Thunderbird-style Compose) */}
+      <ComposeModal
+        isOpen={isComposeOpen}
+        onClose={() => setIsComposeOpen(false)}
+        accounts={accounts}
+      />
+
+      {/* 5. Modale de configuration BYOK IA & Tableau des règles */}
       <SettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
@@ -353,7 +472,7 @@ export const App: React.FC = () => {
         initialTab={settingsTab}
       />
 
-      {/* 5. Palette de commandes Zen (Ctrl+K) */}
+      {/* 6. Palette de commandes Zen (Ctrl+K) */}
       <CommandPalette
         isOpen={isCommandPaletteOpen}
         onClose={() => setIsCommandPaletteOpen(false)}
@@ -373,17 +492,24 @@ export const App: React.FC = () => {
         onOpenOnboarding={() => setIsOnboardingOpen(true)}
       />
 
-      {/* 6. Modale de connexion de compte (OAuth2 / IMAP) */}
+      {/* 7. Modale d'ajout de compte (IMAP / OAuth2) */}
       <AccountModal
         isOpen={isAccountModalOpen}
         onClose={() => setIsAccountModalOpen(false)}
+        onAccountAdded={(newAcc) => {
+          setAccounts((prev) => [...prev, newAcc]);
+          setActiveAccountId(newAcc.id);
+        }}
       />
 
-      {/* 7. Assistant de bienvenue & Onboarding nouveaux utilisateurs (façon Thunderbird) */}
+      {/* 8. Assistant de configuration initiale */}
       <OnboardingWizard
         isOpen={isOnboardingOpen}
         onClose={() => setIsOnboardingOpen(false)}
-        onFinishOnboarding={(_account, ai) => {
+        onFinishOnboarding={(account, ai) => {
+          if (account) {
+            loadAccountsAndData();
+          }
           if (ai) {
             setAiSettings((prev) => ({ ...prev, ...ai }));
           }

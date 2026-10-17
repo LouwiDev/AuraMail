@@ -21,10 +21,12 @@ export interface Email {
   folder: string;
   fromName: string;
   fromAddress: string;
+  toAddresses?: string[];
   subject: string;
   date: string;
   snippet: string;
   bodyPlain: string;
+  bodyHtml?: string;
   isRead: boolean;
   isStarred: boolean;
   hasAttachments: boolean;
@@ -75,4 +77,29 @@ export interface Account {
   provider: "google" | "microsoft" | "imap";
   workspaceId: string;
 }
+
+export interface DiscoveredMailConfig {
+  display_name?: string;
+  imap_host: string;
+  imap_port: number;
+  imap_use_ssl: boolean;
+  imap_auth: string;
+  smtp_host: string;
+  smtp_port: number;
+  smtp_use_ssl: boolean;
+  smtp_auth: string;
+}
+
+export interface AccountItem {
+  id: string;
+  name: string;
+  email: string;
+  provider: string;
+  imap_host: string;
+  imap_port: number;
+  smtp_host: string;
+  smtp_port: number;
+  auth_type: string;
+}
+
 

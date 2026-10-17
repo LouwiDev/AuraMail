@@ -1,7 +1,31 @@
+pub mod autoconfig;
 pub mod imap;
 pub mod smtp;
 
 use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct AccountItem {
+    pub id: String,
+    pub name: String,
+    pub email: String,
+    pub provider: String,
+    pub imap_host: String,
+    pub imap_port: u16,
+    pub smtp_host: String,
+    pub smtp_port: u16,
+    pub auth_type: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct FolderItem {
+    pub id: String,
+    pub account_id: String,
+    pub name: String,
+    pub path: String,
+    pub unread_count: u32,
+    pub total_count: u32,
+}
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct EmailItem {
@@ -13,6 +37,8 @@ pub struct EmailItem {
     pub subject: Option<String>,
     pub date: String,
     pub snippet: Option<String>,
+    pub body_plain: Option<String>,
+    pub body_html: Option<String>,
     pub is_read: bool,
     pub is_starred: bool,
     pub has_attachments: bool,

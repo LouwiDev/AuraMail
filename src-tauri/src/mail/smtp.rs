@@ -1,3 +1,6 @@
+use lettre::message::header::ContentType;
+use lettre::transport::smtp::authentication::Credentials;
+use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -24,22 +27,85 @@ pub struct OutgoingEmail {
 pub struct SmtpEngine;
 
 impl SmtpEngine {
-    /// Envoie un email via SMTP
+    /// Envoie un email réel via le serveur SMTP avec authentification
     pub async fn send_email(config: &SmtpConfig, email: &OutgoingEmail) -> Result<String, String> {
         if config.server.is_empty() || email.to.is_empty() {
             return Err("Serveur SMTP ou destinataire manquant".to_string());
         }
 
-        // Teste la connectivité réseau au serveur SMTP
-        let addr = format!("{}:{}", config.server, config.port);
-        let _ = tokio::net::TcpStream::connect(&addr)
+        let from_mailbox: lettre::message::Mailbox = if config.username.contains('@') {
+            config
+                .username
+                .parse()
+                .map_err(|e| format!("Adresse d'expéditeur invalide: {}", e))?
+        } else {
+            let domain = config.server.trim_start_matches("smtp.").trim_start_matches("mail.");
+            format!("{}@{}", config.username, domain)
+                .parse()
+                .map_err(|e| format!("Adresse d'expéditeur invalide: {}", e))?
+        };
+
+        let mut email_builder = Message::builder()
+            .from(from_mailbox)
+            .subject(&email.subject);
+
+        for recipient in &email.to {
+            let to_box: lettre::message::Mailbox = recipient
+                .parse()
+                .map_err(|e| format!("Destinataire invalide '{}': {}", recipient, e))?;
+            email_builder = email_builder.to(to_box);
+        }
+
+        for cc_recip in &email.cc {
+            if let Ok(cc_box) = cc_recip.parse() {
+                email_builder = email_builder.cc(cc_box);
+            }
+        }
+
+        for bcc_recip in &email.bcc {
+            if let Ok(bcc_box) = bcc_recip.parse() {
+                email_builder = email_builder.bcc(bcc_box);
+            }
+        }
+
+        if let Some(ref reply_id) = email.reply_to_id {
+            email_builder = email_builder.in_reply_to(reply_id.clone());
+        }
+
+        let message = if let Some(ref html_body) = email.body_html {
+            email_builder
+                .header(ContentType::TEXT_HTML)
+                .body(html_body.clone())
+                .map_err(|e| format!("Erreur construction email: {}", e))?
+        } else {
+            email_builder
+                .header(ContentType::TEXT_PLAIN)
+                .body(email.body_plain.clone())
+                .map_err(|e| format!("Erreur construction email: {}", e))?
+        };
+
+        let creds = Credentials::new(config.username.clone(), config.password_or_token.clone());
+
+        let mailer = if config.port == 465 || config.use_tls {
+            AsyncSmtpTransport::<Tokio1Executor>::relay(&config.server)
+                .map_err(|e| format!("Erreur relais SMTP: {}", e))?
+                .port(config.port)
+                .credentials(creds)
+                .build()
+        } else {
+            AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&config.server)
+                .map_err(|e| format!("Erreur STARTTLS SMTP: {}", e))?
+                .port(config.port)
+                .credentials(creds)
+                .build()
+        };
+
+        mailer
+            .send(message)
             .await
-            .map_err(|e| format!("Impossible de joindre le serveur SMTP {} : {}", addr, e))?;
+            .map_err(|e| format!("Échec d'envoi SMTP : {}", e))?;
 
-        // Génération d'un identifiant de message unique RFC 2822
-        let message_id = format!("<{}@auramail.desktop>", uuid::Uuid::new_v4());
-
-        // Simulation réussie de transmission SMTP
+        let message_id = format!("<{}@{}>", uuid::Uuid::new_v4(), config.server);
         Ok(message_id)
     }
 }

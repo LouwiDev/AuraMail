@@ -29,6 +29,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_workspaces,
+            commands::discover_mail_config,
+            commands::get_accounts,
+            commands::add_account,
+            commands::delete_account,
+            commands::get_emails,
             commands::triage_email_direct,
             commands::record_triage_correction,
             commands::get_learned_rules,
@@ -40,7 +45,8 @@ pub fn run() {
             commands::sync_imap_folder,
             commands::send_smtp_email,
             commands::get_oauth2_auth_url,
-            commands::listen_oauth2_callback
+            commands::listen_oauth2_callback,
+            commands::search_emails
         ])
         .run(tauri::generate_context!())
         .expect("Erreur lors de l'exécution de l'application AuraMail");
