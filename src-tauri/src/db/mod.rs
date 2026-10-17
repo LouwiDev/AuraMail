@@ -210,7 +210,6 @@ pub async fn init_db(data_dir: PathBuf) -> Result<DbPool, String> {
         -- Index d'accélération pour les requêtes courantes
         CREATE INDEX IF NOT EXISTS idx_emails_acc_folder_date ON emails(account_id, folder, date DESC);
         CREATE INDEX IF NOT EXISTS idx_emails_message_id ON emails(message_id);
-        CREATE INDEX IF NOT EXISTS idx_emails_workspace_id ON emails(workspace_id);
         "#
     )
     .execute(&pool)
@@ -226,10 +225,16 @@ pub async fn init_db(data_dir: PathBuf) -> Result<DbPool, String> {
     .unwrap_or(0) > 0;
 
     if !has_ws_column {
-        let _ = sqlx::query("ALTER TABLE emails ADD COLUMN workspace_id TEXT REFERENCES workspaces(id) ON DELETE SET NULL")
+        sqlx::query("ALTER TABLE emails ADD COLUMN workspace_id TEXT REFERENCES workspaces(id) ON DELETE SET NULL")
             .execute(&pool)
-            .await;
+            .await
+            .map_err(|e| format!("Échec migration colonne workspace_id : {}", e))?;
     }
+
+    sqlx::query("CREATE INDEX IF NOT EXISTS idx_emails_workspace_id ON emails(workspace_id)")
+        .execute(&pool)
+        .await
+        .map_err(|e| format!("Échec création index idx_emails_workspace_id : {}", e))?;
 
     // Trigger de nettoyage en cascade sans orphelins en cas de suppression d'un workspace
     sqlx::query(
@@ -813,5 +818,63 @@ mod tests {
             .await
             .expect("FTS search with account filter should succeed");
         assert_eq!(results4.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn test_legacy_db_migration_adds_workspace_id() {
+        let temp_dir = std::env::temp_dir().join(format!("auramail_legacy_mig_{}", uuid::Uuid::new_v4()));
+        tokio::fs::create_dir_all(&temp_dir).await.unwrap();
+        let db_path = temp_dir.join("auramail.db");
+        let conn_str = format!("sqlite://{}?mode=rwc", db_path.to_string_lossy());
+
+        // Simulate legacy database where `emails` table exists without `workspace_id`
+        let legacy_pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect(&conn_str)
+            .await
+            .unwrap();
+        sqlx::query(
+            r#"
+            CREATE TABLE emails (
+                id TEXT PRIMARY KEY,
+                account_id TEXT NOT NULL,
+                folder TEXT NOT NULL,
+                message_id TEXT NOT NULL,
+                thread_id TEXT,
+                from_name TEXT,
+                from_address TEXT NOT NULL,
+                to_addresses TEXT NOT NULL,
+                cc_addresses TEXT,
+                subject TEXT,
+                date TIMESTAMP NOT NULL,
+                body_plain TEXT,
+                body_html TEXT,
+                snippet TEXT,
+                is_read BOOLEAN DEFAULT 0,
+                is_starred BOOLEAN DEFAULT 0,
+                has_attachments BOOLEAN DEFAULT 0
+            );
+            "#
+        )
+        .execute(&legacy_pool)
+        .await
+        .unwrap();
+        legacy_pool.close().await;
+
+        // Running init_db on the existing legacy DB must migrate cleanly without panic
+        let migrated_pool = init_db(temp_dir.clone())
+            .await
+            .expect("Legacy DB migration should succeed without 'no such column: workspace_id'");
+
+        let has_col: i32 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM pragma_table_info('emails') WHERE name='workspace_id'"
+        )
+        .fetch_one(&migrated_pool)
+        .await
+        .unwrap();
+        assert_eq!(has_col, 1);
+
+        migrated_pool.close().await;
+        let _ = tokio::fs::remove_dir_all(&temp_dir).await;
     }
 }
