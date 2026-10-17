@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { Sparkles } from "lucide-react";
 import { ZenSidebar } from "./components/layout/ZenSidebar";
 import { MailList } from "./components/mail/MailList";
 import { MailReader } from "./components/mail/MailReader";
@@ -15,7 +16,10 @@ import {
   EmailCategory,
   PriorityScore,
   AccountItem,
+  FolderItem,
+  NewMailPayload,
 } from "./types";
+import { listen } from "@tauri-apps/api/event";
 
 const DEFAULT_WORKSPACES: Workspace[] = [
   { id: "default", name: "Général", icon: "user", color: "#6366f1", unreadCount: 0 },
@@ -23,11 +27,12 @@ const DEFAULT_WORKSPACES: Workspace[] = [
 
 export const App: React.FC = () => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const [workspaces] = useState<Workspace[]>(DEFAULT_WORKSPACES);
+  const [workspaces, setWorkspaces] = useState<Workspace[]>(DEFAULT_WORKSPACES);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState("default");
   const [activeFolder, setActiveFolder] = useState("inbox");
   const [accounts, setAccounts] = useState<AccountItem[]>([]);
   const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
+  const [accountFolders, setAccountFolders] = useState<FolderItem[]>([]);
   const [emails, setEmails] = useState<Email[]>([]);
   const [inboxUnreadCount, setInboxUnreadCount] = useState(0);
   const [selectedEmailId, setSelectedEmailId] = useState<string | null>(null);
@@ -43,6 +48,14 @@ export const App: React.FC = () => {
     return localStorage.getItem("auramail_onboarded") !== "true";
   });
   const [learnedRules, setLearnedRules] = useState<LearnedRule[]>([]);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (toastMessage) {
+      const timer = setTimeout(() => setToastMessage(null), 3500);
+      return () => clearTimeout(timer);
+    }
+  }, [toastMessage]);
   const [aiSettings, setAiSettings] = useState<AISettings>({
     providerType: "ollama",
     baseUrl: "http://127.0.0.1:11434",
@@ -63,17 +76,39 @@ export const App: React.FC = () => {
           const firstId = loadedAccounts[0].id;
           setActiveAccountId((prev) => prev || firstId);
           loadFolderEmails(firstId, activeFolder);
+          loadAccountFolders(firstId);
         } else {
           setEmails([]);
           setSelectedEmailId(null);
+          setAccountFolders([]);
         }
 
         const rules = await invoke<LearnedRule[]>("get_learned_rules", {
           workspaceId: activeWorkspaceId,
         });
         setLearnedRules(rules);
+
+        const loadedWorkspaces = await invoke<Workspace[]>("get_workspaces").catch(() => []);
+        if (loadedWorkspaces && loadedWorkspaces.length > 0) {
+          setWorkspaces(loadedWorkspaces);
+        }
       } catch (err) {
         console.warn("Échec chargement SQLite initial :", err);
+      }
+    }
+  };
+
+  const loadAccountFolders = async (accountId: string) => {
+    if (window.__TAURI_INTERNALS__) {
+      try {
+        const { invoke } = await import("@tauri-apps/api/core");
+        const folders = await invoke<FolderItem[]>("get_account_folders", {
+          accountId,
+        });
+        setAccountFolders(folders);
+      } catch (err) {
+        console.warn("Échec chargement dossiers de compte :", err);
+        setAccountFolders([]);
       }
     }
   };
@@ -91,6 +126,7 @@ export const App: React.FC = () => {
           id: m.id,
           accountId: m.account_id,
           folder: m.folder,
+          workspaceId: m.workspace_id || undefined,
           fromName: m.from_name || m.from_address,
           fromAddress: m.from_address,
           subject: m.subject || "(Sans objet)",
@@ -137,6 +173,49 @@ export const App: React.FC = () => {
     }
   }, [activeAccountId, activeFolder]);
 
+  useEffect(() => {
+    if (activeAccountId) {
+      loadAccountFolders(activeAccountId);
+    } else {
+      setAccountFolders([]);
+    }
+  }, [activeAccountId]);
+
+  // Écouteur en arrière-plan pour les nouveaux courriels (IMAP IDLE / Polling Worker)
+  useEffect(() => {
+    let isMounted = true;
+    let unlistenFn: (() => void) | undefined;
+
+    if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
+      listen<NewMailPayload>("auramail://new-mail", (event) => {
+        const payload = event.payload;
+        if (activeAccountId && payload.account_id === activeAccountId) {
+          if (payload.folder.trim().toLowerCase() === activeFolder.trim().toLowerCase()) {
+            loadFolderEmails(activeAccountId, activeFolder);
+          }
+          loadAccountFolders(activeAccountId);
+        }
+      })
+        .then((fn) => {
+          if (!isMounted) {
+            fn();
+          } else {
+            unlistenFn = fn;
+          }
+        })
+        .catch((err) => {
+          console.warn("Échec d'enregistrement du listener auramail://new-mail :", err);
+        });
+    }
+
+    return () => {
+      isMounted = false;
+      if (unlistenFn) {
+        unlistenFn();
+      }
+    };
+  }, [activeAccountId, activeFolder]);
+
   // Synchronisation IMAP réelle (façon bouton "Relever" de Thunderbird)
   const handleSyncFolder = async () => {
     if (!activeAccountId) return;
@@ -169,6 +248,7 @@ export const App: React.FC = () => {
 
         // Recharger immédiatement depuis la base SQLite persistante
         await loadFolderEmails(currentAcc.id, activeFolder);
+        await loadAccountFolders(currentAcc.id);
       }
     } catch (err: any) {
       console.error("Échec de synchronisation IMAP :", err);
@@ -306,12 +386,14 @@ export const App: React.FC = () => {
               });
               return {
                 ...mail,
+                workspaceId: res.assigned_workspace_id || mail.workspaceId,
                 triage: {
                   category: res.category as EmailCategory,
                   priorityScore: res.priority_score as PriorityScore,
                   summary: res.summary,
                   reasoning: res.reasoning,
                   suggestedQuickReplies: res.suggested_quick_replies || [],
+                  assignedWorkspaceId: res.assigned_workspace_id || undefined,
                 },
               };
             } catch {
@@ -398,11 +480,49 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleReassignEmail = async (
+    emailId: string,
+    targetWorkspaceId: string,
+    sender?: string,
+    subject?: string
+  ) => {
+    const email = emails.find((m) => m.id === emailId);
+    const emailSender = sender || email?.fromAddress || "Expéditeur";
+    const emailSubject = subject || email?.subject || "";
+    const targetWs = workspaces.find((w) => w.id === targetWorkspaceId);
+    const wsName = targetWs?.name || targetWorkspaceId;
+
+    // Mise à jour optimiste dans l'UI
+    setEmails((prev) =>
+      prev.map((m) => (m.id === emailId ? { ...m, workspaceId: targetWorkspaceId } : m))
+    );
+
+    if (window.__TAURI_INTERNALS__) {
+      try {
+        const { invoke } = await import("@tauri-apps/api/core");
+        const rule = await invoke<LearnedRule>("reassign_email_workspace", {
+          emailId,
+          workspaceId: targetWorkspaceId,
+          sender: emailSender,
+          subject: emailSubject,
+        });
+        setLearnedRules((prev) => [rule, ...prev.filter((r) => r.id !== rule.id)]);
+        setToastMessage(`Email assigné à ${wsName} — Règle IA apprise !`);
+      } catch (err) {
+        console.error("Échec réassignation workspace :", err);
+        setToastMessage("Erreur lors de la réassignation du workspace");
+      }
+    } else {
+      setToastMessage(`Email assigné à ${wsName} — Règle IA apprise !`);
+    }
+  };
+
   // Calcul dynamique des compteurs non-lus
   const currentFolderUnread = emails.filter((e) => !e.isRead).length;
   const folderCounts: Record<string, number> = {
     inbox: activeFolder.toLowerCase() === "inbox" ? currentFolderUnread : inboxUnreadCount,
     starred: emails.filter((e) => e.isStarred).length,
+    [activeFolder]: currentFolderUnread,
   };
 
   return (
@@ -425,6 +545,8 @@ export const App: React.FC = () => {
         onOpenCompose={() => setIsComposeOpen(true)}
         onOpenAddAccount={() => setIsAccountModalOpen(true)}
         folderCounts={folderCounts}
+        accountFolders={accountFolders}
+        onReassignEmail={handleReassignEmail}
       />
 
       {/* 2. Liste des courriels & état vierge */}
@@ -440,6 +562,7 @@ export const App: React.FC = () => {
         onSyncFolder={handleSyncFolder}
         isSyncing={isSyncing}
         syncError={syncError}
+        workspaces={workspaces}
       />
 
       {/* 3. Lecteur Zen épuré, Sandboxing HTML et éditeur de réponse */}
@@ -515,6 +638,14 @@ export const App: React.FC = () => {
           }
         }}
       />
+
+      {/* 9. Zen Floating Toast de confirmation de réassignation & règle IA */}
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-zen-elevated border border-zen-border shadow-2xl text-xs text-zen-text animate-in fade-in slide-in-from-bottom-2">
+          <Sparkles className="w-4 h-4 text-zen-accent shrink-0" />
+          <span className="font-medium">{toastMessage}</span>
+        </div>
+      )}
     </div>
   );
 };

@@ -13,12 +13,14 @@ export interface AITriage {
   summary: string;
   reasoning: string;
   suggestedQuickReplies: string[];
+  assignedWorkspaceId?: string;
 }
 
 export interface Email {
   id: string;
   accountId: string;
   folder: string;
+  workspaceId?: string;
   fromName: string;
   fromAddress: string;
   toAddresses?: string[];
@@ -101,5 +103,22 @@ export interface AccountItem {
   smtp_port: number;
   auth_type: string;
 }
+
+export interface FolderItem {
+  id: string;
+  account_id: string;
+  name: string;
+  path: string;
+  unread_count: number;
+  total_count: number;
+  role: string;
+}
+
+export interface NewMailPayload {
+  account_id: string;
+  folder: string;
+  new_count: number;
+}
+
 
 

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   Inbox,
   Star,
@@ -13,8 +13,13 @@ import {
   Compass,
   PenSquare,
   UserPlus,
+  FileText,
+  AlertOctagon,
+  Folder,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react";
-import { Workspace } from "../../types";
+import { Workspace, FolderItem } from "../../types";
 import { WorkspaceSwitcher } from "../workspace/WorkspaceSwitcher";
 
 interface ZenSidebarProps {
@@ -31,6 +36,8 @@ interface ZenSidebarProps {
   onOpenCompose?: () => void;
   onOpenAddAccount?: () => void;
   folderCounts?: Record<string, number>;
+  accountFolders?: FolderItem[];
+  onReassignEmail?: (emailId: string, workspaceId: string, sender: string, subject: string) => void;
 }
 
 export const ZenSidebar: React.FC<ZenSidebarProps> = ({
@@ -47,14 +54,57 @@ export const ZenSidebar: React.FC<ZenSidebarProps> = ({
   onOpenCompose,
   onOpenAddAccount,
   folderCounts = {},
+  accountFolders,
+  onReassignEmail,
 }) => {
-  const folders = [
-    { id: "inbox", label: "Boîte de réception", icon: Inbox, count: folderCounts["inbox"] },
-    { id: "starred", label: "Épinglés", icon: Star, count: folderCounts["starred"] },
-    { id: "sent", label: "Envoyés", icon: Send, count: folderCounts["sent"] },
-    { id: "archive", label: "Archives", icon: Archive, count: folderCounts["archive"] },
-    { id: "trash", label: "Corbeille", icon: Trash2, count: folderCounts["trash"] },
+  const [isCustomExpanded, setIsCustomExpanded] = useState(true);
+
+  const SYSTEM_ROLE_ORDER = [
+    "inbox",
+    "starred",
+    "sent",
+    "drafts",
+    "archive",
+    "spam",
+    "trash",
+  ] as const;
+
+  const SYSTEM_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+    inbox: Inbox,
+    starred: Star,
+    sent: Send,
+    drafts: FileText,
+    archive: Archive,
+    spam: AlertOctagon,
+    trash: Trash2,
+  };
+
+  const hasDynamicFolders = Boolean(accountFolders && accountFolders.length > 0);
+
+  // 1. Folders fallback if accountFolders is undefined or empty
+  const fallbackFolders = [
+    { id: "inbox", path: "inbox", name: "Boîte de réception", role: "inbox", icon: Inbox, unread_count: folderCounts["inbox"] ?? 0 },
+    { id: "starred", path: "starred", name: "Épinglés", role: "starred", icon: Star, unread_count: folderCounts["starred"] ?? 0 },
+    { id: "sent", path: "sent", name: "Envoyés", role: "sent", icon: Send, unread_count: folderCounts["sent"] ?? 0 },
+    { id: "archive", path: "archive", name: "Archives", role: "archive", icon: Archive, unread_count: folderCounts["archive"] ?? 0 },
+    { id: "trash", path: "trash", name: "Corbeille", role: "trash", icon: Trash2, unread_count: folderCounts["trash"] ?? 0 },
   ];
+
+  // 2. System folders ordered by canonical UX hierarchy
+  const systemFolders = hasDynamicFolders && accountFolders
+    ? accountFolders
+        .filter((f) => (SYSTEM_ROLE_ORDER as readonly string[]).includes(f.role))
+        .sort((a, b) => {
+          const idxA = (SYSTEM_ROLE_ORDER as readonly string[]).indexOf(a.role);
+          const idxB = (SYSTEM_ROLE_ORDER as readonly string[]).indexOf(b.role);
+          return idxA - idxB;
+        })
+    : fallbackFolders;
+
+  // 3. Custom folders / labels
+  const customFolders = hasDynamicFolders && accountFolders
+    ? accountFolders.filter((f) => !(SYSTEM_ROLE_ORDER as readonly string[]).includes(f.role))
+    : [];
 
   const aiSmartViews = [
     { id: "ai_urgent", label: "Prioritaires IA", icon: Sparkles, color: "text-amber-400" },
@@ -110,31 +160,42 @@ export const ZenSidebar: React.FC<ZenSidebarProps> = ({
         activeId={activeWorkspaceId}
         onSelect={onSelectWorkspace}
         isCollapsed={isCollapsed}
+        onDropEmail={onReassignEmail}
       />
 
       {/* Navigation Principale des Dossiers */}
       <div className="flex-1 overflow-y-auto px-2 py-3 flex flex-col gap-1">
-        {folders.map((folder) => {
-          const Icon = folder.icon;
-          const isActive = activeFolder === folder.id;
+        {systemFolders.map((folder) => {
+          const Icon =
+            ("icon" in folder ? (folder as any).icon : SYSTEM_ICONS[folder.role]) || Folder;
+          const isActive =
+            activeFolder === folder.path ||
+            activeFolder.toLowerCase() === folder.path.toLowerCase() ||
+            (folder.role && activeFolder.toLowerCase() === folder.role.toLowerCase());
+          const unreadCount =
+            folderCounts[folder.path] ??
+            folderCounts[folder.role] ??
+            folder.unread_count ??
+            0;
+
           return (
             <button
-              key={folder.id}
-              onClick={() => onSelectFolder(folder.id)}
+              key={folder.id || folder.path}
+              onClick={() => onSelectFolder(folder.path)}
               className={`flex items-center gap-3 px-2.5 py-2 rounded-lg text-sm font-medium transition ${
                 isActive
                   ? "bg-zen-elevated text-zen-text border border-zen-border"
                   : "text-zen-muted hover:text-zen-text hover:bg-zen-hover/60"
               } ${isCollapsed ? "justify-center px-0" : ""}`}
-              title={folder.label}
+              title={`${folder.name}${unreadCount > 0 ? ` (${unreadCount})` : ""}`}
             >
               <Icon className="w-4 h-4 shrink-0" />
               {!isCollapsed && (
                 <>
-                  <span className="truncate flex-1 text-left">{folder.label}</span>
-                  {typeof folder.count === "number" && folder.count > 0 && (
+                  <span className="truncate flex-1 text-left">{folder.name}</span>
+                  {unreadCount > 0 && (
                     <span className="text-xs px-1.5 py-0.2 rounded-full bg-zen-elevated text-zen-subtle font-mono">
-                      {folder.count}
+                      {unreadCount}
                     </span>
                   )}
                 </>
@@ -142,6 +203,61 @@ export const ZenSidebar: React.FC<ZenSidebarProps> = ({
             </button>
           );
         })}
+
+        {/* Dossiers / Labels Personnalisés */}
+        {customFolders.length > 0 && (
+          <div className="my-2 border-t border-zen-border/60 pt-2">
+            {!isCollapsed && (
+              <button
+                onClick={() => setIsCustomExpanded((prev) => !prev)}
+                className="w-full flex items-center justify-between px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-zen-subtle hover:text-zen-text transition"
+              >
+                <span>Dossiers</span>
+                {isCustomExpanded ? (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronRight className="w-3.5 h-3.5" />
+                )}
+              </button>
+            )}
+            {(isCustomExpanded || isCollapsed) && (
+              <div className="flex flex-col gap-1 mt-1">
+                {customFolders.map((folder) => {
+                  const isActive =
+                    activeFolder === folder.path ||
+                    activeFolder.toLowerCase() === folder.path.toLowerCase();
+                  const unreadCount =
+                    folderCounts[folder.path] ?? folder.unread_count ?? 0;
+
+                  return (
+                    <button
+                      key={folder.id || folder.path}
+                      onClick={() => onSelectFolder(folder.path)}
+                      className={`flex items-center gap-3 px-2.5 py-2 rounded-lg text-sm font-medium transition ${
+                        isActive
+                          ? "bg-zen-elevated text-zen-text border border-zen-border"
+                          : "text-zen-muted hover:text-zen-text hover:bg-zen-hover/60"
+                      } ${isCollapsed ? "justify-center px-0" : ""}`}
+                      title={`${folder.name}${unreadCount > 0 ? ` (${unreadCount})` : ""}`}
+                    >
+                      <Folder className="w-4 h-4 shrink-0" />
+                      {!isCollapsed && (
+                        <>
+                          <span className="truncate flex-1 text-left">{folder.name}</span>
+                          {unreadCount > 0 && (
+                            <span className="text-xs px-1.5 py-0.2 rounded-full bg-zen-elevated text-zen-subtle font-mono">
+                              {unreadCount}
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Vues Intelligentes IA */}
         <div className="my-2 border-t border-zen-border/60 pt-2">

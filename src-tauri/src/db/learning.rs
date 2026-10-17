@@ -176,6 +176,63 @@ pub async fn clear_learning_data(pool: &DbPool) -> Result<(), String> {
     Ok(())
 }
 
+/// Enregistre instantanément une règle de réassignation de workspace à haute confiance (0.95)
+pub async fn save_reassignment_rule(
+    pool: &DbPool,
+    workspace_id: &str,
+    workspace_name: &str,
+    sender: &str,
+) -> Result<LearnedRule, String> {
+    let rule_text = format!("Classer les emails de '{}' dans le workspace '{}'", sender, workspace_name);
+
+    let existing = sqlx::query("SELECT id, sample_count FROM ai_learned_rules WHERE workspace_id = ?1 AND rule_text = ?2")
+        .bind(workspace_id)
+        .bind(&rule_text)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| format!("Erreur recherche règle : {}", e))?;
+
+    if let Some(row) = existing {
+        let id: i64 = row.get("id");
+        let count: i32 = row.get("sample_count");
+        let new_count = count + 1;
+        sqlx::query("UPDATE ai_learned_rules SET sample_count = ?1, confidence = 0.95 WHERE id = ?2")
+            .bind(new_count)
+            .bind(id)
+            .execute(pool)
+            .await
+            .map_err(|e| format!("Erreur mise à jour règle : {}", e))?;
+
+        Ok(LearnedRule {
+            id,
+            workspace_id: workspace_id.to_string(),
+            rule_text,
+            confidence: 0.95,
+            sample_count: new_count,
+        })
+    } else {
+        let res = sqlx::query(
+            r#"
+            INSERT INTO ai_learned_rules (workspace_id, rule_text, confidence, sample_count)
+            VALUES (?1, ?2, 0.95, 1)
+            "#
+        )
+        .bind(workspace_id)
+        .bind(&rule_text)
+        .execute(pool)
+        .await
+        .map_err(|e| format!("Erreur insertion règle : {}", e))?;
+
+        Ok(LearnedRule {
+            id: res.last_insert_rowid(),
+            workspace_id: workspace_id.to_string(),
+            rule_text,
+            confidence: 0.95,
+            sample_count: 1,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -268,5 +325,28 @@ mod tests {
         clear_learning_data(&pool).await.expect("Clear data");
         let rules_after = get_all_learned_rules(&pool, "default").await.expect("Après clear");
         assert_eq!(rules_after.len(), 0);
+    }
+
+    #[tokio::test]
+    async fn test_workspace_reassignment_instant_rule() {
+        let pool = create_test_pool().await;
+        let rule = save_reassignment_rule(&pool, "pro", "Professionnel", "boss@corp.com")
+            .await
+            .expect("Création règle réassignation doit réussir");
+
+        assert_eq!(rule.workspace_id, "pro");
+        assert_eq!(rule.confidence, 0.95);
+        assert_eq!(rule.sample_count, 1);
+        assert_eq!(
+            rule.rule_text,
+            "Classer les emails de 'boss@corp.com' dans le workspace 'Professionnel'"
+        );
+
+        // Test de réitération (idempotence & incrémentation de sample_count)
+        let rule2 = save_reassignment_rule(&pool, "pro", "Professionnel", "boss@corp.com")
+            .await
+            .expect("Mise à jour règle réassignation doit réussir");
+        assert_eq!(rule2.sample_count, 2);
+        assert_eq!(rule2.confidence, 0.95);
     }
 }

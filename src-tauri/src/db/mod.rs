@@ -26,6 +26,7 @@ pub struct NewEmail {
     pub is_read: bool,
     pub is_starred: bool,
     pub has_attachments: bool,
+    pub workspace_id: Option<String>,
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -47,6 +48,7 @@ pub struct EmailRow {
     pub is_read: bool,
     pub is_starred: bool,
     pub has_attachments: bool,
+    pub workspace_id: Option<String>,
     // AI triage fields (optional, from left join)
     pub category: Option<String>,
     pub priority_score: Option<i64>,
@@ -132,7 +134,8 @@ pub async fn init_db(data_dir: PathBuf) -> Result<DbPool, String> {
             snippet TEXT,
             is_read BOOLEAN DEFAULT 0,
             is_starred BOOLEAN DEFAULT 0,
-            has_attachments BOOLEAN DEFAULT 0
+            has_attachments BOOLEAN DEFAULT 0,
+            workspace_id TEXT REFERENCES workspaces(id) ON DELETE SET NULL
         );
 
         CREATE TABLE IF NOT EXISTS ai_triage (
@@ -207,11 +210,41 @@ pub async fn init_db(data_dir: PathBuf) -> Result<DbPool, String> {
         -- Index d'accélération pour les requêtes courantes
         CREATE INDEX IF NOT EXISTS idx_emails_acc_folder_date ON emails(account_id, folder, date DESC);
         CREATE INDEX IF NOT EXISTS idx_emails_message_id ON emails(message_id);
+        CREATE INDEX IF NOT EXISTS idx_emails_workspace_id ON emails(workspace_id);
         "#
     )
     .execute(&pool)
     .await
     .map_err(|e| format!("Échec initialisation schéma DB : {}", e))?;
+
+    // Migration dynamique pour bases existantes : ajout de la colonne workspace_id sur emails
+    let has_ws_column: bool = sqlx::query_scalar::<_, i32>(
+        "SELECT COUNT(*) FROM pragma_table_info('emails') WHERE name='workspace_id'"
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap_or(0) > 0;
+
+    if !has_ws_column {
+        let _ = sqlx::query("ALTER TABLE emails ADD COLUMN workspace_id TEXT REFERENCES workspaces(id) ON DELETE SET NULL")
+            .execute(&pool)
+            .await;
+    }
+
+    // Trigger de nettoyage en cascade sans orphelins en cas de suppression d'un workspace
+    sqlx::query(
+        r#"
+        CREATE TRIGGER IF NOT EXISTS workspace_delete_cleanup
+        AFTER DELETE ON workspaces
+        BEGIN
+            UPDATE emails SET workspace_id = NULL WHERE workspace_id = old.id;
+            DELETE FROM ai_learned_rules WHERE workspace_id = old.id;
+        END;
+        "#
+    )
+    .execute(&pool)
+    .await
+    .map_err(|e| format!("Échec création trigger workspace_delete_cleanup : {}", e))?;
 
     // Peupler la table FTS5 avec les emails existants si elle est vide
     let count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM emails_fts")
@@ -244,11 +277,29 @@ pub async fn save_emails_batch(pool: &DbPool, emails: &[NewEmail]) -> Result<(),
     for email in emails {
         sqlx::query(
             r#"
-            INSERT OR REPLACE INTO emails (
+            INSERT INTO emails (
                 id, account_id, folder, message_id, thread_id, from_name, from_address,
                 to_addresses, cc_addresses, subject, date, body_plain, body_html,
-                snippet, is_read, is_starred, has_attachments
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                snippet, is_read, is_starred, has_attachments, workspace_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                account_id = excluded.account_id,
+                folder = excluded.folder,
+                message_id = excluded.message_id,
+                thread_id = excluded.thread_id,
+                from_name = excluded.from_name,
+                from_address = excluded.from_address,
+                to_addresses = excluded.to_addresses,
+                cc_addresses = excluded.cc_addresses,
+                subject = excluded.subject,
+                date = excluded.date,
+                body_plain = excluded.body_plain,
+                body_html = excluded.body_html,
+                snippet = excluded.snippet,
+                is_read = excluded.is_read,
+                is_starred = excluded.is_starred,
+                has_attachments = excluded.has_attachments,
+                workspace_id = COALESCE(excluded.workspace_id, emails.workspace_id)
             "#,
         )
         .bind(&email.id)
@@ -268,6 +319,7 @@ pub async fn save_emails_batch(pool: &DbPool, emails: &[NewEmail]) -> Result<(),
         .bind(email.is_read)
         .bind(email.is_starred)
         .bind(email.has_attachments)
+        .bind(&email.workspace_id)
         .execute(pool)
         .await?;
     }
@@ -276,9 +328,9 @@ pub async fn save_emails_batch(pool: &DbPool, emails: &[NewEmail]) -> Result<(),
 
 pub async fn get_emails(pool: &DbPool, account_id: Option<String>, folder: &str) -> Result<Vec<EmailRow>, sqlx::Error> {
     let query_str = if account_id.is_some() {
-        "SELECT id, account_id, folder, message_id, from_name, from_address, to_addresses, subject, date, snippet, is_read, is_starred, has_attachments FROM emails WHERE account_id = ? AND folder = ? ORDER BY date DESC"
+        "SELECT id, account_id, folder, message_id, from_name, from_address, to_addresses, subject, date, snippet, is_read, is_starred, has_attachments, workspace_id FROM emails WHERE account_id = ? AND folder = ? ORDER BY date DESC"
     } else {
-        "SELECT id, account_id, folder, message_id, from_name, from_address, to_addresses, subject, date, snippet, is_read, is_starred, has_attachments FROM emails WHERE folder = ? ORDER BY date DESC"
+        "SELECT id, account_id, folder, message_id, from_name, from_address, to_addresses, subject, date, snippet, is_read, is_starred, has_attachments, workspace_id FROM emails WHERE folder = ? ORDER BY date DESC"
     };
 
     let rows = if let Some(ref acc_id) = account_id {
@@ -316,6 +368,7 @@ pub async fn get_emails(pool: &DbPool, account_id: Option<String>, folder: &str)
             is_read: r.get("is_read"),
             is_starred: r.get("is_starred"),
             has_attachments: r.get("has_attachments"),
+            workspace_id: r.get("workspace_id"),
             category: None, // Not selected in query, set to None
             priority_score: None, // Not selected in query, set to None
             summary: None, // Not selected in query, set to None
@@ -421,8 +474,16 @@ mod tests {
                 snippet TEXT,
                 is_read BOOLEAN DEFAULT 0,
                 is_starred BOOLEAN DEFAULT 0,
-                has_attachments BOOLEAN DEFAULT 0
+                has_attachments BOOLEAN DEFAULT 0,
+                workspace_id TEXT REFERENCES workspaces(id) ON DELETE SET NULL
             );
+
+            CREATE TRIGGER IF NOT EXISTS workspace_delete_cleanup
+            AFTER DELETE ON workspaces
+            BEGIN
+                UPDATE emails SET workspace_id = NULL WHERE workspace_id = old.id;
+                DELETE FROM ai_learned_rules WHERE workspace_id = old.id;
+            END;
 
             CREATE TABLE IF NOT EXISTS ai_triage (
                 email_id TEXT PRIMARY KEY REFERENCES emails(id) ON DELETE CASCADE,
@@ -538,6 +599,7 @@ mod tests {
                 is_read: false,
                 is_starred: true,
                 has_attachments: false,
+                workspace_id: Some("default".to_string()),
             },
             NewEmail {
                 id: "email-2".to_string(),
@@ -557,6 +619,7 @@ mod tests {
                 is_read: true,
                 is_starred: false,
                 has_attachments: true,
+                workspace_id: None,
             },
         ];
 
@@ -570,14 +633,108 @@ mod tests {
         assert_eq!(retrieved.len(), 2);
         assert_eq!(retrieved[0].id, "email-1");
         assert_eq!(retrieved[0].subject.as_deref(), Some("Hello World"));
+        assert_eq!(retrieved[0].workspace_id.as_deref(), Some("default"));
         assert_eq!(retrieved[1].id, "email-2");
         assert_eq!(retrieved[1].subject.as_deref(), Some("Another email"));
+        assert_eq!(retrieved[1].workspace_id, None);
 
         // Test retrieval without account filter
         let all_emails = get_emails(&pool, None, "INBOX")
             .await
             .expect("Get emails without account filter should succeed");
         assert_eq!(all_emails.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn test_workspace_id_retention_and_cascade_delete() {
+        let pool = create_test_pool().await;
+        let now = Utc::now();
+
+        // 0. Create dedicated workspace for this test
+        sqlx::query("INSERT INTO workspaces (id, name, icon, color) VALUES ('test-ws', 'Test WS', 'tag', '#10b981')")
+            .execute(&pool)
+            .await
+            .expect("Insert test-ws should succeed");
+
+        // 1. Initial insert with workspace_id = "test-ws"
+        let email = NewEmail {
+            id: "email-retention".to_string(),
+            account_id: "acc-123".to_string(),
+            folder: "INBOX".to_string(),
+            message_id: "<retention@example.com>".to_string(),
+            thread_id: None,
+            from_name: Some("Sender".to_string()),
+            from_address: "sender@example.com".to_string(),
+            to_addresses: "test@example.com".to_string(),
+            cc_addresses: None,
+            subject: Some("Retention Test".to_string()),
+            date: now,
+            body_plain: Some("Body".to_string()),
+            body_html: None,
+            snippet: Some("Snippet".to_string()),
+            is_read: false,
+            is_starred: false,
+            has_attachments: false,
+            workspace_id: Some("test-ws".to_string()),
+        };
+        save_emails_batch(&pool, &[email]).await.expect("Insert with workspace_id should succeed");
+
+        let retrieved = get_emails(&pool, Some("acc-123".to_string()), "INBOX")
+            .await
+            .expect("Get emails should succeed");
+        assert_eq!(retrieved[0].workspace_id.as_deref(), Some("test-ws"));
+
+        // 2. Re-sync with workspace_id = None: MUST retain "test-ws" via COALESCE
+        let resync_email = NewEmail {
+            id: "email-retention".to_string(),
+            account_id: "acc-123".to_string(),
+            folder: "INBOX".to_string(),
+            message_id: "<retention@example.com>".to_string(),
+            thread_id: None,
+            from_name: Some("Sender Updated".to_string()),
+            from_address: "sender@example.com".to_string(),
+            to_addresses: "test@example.com".to_string(),
+            cc_addresses: None,
+            subject: Some("Retention Test Updated".to_string()),
+            date: now,
+            body_plain: Some("Body Updated".to_string()),
+            body_html: None,
+            snippet: Some("Snippet Updated".to_string()),
+            is_read: true,
+            is_starred: false,
+            has_attachments: false,
+            workspace_id: None,
+        };
+        save_emails_batch(&pool, &[resync_email]).await.expect("Re-sync should succeed");
+
+        let retrieved_resync = get_emails(&pool, Some("acc-123".to_string()), "INBOX")
+            .await
+            .expect("Get emails after resync should succeed");
+        assert_eq!(retrieved_resync[0].workspace_id.as_deref(), Some("test-ws"));
+        assert_eq!(retrieved_resync[0].is_read, true);
+
+        // 3. Insert rule into ai_learned_rules for "test-ws"
+        sqlx::query("INSERT INTO ai_learned_rules (workspace_id, rule_text, confidence, sample_count) VALUES ('test-ws', 'Rule 1', 0.95, 1)")
+            .execute(&pool)
+            .await
+            .expect("Insert rule should succeed");
+
+        // 4. Delete workspace "test-ws" -> trigger workspace_delete_cleanup must set emails.workspace_id = NULL and delete rules
+        sqlx::query("DELETE FROM workspaces WHERE id = 'test-ws'")
+            .execute(&pool)
+            .await
+            .expect("Delete workspace should succeed");
+
+        let retrieved_after_ws_del = get_emails(&pool, Some("acc-123".to_string()), "INBOX")
+            .await
+            .expect("Get emails after workspace deletion should succeed");
+        assert_eq!(retrieved_after_ws_del[0].workspace_id, None);
+
+        let rules_count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM ai_learned_rules WHERE workspace_id = 'test-ws'")
+            .fetch_one(&pool)
+            .await
+            .expect("Count rules should succeed");
+        assert_eq!(rules_count.0, 0);
     }
 
     #[tokio::test]
@@ -604,6 +761,7 @@ mod tests {
                 is_read: false,
                 is_starred: false,
                 has_attachments: false,
+                workspace_id: Some("default".to_string()),
             },
             NewEmail {
                 id: "email-fts-2".to_string(),
@@ -623,6 +781,7 @@ mod tests {
                 is_read: true,
                 is_starred: false,
                 has_attachments: false,
+                workspace_id: None,
             },
         ];
 
@@ -635,12 +794,14 @@ mod tests {
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].id, "email-fts-1");
         assert_eq!(results[0].subject.as_deref(), Some("Important meeting tomorrow"));
+        assert_eq!(results[0].workspace_id.as_deref(), Some("default"));
 
         let results2 = search_emails_fts(&pool, "content", None)
             .await
             .expect("FTS search should succeed");
         assert_eq!(results2.len(), 1);
         assert_eq!(results2[0].id, "email-fts-2");
+        assert_eq!(results2[0].workspace_id, None);
 
         let results3 = search_emails_fts(&pool, "nonexistent", None)
             .await

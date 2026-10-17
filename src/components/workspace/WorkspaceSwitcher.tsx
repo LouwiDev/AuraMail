@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Workspace } from "../../types";
 import { Briefcase, FolderHeart, Laptop, Plus } from "lucide-react";
 
@@ -7,6 +7,7 @@ interface WorkspaceSwitcherProps {
   activeId: string;
   onSelect: (id: string) => void;
   isCollapsed: boolean;
+  onDropEmail?: (emailId: string, workspaceId: string, sender: string, subject: string) => void;
 }
 
 export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
@@ -14,7 +15,10 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
   activeId,
   onSelect,
   isCollapsed,
+  onDropEmail,
 }) => {
+  const [dragOverWsId, setDragOverWsId] = useState<string | null>(null);
+
   const getIcon = (iconName: string) => {
     switch (iconName) {
       case "work":
@@ -45,12 +49,44 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
       <div className="flex flex-col gap-0.5">
         {workspaces.map((ws) => {
           const isActive = ws.id === activeId;
+          const isDragOver = dragOverWsId === ws.id;
           return (
             <button
               key={ws.id}
               onClick={() => onSelect(ws.id)}
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                if (dragOverWsId !== ws.id) setDragOverWsId(ws.id);
+              }}
+              onDragLeave={(e) => {
+                if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+                if (dragOverWsId === ws.id) setDragOverWsId(null);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOverWsId(null);
+                let emailId = "";
+                let sender = "";
+                let subject = "";
+                try {
+                  const raw = e.dataTransfer.getData("application/json");
+                  if (raw) {
+                    const parsed = JSON.parse(raw);
+                    emailId = parsed.emailId || parsed.id;
+                    sender = parsed.sender || "";
+                    subject = parsed.subject || "";
+                  }
+                } catch {}
+                if (!emailId) emailId = e.dataTransfer.getData("text/plain");
+                if (emailId && onDropEmail) {
+                  onDropEmail(emailId, ws.id, sender, subject);
+                }
+              }}
               className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-sm font-medium transition-all ${
-                isActive
+                isDragOver
+                  ? "ring-2 ring-zen-accent bg-zen-elevated scale-[1.02]"
+                  : isActive
                   ? "bg-zen-elevated text-zen-text border border-zen-border"
                   : "text-zen-muted hover:text-zen-text hover:bg-zen-hover"
               } ${isCollapsed ? "justify-center px-0 py-2" : ""}`}

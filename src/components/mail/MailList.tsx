@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Email } from "../../types";
+import { Email, Workspace } from "../../types";
 import { TriageBadge } from "../ai/TriageBadge";
 import { Search, Sparkles, RefreshCw, Mail, Plus, AlertCircle } from "lucide-react";
 
@@ -15,6 +15,7 @@ interface MailListProps {
   onSyncFolder?: () => void;
   isSyncing?: boolean;
   syncError?: string | null;
+  workspaces?: Workspace[];
 }
 
 export const MailList: React.FC<MailListProps> = ({
@@ -29,6 +30,7 @@ export const MailList: React.FC<MailListProps> = ({
   onSyncFolder,
   isSyncing = false,
   syncError = null,
+  workspaces = [],
 }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "unread" | "urgent">("all");
@@ -197,9 +199,28 @@ export const MailList: React.FC<MailListProps> = ({
         ) : (
           filteredEmails.map((mail) => {
             const isSelected = mail.id === selectedEmailId;
+            const matchedWorkspace = mail.workspaceId
+              ? workspaces?.find((w) => w.id === mail.workspaceId)
+              : undefined;
+            const wsColor = matchedWorkspace?.color || "#6366f1";
+            const wsName = matchedWorkspace?.name || mail.workspaceId;
+
             return (
               <div
                 key={mail.id}
+                draggable={true}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData("text/plain", mail.id);
+                  e.dataTransfer.setData(
+                    "application/json",
+                    JSON.stringify({
+                      emailId: mail.id,
+                      sender: mail.fromAddress,
+                      subject: mail.subject,
+                    })
+                  );
+                  e.dataTransfer.effectAllowed = "move";
+                }}
                 onClick={() => onSelectEmail(mail.id)}
                 className={`p-3.5 cursor-pointer transition-all duration-150 flex flex-col gap-1.5 ${
                   isSelected
@@ -225,13 +246,30 @@ export const MailList: React.FC<MailListProps> = ({
                   {mail.subject}
                 </div>
 
-                {/* Badge IA & TL;DR (Smart Summary) */}
-                {mail.triage && (
-                  <div className="flex items-center gap-2 mt-0.5">
-                    <TriageBadge triage={mail.triage} compact />
-                    <span className="text-[11px] text-zen-muted truncate italic">
-                      {mail.triage.summary}
-                    </span>
+                {/* Badges Workspace & IA Triage */}
+                {(mail.workspaceId || mail.triage) && (
+                  <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                    {mail.workspaceId && (
+                      <div
+                        title={`Espace : ${wsName}`}
+                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-zen-elevated border border-zen-border shrink-0 max-w-fit"
+                      >
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: wsColor }}
+                        />
+                        <span className="text-zen-muted truncate">{wsName}</span>
+                      </div>
+                    )}
+
+                    {mail.triage && (
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <TriageBadge triage={mail.triage} compact />
+                        <span className="text-[11px] text-zen-muted truncate italic">
+                          {mail.triage.summary}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 )}
 

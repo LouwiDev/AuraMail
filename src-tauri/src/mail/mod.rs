@@ -1,6 +1,9 @@
 pub mod autoconfig;
+pub mod idle;
 pub mod imap;
 pub mod smtp;
+
+pub use idle::NewMailPayload;
 
 use serde::{Deserialize, Serialize};
 
@@ -25,6 +28,7 @@ pub struct FolderItem {
     pub path: String,
     pub unread_count: u32,
     pub total_count: u32,
+    pub role: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -42,6 +46,7 @@ pub struct EmailItem {
     pub is_read: bool,
     pub is_starred: bool,
     pub has_attachments: bool,
+    pub workspace_id: Option<String>,
     // Triage IA associé (s'il existe)
     pub ai_category: Option<String>,
     pub ai_priority: Option<u8>,

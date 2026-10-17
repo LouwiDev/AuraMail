@@ -3,7 +3,7 @@
 > **Date** : 17 Octobre 2026  
 > **Projet** : AuraMail — Client de messagerie desktop open-source (MIT)  
 > **Stack** : Tauri v2 (Rust) + React 19 + TypeScript + Tailwind CSS (esthétique Zen Browser) + SQLite FTS5  
-> **Statut global** : Fonctionnel, 100% testé au vert (`cargo test` 5/5, `npm run build` OK), prêt pour la suite des chantiers.
+> **Statut global** : **100% Terminé & Validé** (`cargo test` **83/83** au vert, `npx tsc --noEmit` & `npm run build` OK), graphe `/graphify` à jour (325 nœuds, 494 arêtes).
 
 ---
 
@@ -97,26 +97,21 @@ AuraMail est conçu comme une alternative moderne, minimaliste et respectueuse d
 
 ---
 
-## 5. Chantiers Suivants Immédiats (Plan Rédigé)
+## 5. Chantiers R1–R4 Réalisés & Validés (17 Octobre 2026)
 
-Le plan technique complet est consigné dans :  
-`docs/superpowers/plans/2026-10-17-real-folders-idle-and-workspace-triage.md`
+Le plan technique complet (`docs/superpowers/plans/2026-10-17-real-folders-idle-and-workspace-triage.md`) est **100% implémenté et audité** :
 
-### 1. Affichage des Vrais Dossiers IMAP
-- **Objectif** : Remplacer les 5 dossiers statiques par les vrais dossiers retournés par le serveur (ex: `[Gmail]/Messages envoyés`, `Spam`, dossiers personnalisés) via `get_account_folders`.
-- **Fichiers** : `src-tauri/src/commands.rs`, `src/components/layout/ZenSidebar.tsx`.
+### 1. ✅ Affichage des Vrais Dossiers IMAP (R1)
+- **Réalisé** : Découverte dynamique via `ImapEngine::list_mailboxes`, normalisation multi-fournisseurs (`normalize_folder_name` pour Gmail, Outlook, RFC 6154, hiérarchies imbriquées), commande IPC `get_account_folders` avec compteurs de non-lus SQLite, et affichage groupé (Système / Personnalisés) dans `ZenSidebar.tsx` & `App.tsx`.
 
-### 2. Synchronisation en Temps Réel (IMAP IDLE)
-- **Objectif** : Ne plus avoir à cliquer sur "Relever" manuellement. Une tâche de fond Tokio maintient la connexion IDLE (push direct) et émet l'événement `auramail://new-mail` pour actualiser la liste à la seconde près.
-- **Fichiers** : `src-tauri/src/mail/idle.rs`, `src-tauri/src/lib.rs`, `src/App.tsx`.
+### 2. ✅ Synchronisation en Temps Réel — IMAP IDLE / Background Worker (R2)
+- **Réalisé** : Worker Tokio non-bloquant (`src-tauri/src/mail/idle.rs`, `start_account_idle_worker`) avec registre anti-doublon (`ACTIVE_WORKERS`), backoff exponentiel (plafonné à 300s), sauvegarde atomique `save_emails_batch`, émission de l'événement `auramail://new-mail`, démarrage automatique dans `lib.rs` et `commands::add_account`, et rafraîchissement temps réel dans `src/App.tsx`.
 
-### 3. Triage Thématique Workspaces par l'IA
-- **Objectif** : L'IA affecte automatiquement chaque courriel au Workspace le plus pertinent (Personnel, Pro, Finance, etc.) avec un badge de couleur sur la carte du mail.
-- **Fichiers** : `src-tauri/src/ai/mod.rs`, `src/components/mail/MailList.tsx`.
+### 3. ✅ Triage Thématique Workspaces par l'IA & Badges (R3)
+- **Réalisé** : Migration SQLite auto-réparatrice (`emails.workspace_id`), enrichissement de `TriageResult` (`assigned_workspace_id`), constructeur de prompt `build_workspace_triage_prompt` avec garde-fou anti-injection et fallback sécurisé dans `src-tauri/src/ai/mod.rs`, et affichage des badges colorés dynamiques dans `src/components/mail/MailList.tsx`.
 
-### 4. Glisser-Déposer & Apprentissage Few-Shot Instantané
-- **Objectif** : Glisser un email vers un autre Workspace dans la barre latérale réassigne le message et crée instantanément une règle apprise à 95% de confiance dans le prompt IA pour les futurs emails de cet expéditeur.
-- **Fichiers** : `src/components/mail/MailList.tsx`, `src/components/workspace/WorkspaceSwitcher.tsx`, `src-tauri/src/db/learning.rs`.
+### 4. ✅ Glisser-Déposer & Apprentissage Few-Shot Instantané (R4)
+- **Réalisé** : Drag-and-Drop HTML5 des cartes d'emails (`MailList.tsx`) vers les Workspaces (`WorkspaceSwitcher.tsx`), commande IPC `reassign_email_workspace`, création/mise à jour immédiate d'une règle apprise à **95% de confiance** (`0.95`) dans `src-tauri/src/db/learning.rs` (`save_reassignment_rule`), et toast de confirmation dans `src/App.tsx`.
 
 ---
 
@@ -131,7 +126,7 @@ npm run tauri dev
 ```bash
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
-*(5 tests actuellement tous au vert : ISPDB valide/invalide, apprentissage continu, persistance SQLite, recherche FTS5)*
+*(83 tests unitaires et d'intégration adversariale tous au vert : 10 tests unitaires `src/` + 73 tests d'intégration `tests/`)*
 
 ### Compiler le frontend TypeScript
 ```bash

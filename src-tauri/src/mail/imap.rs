@@ -283,4 +283,110 @@ impl ImapEngine {
         emails.reverse();
         Ok(emails)
     }
+
+    /// Normalise un chemin de dossier IMAP en un libellé d'affichage humain et un slug de rôle canonique.
+    pub fn normalize_folder_name(raw: &str) -> (&'static str, &'static str) {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return ("", "custom");
+        }
+
+        // Nettoyage sécurisé des préfixes de namespace IMAP (Gmail, Outlook, Cyrus/Dovecot)
+        let prefixes = ["[gmail]/", "[google mail]/", "inbox.", "inbox/"];
+        let mut clean = trimmed;
+        for prefix in prefixes {
+            if clean.len() >= prefix.len() && clean.is_char_boundary(prefix.len()) {
+                if clean[..prefix.len()].eq_ignore_ascii_case(prefix) {
+                    clean = &clean[prefix.len()..];
+                    break;
+                }
+            }
+        }
+
+        if clean.is_empty() {
+            if trimmed.eq_ignore_ascii_case("inbox")
+                || trimmed.eq_ignore_ascii_case("inbox.")
+                || trimmed.eq_ignore_ascii_case("inbox/")
+            {
+                return ("Boîte de réception", "inbox");
+            }
+            return ("", "custom");
+        }
+
+        let lower = clean.to_lowercase();
+        match lower.as_str() {
+            "inbox" | "boîte de réception" | "boite de reception" | "courrier entrant" => {
+                ("Boîte de réception", "inbox")
+            }
+            "sent" | "sent mail" | "sent items" | "sent messages" | "messages envoyés"
+            | "messages envoyes" | "éléments envoyés" | "elements envoyes" | "envoyés" | "envoyes" => {
+                if lower == "messages envoyés" || lower == "messages envoyes" {
+                    ("Messages envoyés", "sent")
+                } else {
+                    ("Sent", "sent")
+                }
+            }
+            "trash" | "bin" | "corbeille" | "deleted items" | "deleted messages" | "deleted"
+            | "éléments supprimés" | "elements supprimes" | "messages supprimés" | "supprimés" => {
+                ("Corbeille", "trash")
+            }
+            "drafts" | "draft" | "brouillons" | "brouillon" => ("Brouillons", "drafts"),
+            "junk" | "junk email" | "junk e-mail" | "spam" | "pourriel"
+            | "courrier indésirable" | "courrier indesirable" | "indésirables" | "indesirables" => {
+                ("Spam", "spam")
+            }
+            "all mail" | "tous les messages" => ("Tous les messages", "archive"),
+            "archive" | "archives" => ("Archives", "archive"),
+            "starred" | "flagged" | "suivis" | "messages suivis" | "étoilés" | "etoiles" => {
+                ("Épinglés", "starred")
+            }
+            _ => ("", "custom"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_folder_label_normalization() {
+        // Exigences strictes du plan de test
+        assert_eq!(ImapEngine::normalize_folder_name("[Gmail]/Sent Mail"), ("Sent", "sent"));
+        assert_eq!(ImapEngine::normalize_folder_name("INBOX"), ("Boîte de réception", "inbox"));
+        assert_eq!(ImapEngine::normalize_folder_name("Trash"), ("Corbeille", "trash"));
+
+        // Variantes Gmail et internationalisation (Français/Anglais)
+        assert_eq!(ImapEngine::normalize_folder_name("[Gmail]/Drafts"), ("Brouillons", "drafts"));
+        assert_eq!(ImapEngine::normalize_folder_name("[Gmail]/Messages envoyés"), ("Messages envoyés", "sent"));
+        assert_eq!(ImapEngine::normalize_folder_name("[Gmail]/Corbeille"), ("Corbeille", "trash"));
+        assert_eq!(ImapEngine::normalize_folder_name("[Gmail]/Tous les messages"), ("Tous les messages", "archive"));
+        assert_eq!(ImapEngine::normalize_folder_name("[Gmail]/Spam"), ("Spam", "spam"));
+        assert_eq!(ImapEngine::normalize_folder_name("[Gmail]/Starred"), ("Épinglés", "starred"));
+        assert_eq!(ImapEngine::normalize_folder_name("[gmail]/sent mail"), ("Sent", "sent"));
+
+        // Variantes Outlook / Exchange
+        assert_eq!(ImapEngine::normalize_folder_name("Sent Items"), ("Sent", "sent"));
+        assert_eq!(ImapEngine::normalize_folder_name("Deleted Items"), ("Corbeille", "trash"));
+        assert_eq!(ImapEngine::normalize_folder_name("Junk Email"), ("Spam", "spam"));
+        assert_eq!(ImapEngine::normalize_folder_name("Éléments supprimés"), ("Corbeille", "trash"));
+        assert_eq!(ImapEngine::normalize_folder_name("Éléments envoyés"), ("Sent", "sent"));
+
+        // Préfixes hiérarchiques Cyrus / Dovecot
+        assert_eq!(ImapEngine::normalize_folder_name("INBOX.Sent"), ("Sent", "sent"));
+        assert_eq!(ImapEngine::normalize_folder_name("INBOX.Drafts"), ("Brouillons", "drafts"));
+        assert_eq!(ImapEngine::normalize_folder_name("INBOX/Trash"), ("Corbeille", "trash"));
+
+        // Noms génériques
+        assert_eq!(ImapEngine::normalize_folder_name("inbox"), ("Boîte de réception", "inbox"));
+        assert_eq!(ImapEngine::normalize_folder_name("Drafts"), ("Brouillons", "drafts"));
+        assert_eq!(ImapEngine::normalize_folder_name("Archive"), ("Archives", "archive"));
+        assert_eq!(ImapEngine::normalize_folder_name("Archives"), ("Archives", "archive"));
+
+        // Cas limites : dossiers personnalisés et chaînes vides/espaces
+        assert_eq!(ImapEngine::normalize_folder_name("CustomFolder"), ("", "custom"));
+        assert_eq!(ImapEngine::normalize_folder_name("Projets/2026"), ("", "custom"));
+        assert_eq!(ImapEngine::normalize_folder_name(""), ("", "custom"));
+        assert_eq!(ImapEngine::normalize_folder_name("   "), ("", "custom"));
+    }
 }

@@ -24,16 +24,16 @@
     "semantic_hash": "1be34a5c61c2c35365de3dab14298f0b"
   },
   "src-tauri/src/ai/mod.rs": {
-    "mtime": 1792006599.743401,
-    "seen": 1792087334.0949278,
-    "ast_hash": "13f0855856ccd5bc537eaf95276ad809",
-    "semantic_hash": "13f0855856ccd5bc537eaf95276ad809"
+    "mtime": 1792236975.9278305,
+    "seen": 1792240680.3832715,
+    "ast_hash": "9bd0a9d05bb9b5b662c01757937e55a1",
+    "semantic_hash": ""
   },
   "src-tauri/src/auth/mod.rs": {
-    "mtime": 1792044373.8546193,
-    "seen": 1792087334.0949287,
-    "ast_hash": "76c4954d761bb115b7c0371ae39952b1",
-    "semantic_hash": "76c4954d761bb115b7c0371ae39952b1"
+    "mtime": 1792163464.8138723,
+    "seen": 1792240680.3832743,
+    "ast_hash": "809b133f602e9f07aae55cce2013eba7",
+    "semantic_hash": ""
   },
   "src-tauri/src/auth/oauth2.rs": {
     "mtime": 1792044367.2985647,
@@ -42,52 +42,52 @@
     "semantic_hash": "85a7ee5aea1d300b6d17511cb8034d57"
   },
   "src-tauri/src/commands.rs": {
-    "mtime": 1792081962.7032933,
-    "seen": 1792087334.0949302,
-    "ast_hash": "4858e8044ecef5d77ab6e0e9f21a2cb3",
-    "semantic_hash": "4858e8044ecef5d77ab6e0e9f21a2cb3"
+    "mtime": 1792239673.8872597,
+    "seen": 1792240680.3832777,
+    "ast_hash": "cfbb57245f8902febb09a3c49cbdf383",
+    "semantic_hash": ""
   },
   "src-tauri/src/db/learning.rs": {
-    "mtime": 1792061706.7470775,
-    "seen": 1792087334.094931,
-    "ast_hash": "d973d6e201a1118a8e73b8e7f3ea7eb4",
-    "semantic_hash": "d973d6e201a1118a8e73b8e7f3ea7eb4"
+    "mtime": 1792239658.3741496,
+    "seen": 1792240680.383279,
+    "ast_hash": "d17a342a55833ea0ac996b00740f24ba",
+    "semantic_hash": ""
   },
   "src-tauri/src/db/mod.rs": {
-    "mtime": 1792006524.818347,
-    "seen": 1792087334.0949316,
-    "ast_hash": "2a491b98936d5dad3d526ed026c39bd3",
-    "semantic_hash": "2a491b98936d5dad3d526ed026c39bd3"
+    "mtime": 1792237102.4553812,
+    "seen": 1792240680.3832803,
+    "ast_hash": "127acdec9e47af03b6418a2440baec82",
+    "semantic_hash": ""
   },
   "src-tauri/src/lib.rs": {
-    "mtime": 1792081980.7544062,
-    "seen": 1792087334.0949326,
-    "ast_hash": "80b996c61ae9c96a1762d0db4100f3b8",
-    "semantic_hash": "80b996c61ae9c96a1762d0db4100f3b8"
+    "mtime": 1792239680.7913086,
+    "seen": 1792240680.3832817,
+    "ast_hash": "8ec3e4ec79f67b239d6e9c4aebdb39d0",
+    "semantic_hash": ""
   },
   "src-tauri/src/mail/autoconfig.rs": {
-    "mtime": 1792081789.282227,
-    "seen": 1792087334.0949335,
-    "ast_hash": "df5173bd8bae26f7a7d7c25242ec1906",
-    "semantic_hash": "df5173bd8bae26f7a7d7c25242ec1906"
+    "mtime": 1792158252.4181213,
+    "seen": 1792240680.383283,
+    "ast_hash": "88fedd9f46e6570d0b26b4e5a51613df",
+    "semantic_hash": ""
   },
   "src-tauri/src/mail/imap.rs": {
-    "mtime": 1792081894.182868,
-    "seen": 1792087334.0949342,
-    "ast_hash": "429b21ce9b12291f38abdb07bbd7a92a",
-    "semantic_hash": "429b21ce9b12291f38abdb07bbd7a92a"
+    "mtime": 1792233249.6056147,
+    "seen": 1792240680.383287,
+    "ast_hash": "93659257aa40050c0928b95d2d1a529a",
+    "semantic_hash": ""
   },
   "src-tauri/src/mail/mod.rs": {
-    "mtime": 1792081680.9035475,
-    "seen": 1792087334.094935,
-    "ast_hash": "07f465af77b878978661d427c93ded5f",
-    "semantic_hash": "07f465af77b878978661d427c93ded5f"
+    "mtime": 1792236901.1658158,
+    "seen": 1792240680.3832881,
+    "ast_hash": "319c7786e1bdb75a6e41dddb2467f4e7",
+    "semantic_hash": ""
   },
   "src-tauri/src/mail/smtp.rs": {
-    "mtime": 1792081836.1815133,
-    "seen": 1792087334.0949357,
-    "ast_hash": "5ba194690b58210765f601836bb47c95",
-    "semantic_hash": "5ba194690b58210765f601836bb47c95"
+    "mtime": 1792160283.0587704,
+    "seen": 1792240680.3832893,
+    "ast_hash": "3b33e6b9755799420908231564addbc9",
+    "semantic_hash": ""
   },
   "src-tauri/src/main.rs": {
     "mtime": 1792003322.4105983,
@@ -102,10 +102,10 @@
     "semantic_hash": "b6221c19317fa02069cd3a3d6036f158"
   },
   "src/App.tsx": {
-    "mtime": 1792082615.5317683,
-    "seen": 1792087334.0949378,
-    "ast_hash": "20309f1af218870ed3903220d660f874",
-    "semantic_hash": "20309f1af218870ed3903220d660f874"
+    "mtime": 1792239818.4892735,
+    "seen": 1792240680.383307,
+    "ast_hash": "e9cdde6fb874ff0faf0fe90ecf1a66d9",
+    "semantic_hash": ""
   },
   "src/components/ai/SettingsModal.tsx": {
     "mtime": 1792053095.8047636,
@@ -126,16 +126,16 @@
     "semantic_hash": "fed4c591da0714dfd859c34d5f554024"
   },
   "src/components/layout/ZenSidebar.tsx": {
-    "mtime": 1792082436.5185106,
-    "seen": 1792087334.0949404,
-    "ast_hash": "62f06bac1a5a8bb5ddc49890f6cce63c",
-    "semantic_hash": "62f06bac1a5a8bb5ddc49890f6cce63c"
+    "mtime": 1792239762.2348816,
+    "seen": 1792240680.3833127,
+    "ast_hash": "8ef74b3fa821cb4f9537c5fb44195491",
+    "semantic_hash": ""
   },
   "src/components/mail/AccountModal.tsx": {
-    "mtime": 1792085618.5022414,
-    "seen": 1792087334.0949414,
-    "ast_hash": "0e66679b479212e449929ed8e7d1f81a",
-    "semantic_hash": "0e66679b479212e449929ed8e7d1f81a"
+    "mtime": 1792158428.8796024,
+    "seen": 1792240680.383314,
+    "ast_hash": "67e8f8daacc2d436ab04494a8c20640c",
+    "semantic_hash": ""
   },
   "src/components/mail/ComposeModal.tsx": {
     "mtime": 1792082622.2258155,
@@ -144,28 +144,28 @@
     "semantic_hash": "1a76dac153448bfd9ae2ae950a0e9e25"
   },
   "src/components/mail/MailList.tsx": {
-    "mtime": 1792082463.5486712,
-    "seen": 1792087334.0949428,
-    "ast_hash": "a3ea7e9d145e75cea5b572d1bb0e58c4",
-    "semantic_hash": "a3ea7e9d145e75cea5b572d1bb0e58c4"
+    "mtime": 1792239702.949465,
+    "seen": 1792240680.3833165,
+    "ast_hash": "a48ece6e5030ded232ccfcdc139b075f",
+    "semantic_hash": ""
   },
   "src/components/mail/MailReader.tsx": {
-    "mtime": 1792082545.9172733,
-    "seen": 1792087334.0949435,
-    "ast_hash": "123ffe98776869cb07afffe454bfc2a1",
-    "semantic_hash": "123ffe98776869cb07afffe454bfc2a1"
+    "mtime": 1792158096.5353556,
+    "seen": 1792240680.3833177,
+    "ast_hash": "24bd21380e021cd2615777b79a3f4879",
+    "semantic_hash": ""
   },
   "src/components/onboarding/OnboardingWizard.tsx": {
-    "mtime": 1792085639.597388,
-    "seen": 1792087334.0949442,
-    "ast_hash": "bbe0f3908f67ab31c4d6f99286e382ab",
-    "semantic_hash": "bbe0f3908f67ab31c4d6f99286e382ab"
+    "mtime": 1792160443.416063,
+    "seen": 1792240680.3833196,
+    "ast_hash": "27b4190f85d96c77da4eeb70d9b02e9b",
+    "semantic_hash": ""
   },
   "src/components/workspace/WorkspaceSwitcher.tsx": {
-    "mtime": 1792004021.5777974,
-    "seen": 1792087334.094945,
-    "ast_hash": "98dd553c08e74fd50adcd6d2a9e6856c",
-    "semantic_hash": "98dd553c08e74fd50adcd6d2a9e6856c"
+    "mtime": 1792239725.2986226,
+    "seen": 1792240680.3833208,
+    "ast_hash": "5c7acb6b2b11681fd882403c78159b2d",
+    "semantic_hash": ""
   },
   "src/main.tsx": {
     "mtime": 1792053320.2776735,
@@ -174,10 +174,10 @@
     "semantic_hash": "a600544957e505dc4cf388a63b05574b"
   },
   "src/types/index.ts": {
-    "mtime": 1792082495.9519105,
-    "seen": 1792087334.0949464,
-    "ast_hash": "f017651f143bc31c6e1becd55b8ef72f",
-    "semantic_hash": "f017651f143bc31c6e1becd55b8ef72f"
+    "mtime": 1792237060.2328844,
+    "seen": 1792240680.383324,
+    "ast_hash": "00c9f30b678ddf2c8a9cb133c7b3e41b",
+    "semantic_hash": ""
   },
   "tailwind.config.js": {
     "mtime": 1792052949.4051082,
@@ -226,5 +226,1493 @@
     "seen": 1792087334.094954,
     "ast_hash": "48bdcce510e90e97d808a63b1d6886da",
     "semantic_hash": "48bdcce510e90e97d808a63b1d6886da"
+  },
+  "src-tauri/src/mail/idle.rs": {
+    "mtime": 1792237038.2876184,
+    "seen": 1792240680.3832855,
+    "ast_hash": "49a425490a0308ef798ae6240ffb92d4",
+    "semantic_hash": ""
+  },
+  "src-tauri/tests/adversarial_normalization_test.rs": {
+    "mtime": 1792233723.5887482,
+    "seen": 1792240680.3832936,
+    "ast_hash": "751edd0f56f46626cdf7dc9663913550",
+    "semantic_hash": ""
+  },
+  "src-tauri/tests/m1_stress_tests.rs": {
+    "mtime": 1792233894.7422147,
+    "seen": 1792240680.3832953,
+    "ast_hash": "e2556e4a63a913a21a1c7da337625661",
+    "semantic_hash": ""
+  },
+  "src-tauri/tests/m2_concurrency_lifecycle_test.rs": {
+    "mtime": 1792235344.1362288,
+    "seen": 1792240680.3832965,
+    "ast_hash": "e16becedd02aa9bc4bbcfd2019ab447a",
+    "semantic_hash": ""
+  },
+  "src-tauri/tests/m2_idle_adversarial_tests.rs": {
+    "mtime": 1792235214.4033563,
+    "seen": 1792240680.3832977,
+    "ast_hash": "27164c0e38034c9a3e1a6a38fc64f855",
+    "semantic_hash": ""
+  },
+  "src-tauri/tests/m2_idle_stress_tests.rs": {
+    "mtime": 1792235178.5041008,
+    "seen": 1792240680.3833008,
+    "ast_hash": "8425f19acc06092d1a8b0c55fded5c8b",
+    "semantic_hash": ""
+  },
+  "src-tauri/tests/m3_ai_triage_adversarial_tests.rs": {
+    "mtime": 1792237604.4971898,
+    "seen": 1792240680.383302,
+    "ast_hash": "8a19828493e71a9a2f5a06c6228b2ae1",
+    "semantic_hash": ""
+  },
+  "src-tauri/tests/m3_challenger_db_tests.rs": {
+    "mtime": 1792238089.7928064,
+    "seen": 1792240680.3833032,
+    "ast_hash": "39462f8ef65399ca4babb534793bb4f0",
+    "semantic_hash": ""
+  },
+  "src-tauri/tests/m3_workspace_adversarial_tests.rs": {
+    "mtime": 1792238055.8015697,
+    "seen": 1792240680.383304,
+    "ast_hash": "73534455d5cf67b4a1162e1040e698ec",
+    "semantic_hash": ""
+  },
+  "src-tauri/tests/m4_workspace_reassignment_tests.rs": {
+    "mtime": 1792239884.7577317,
+    "seen": 1792240680.3833058,
+    "ast_hash": "84422eb6a901cb656d6c89033fa663ee",
+    "semantic_hash": ""
+  },
+  "src/utils/mailPresets.ts": {
+    "mtime": 1792158113.4476073,
+    "seen": 1792240680.383325,
+    "ast_hash": "e4d79dfd7bf499097f3847bf1dd2d14b",
+    "semantic_hash": ""
+  },
+  "src/utils/sanitize.ts": {
+    "mtime": 1792158021.5349662,
+    "seen": 1792240680.3833263,
+    "ast_hash": "595666f9461f92f363769372d6bc37a5",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/ORIGINAL_REQUEST.md": {
+    "mtime": 1792238790.0604105,
+    "seen": 1792240680.3833332,
+    "ast_hash": "691c99345f389ead02a20ff363a70840",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/orchestrator_1/BRIEFING.md": {
+    "mtime": 1792240390.6131442,
+    "seen": 1792240680.3833344,
+    "ast_hash": "ec4a1045558cc69acd027e4bd012a92c",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/orchestrator_1/DISPATCH.md": {
+    "mtime": 1792238793.887435,
+    "seen": 1792240680.3833356,
+    "ast_hash": "e96e3584b82f7d58f1d7a3deee7cd784",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/orchestrator_1/GATE_STATUS.md": {
+    "mtime": 1792240365.1499748,
+    "seen": 1792240680.3833368,
+    "ast_hash": "fa09977188192b898a56fbb235c4c125",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/orchestrator_1/PROJECT.md": {
+    "mtime": 1792240368.9860003,
+    "seen": 1792240680.3833377,
+    "ast_hash": "6caa1b7aaedf42eb11902735adf036d0",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/orchestrator_1/context.md": {
+    "mtime": 1792231912.8883052,
+    "seen": 1792240680.383339,
+    "ast_hash": "4335ef3a7a558104f36f25cf35984dea",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/orchestrator_1/handoff.md": {
+    "mtime": 1792234938.219183,
+    "seen": 1792240680.3833401,
+    "ast_hash": "8dbe73f4263d26dfae0d98f7f7a3daac",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/orchestrator_1/plan.md": {
+    "mtime": 1792232425.9592147,
+    "seen": 1792240680.383341,
+    "ast_hash": "26402cf006782d16d2aadd618276c042",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/orchestrator_1/progress.md": {
+    "mtime": 1792240395.878179,
+    "seen": 1792240680.3833423,
+    "ast_hash": "3247c21773ee05ebe42133064521e10e",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/orchestrator_gen2/DISPATCH.md": {
+    "mtime": 1792234972.449482,
+    "seen": 1792240680.3833435,
+    "ast_hash": "3c3e5f442486d763725d03ff8491630e",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/orchestrator_gen2/context.md": {
+    "mtime": 1792234966.8864338,
+    "seen": 1792240680.3833447,
+    "ast_hash": "5ee524df2c4a7180ae6111bf9e371d54",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/sentinel/BRIEFING.md": {
+    "mtime": 1792238758.9252126,
+    "seen": 1792240680.3833456,
+    "ast_hash": "86efde32d92fece6429a435205df6e04",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_auditor_m1_1/BRIEFING.md": {
+    "mtime": 1792233705.7916937,
+    "seen": 1792240680.3833468,
+    "ast_hash": "d9be7425f0b3a6014b511b2383dc5a0f",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_auditor_m1_1/DISPATCH.md": {
+    "mtime": 1792233553.0351622,
+    "seen": 1792240680.3833477,
+    "ast_hash": "0cff290db353006c7641bcaf3eaf53e3",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_auditor_m1_1/context.md": {
+    "mtime": 1792233530.2010665,
+    "seen": 1792240680.383349,
+    "ast_hash": "87a29f11fd8e8ecc64223da4dcabfe38",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_auditor_m1_1/handoff.md": {
+    "mtime": 1792233731.2737715,
+    "seen": 1792240680.3833504,
+    "ast_hash": "f63fd027592834006cc98091d9065f62",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_auditor_m1_1/progress.md": {
+    "mtime": 1792233710.3337076,
+    "seen": 1792240680.3833513,
+    "ast_hash": "76c74cc99ed0f6b32739101f17cfbe72",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_auditor_m2_1/BRIEFING.md": {
+    "mtime": 1792235598.2327592,
+    "seen": 1792240680.3833525,
+    "ast_hash": "01bd313ccd6ba323548de1a6b3f31427",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_auditor_m2_1/DISPATCH.md": {
+    "mtime": 1792235032.7179854,
+    "seen": 1792240680.3833537,
+    "ast_hash": "c995d2e799b29e1f76e8c61b12d3bb1d",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_auditor_m2_1/context.md": {
+    "mtime": 1792235008.4187858,
+    "seen": 1792240680.3833547,
+    "ast_hash": "6a41fb70ff05b59ab09fcb85b3dbf1df",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_auditor_m2_1/handoff.md": {
+    "mtime": 1792235620.0478823,
+    "seen": 1792240680.3833559,
+    "ast_hash": "7f07edb2f411b40e5d2e9b8308c85f15",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_auditor_m2_1/progress.md": {
+    "mtime": 1792235591.30972,
+    "seen": 1792240680.3833566,
+    "ast_hash": "bacc63fc8fbe9e1281470000055f1f76",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_auditor_m3_1/BRIEFING.md": {
+    "mtime": 1792238418.6940184,
+    "seen": 1792240680.383358,
+    "ast_hash": "545a2f21e8b721bb324be070b18111cf",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_auditor_m3_1/DISPATCH.md": {
+    "mtime": 1792237395.9333878,
+    "seen": 1792240680.383359,
+    "ast_hash": "02c78f8f1181908e276f12bfe775c5d0",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_auditor_m3_1/context.md": {
+    "mtime": 1792237370.8861558,
+    "seen": 1792240680.38336,
+    "ast_hash": "5993fd32b36355c10a4edd9652bb7cbd",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_auditor_m3_1/handoff.md": {
+    "mtime": 1792238445.1121914,
+    "seen": 1792240680.383361,
+    "ast_hash": "e8312d8992b58a3fcc86cba61ab9624c",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_auditor_m3_1/progress.md": {
+    "mtime": 1792238422.7840452,
+    "seen": 1792240680.383362,
+    "ast_hash": "e1c1a41fc7e1bd181f025bcce4f38005",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m1_1/BRIEFING.md": {
+    "mtime": 1792233768.118953,
+    "seen": 1792240680.383363,
+    "ast_hash": "1cfff0a25f49a4d58977a52e50f4d9ef",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m1_1/DISPATCH.md": {
+    "mtime": 1792233554.711169,
+    "seen": 1792240680.3833642,
+    "ast_hash": "589807423b22728b1193aedd76968665",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m1_1/context.md": {
+    "mtime": 1792233521.0400262,
+    "seen": 1792240680.3833652,
+    "ast_hash": "9b4609c8c16d66bfef9b2320ef4813f5",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m1_1/handoff.md": {
+    "mtime": 1792233794.7182522,
+    "seen": 1792240680.383366,
+    "ast_hash": "6236fdbe0b80eccc8dabb512136a47d9",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m1_1/progress.md": {
+    "mtime": 1792233798.3542914,
+    "seen": 1792240680.3833675,
+    "ast_hash": "017a2eaa2d42eae48700ac2bf254df45",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m1_2/BRIEFING.md": {
+    "mtime": 1792233976.4758556,
+    "seen": 1792240680.3833685,
+    "ast_hash": "3c089fff18f672693e87e7828b7577c3",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m1_2/DISPATCH.md": {
+    "mtime": 1792233555.3631716,
+    "seen": 1792240680.3833694,
+    "ast_hash": "f8c9906d7bb7d0bbd5cd51bf58cc5c56",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m1_2/context.md": {
+    "mtime": 1792233525.5570462,
+    "seen": 1792240680.3833704,
+    "ast_hash": "ec2876a169f1a15fb697a649ed4cb4b7",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m1_2/handoff.md": {
+    "mtime": 1792233997.8460066,
+    "seen": 1792240680.3833718,
+    "ast_hash": "ef542c6e66156b1c97ae1a13bfed005d",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m1_2/progress.md": {
+    "mtime": 1792233950.8726664,
+    "seen": 1792240680.3833737,
+    "ast_hash": "ecddcb65d115531d56a667774de405e9",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m2_1/BRIEFING.md": {
+    "mtime": 1792235449.0418851,
+    "seen": 1792240680.3833752,
+    "ast_hash": "265b543e69a6950122e91657e0a51676",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m2_1/DISPATCH.md": {
+    "mtime": 1792235032.2149813,
+    "seen": 1792240680.3833761,
+    "ast_hash": "8c453da51e211d2468add3880e8d7ddd",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m2_1/context.md": {
+    "mtime": 1792234999.9087148,
+    "seen": 1792240680.3833773,
+    "ast_hash": "d231a1fd31dc864aeb43a0c000fced3d",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m2_1/handoff.md": {
+    "mtime": 1792235482.212085,
+    "seen": 1792240680.3833785,
+    "ast_hash": "24da9ddfc213aad12e06097b8330e2f7",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m2_1/progress.md": {
+    "mtime": 1792235454.80292,
+    "seen": 1792240680.3833795,
+    "ast_hash": "a935d206ee2da437243ad08346ef3999",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m2_2/BRIEFING.md": {
+    "mtime": 1792235546.5414634,
+    "seen": 1792240680.3833807,
+    "ast_hash": "f593d663a4af508e7bcefb86380913c9",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m2_2/DISPATCH.md": {
+    "mtime": 1792235031.6559768,
+    "seen": 1792240680.3833818,
+    "ast_hash": "312b1f312c0cf236cb3244ed6a9ff146",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m2_2/context.md": {
+    "mtime": 1792235004.2817514,
+    "seen": 1792240680.3833828,
+    "ast_hash": "92f53c8a9724b2774a83963d08811734",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m2_2/handoff.md": {
+    "mtime": 1792235567.1555822,
+    "seen": 1792240680.3833838,
+    "ast_hash": "6b4fb4b7617d1e0647456eaa0fe4793e",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m2_2/progress.md": {
+    "mtime": 1792235580.9996614,
+    "seen": 1792240680.3833852,
+    "ast_hash": "7fe1eea2e8c368a570b97302e88b1930",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m3_1/BRIEFING.md": {
+    "mtime": 1792238428.5860832,
+    "seen": 1792240680.3833861,
+    "ast_hash": "c7afa2d98030ee7b0071b38d0de903d9",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m3_1/DISPATCH.md": {
+    "mtime": 1792237396.0063884,
+    "seen": 1792240680.383387,
+    "ast_hash": "e771fdc3b8d7d34ff75c1e0e0b20d9c2",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m3_1/context.md": {
+    "mtime": 1792237353.835996,
+    "seen": 1792240680.383388,
+    "ast_hash": "2d7a482851d77cd60f34d9e77de410c7",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m3_1/handoff.md": {
+    "mtime": 1792238457.2322707,
+    "seen": 1792240680.3833892,
+    "ast_hash": "2c68fce4f39a47a3e714d41c3126e3d5",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m3_1/progress.md": {
+    "mtime": 1792238437.5851421,
+    "seen": 1792240680.3833902,
+    "ast_hash": "07736d02516f3cef0cd05d34639f9ea9",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m3_2/BRIEFING.md": {
+    "mtime": 1792238442.4021738,
+    "seen": 1792240680.3833911,
+    "ast_hash": "811601c9dfd6c2fa488edd7c8ab026d6",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m3_2/DISPATCH.md": {
+    "mtime": 1792237394.1613715,
+    "seen": 1792240680.3833966,
+    "ast_hash": "a50589efd7e218b99033592519c2d876",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m3_2/context.md": {
+    "mtime": 1792237367.2021215,
+    "seen": 1792240680.3833983,
+    "ast_hash": "4d5f14ff9a183e48f2e67048cfc65e26",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m3_2/handoff.md": {
+    "mtime": 1792238462.0953023,
+    "seen": 1792240680.3833997,
+    "ast_hash": "5f8770f5bc6a97787b351f9d7f9ad8f6",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_challenger_m3_2/progress.md": {
+    "mtime": 1792238425.7220645,
+    "seen": 1792240680.383401,
+    "ast_hash": "6142582edc77280165a012c43b8e7e25",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m1_1/BRIEFING.md": {
+    "mtime": 1792232732.0252986,
+    "seen": 1792240680.3834019,
+    "ast_hash": "074adee9193ca00df1dc0f4393a925a3",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m1_1/DISPATCH.md": {
+    "mtime": 1792232470.1050906,
+    "seen": 1792240680.3834035,
+    "ast_hash": "cfd7eec78017860e2c6a259e5d60d27a",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m1_1/context.md": {
+    "mtime": 1792232435.520188,
+    "seen": 1792240680.3834045,
+    "ast_hash": "4010e64491f26a50abaec3a2ffd02d27",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m1_1/handoff.md": {
+    "mtime": 1792232723.2853265,
+    "seen": 1792240680.383406,
+    "ast_hash": "36eedd91954414d1a2d57f6bd7e03fc9",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m1_1/progress.md": {
+    "mtime": 1792232682.716454,
+    "seen": 1792240680.3834074,
+    "ast_hash": "0657d3377ecbdb50581d51ab70281d8c",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m1_2/BRIEFING.md": {
+    "mtime": 1792232657.1155336,
+    "seen": 1792240680.3834085,
+    "ast_hash": "927e3b84d8cd6e71488b35f22f1960be",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m1_2/DISPATCH.md": {
+    "mtime": 1792232469.0460937,
+    "seen": 1792240680.3834097,
+    "ast_hash": "0db1c7be462921b65e5584bb9781f5ef",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m1_2/context.md": {
+    "mtime": 1792232438.811179,
+    "seen": 1792240680.3834107,
+    "ast_hash": "291ff40287a6f6cef2aad04dee0b78fd",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m1_2/handoff.md": {
+    "mtime": 1792232693.0124218,
+    "seen": 1792240680.383412,
+    "ast_hash": "9924bc0084db049095a71e1f2e70b0cb",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m1_2/progress.md": {
+    "mtime": 1792232697.0284092,
+    "seen": 1792240680.383413,
+    "ast_hash": "74f39d3e2f5a374ca321007cbdfd9d7a",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m1_3/BRIEFING.md": {
+    "mtime": 1792232793.0961442,
+    "seen": 1792240680.383414,
+    "ast_hash": "0b36473be5f52122eda1275b7526f5cc",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m1_3/DISPATCH.md": {
+    "mtime": 1792232470.5570893,
+    "seen": 1792240680.3834152,
+    "ast_hash": "7af48c85ff45043c55ca44601b41145b",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m1_3/context.md": {
+    "mtime": 1792232442.369169,
+    "seen": 1792240680.3834164,
+    "ast_hash": "f87925b117c27663143741d27c31da4d",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m1_3/handoff.md": {
+    "mtime": 1792232833.4869683,
+    "seen": 1792240680.3834174,
+    "ast_hash": "b1be6a21de32da74e139e69430f22061",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m1_3/progress.md": {
+    "mtime": 1792232838.2839496,
+    "seen": 1792240680.3834186,
+    "ast_hash": "91555ee63936b394702249f21e1ef3f0",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m2_1/BRIEFING.md": {
+    "mtime": 1792234387.3710926,
+    "seen": 1792240680.38342,
+    "ast_hash": "c3340b120f41f06f4b5dfa76d0985dfb",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m2_1/DISPATCH.md": {
+    "mtime": 1792234068.079465,
+    "seen": 1792240680.3834214,
+    "ast_hash": "4b46804c1f16fab5dbdbffcbb81f7ee9",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m2_1/context.md": {
+    "mtime": 1792234028.1752112,
+    "seen": 1792240680.3834226,
+    "ast_hash": "7d2c93a6478c9ed0ed186aa0e8af70c9",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m2_1/handoff.md": {
+    "mtime": 1792234373.3460305,
+    "seen": 1792240680.383424,
+    "ast_hash": "ead0ca0190395e774fd3a9094a684b56",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m2_1/progress.md": {
+    "mtime": 1792234320.5427918,
+    "seen": 1792240680.3834252,
+    "ast_hash": "f7f5d760c8cb6f46fd7d03dd257f94c5",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m2_2/BRIEFING.md": {
+    "mtime": 1792234279.8106008,
+    "seen": 1792240680.3834262,
+    "ast_hash": "2a89094f9e6258a821971575dba777cd",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m2_2/DISPATCH.md": {
+    "mtime": 1792234067.620462,
+    "seen": 1792240680.3834276,
+    "ast_hash": "5db20a35e17d9299db06d7db3c7c6f99",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m2_2/context.md": {
+    "mtime": 1792234032.8382418,
+    "seen": 1792240680.3834288,
+    "ast_hash": "2548cb73f8af299a3b0adb6674e5b2b1",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m2_2/handoff.md": {
+    "mtime": 1792234315.5837688,
+    "seen": 1792240680.3834302,
+    "ast_hash": "5821be90a51b03452f9fd4f805a36f68",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m2_2/progress.md": {
+    "mtime": 1792234319.4777868,
+    "seen": 1792240680.3834312,
+    "ast_hash": "eb37cd7e9476ef3d9eea1ed3808af6fb",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m2_3/BRIEFING.md": {
+    "mtime": 1792234321.6137967,
+    "seen": 1792240680.3834321,
+    "ast_hash": "5ceec14c957112358298f34d001da8c9",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m2_3/DISPATCH.md": {
+    "mtime": 1792234070.0944772,
+    "seen": 1792240680.3834336,
+    "ast_hash": "01a41eb715088dbc4308e4c0bd570eef",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m2_3/context.md": {
+    "mtime": 1792234041.7162993,
+    "seen": 1792240680.3834345,
+    "ast_hash": "03b066060187417eaa0d471e28b44376",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m2_3/handoff.md": {
+    "mtime": 1792234356.652956,
+    "seen": 1792240680.3834357,
+    "ast_hash": "f090a6ac16e23929dbc106f3f2172411",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m2_3/progress.md": {
+    "mtime": 1792234360.1939719,
+    "seen": 1792240680.3834372,
+    "ast_hash": "caf526be0ec18e96e1d1130d0984f023",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_1/BRIEFING.md": {
+    "mtime": 1792235924.680504,
+    "seen": 1792240680.383438,
+    "ast_hash": "f62289ad621c0f73534da8b2573741f3",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_1/DISPATCH.md": {
+    "mtime": 1792235675.3411891,
+    "seen": 1792240680.383439,
+    "ast_hash": "0bdeaff8235e8759ddd9d8c389e01e47",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_1/context.md": {
+    "mtime": 1792235646.6600308,
+    "seen": 1792240680.38344,
+    "ast_hash": "66d2f2eddee1f47420f22de3a3880799",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_1/handoff.md": {
+    "mtime": 1792235963.6677015,
+    "seen": 1792240680.3834414,
+    "ast_hash": "c6508131edf2a156ea89a985493efade",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_1/progress.md": {
+    "mtime": 1792235966.4967158,
+    "seen": 1792240680.3834424,
+    "ast_hash": "020403e1ef3a4d396ff60d1064cad6cf",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_2/BRIEFING.md": {
+    "mtime": 1792236042.8980973,
+    "seen": 1792240680.3834434,
+    "ast_hash": "eb19d885d93f01c08dd1f6b7ede76edf",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_2/DISPATCH.md": {
+    "mtime": 1792235676.9751983,
+    "seen": 1792240680.3834448,
+    "ast_hash": "dfd197db83954c54000ac8b02b10a6cc",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_2/context.md": {
+    "mtime": 1792235651.3470569,
+    "seen": 1792240680.3834457,
+    "ast_hash": "28730560f4d93587922c2f0f795efdab",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_2/handoff.md": {
+    "mtime": 1792236097.1513648,
+    "seen": 1792240680.383447,
+    "ast_hash": "c0282a7376c0e16318d28170fb7abbe4",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_2/progress.md": {
+    "mtime": 1792236102.8273926,
+    "seen": 1792240680.3834481,
+    "ast_hash": "e03c68232a13b97df48c717c4ab44845",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_3/BRIEFING.md": {
+    "mtime": 1792235866.527206,
+    "seen": 1792240680.383449,
+    "ast_hash": "2c14bb10c58e039c31f2199f20b40f45",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_3/DISPATCH.md": {
+    "mtime": 1792235674.0981824,
+    "seen": 1792240680.38345,
+    "ast_hash": "a0a898e474b2dd6a69d2f915f56ffa98",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_3/context.md": {
+    "mtime": 1792235655.5820804,
+    "seen": 1792240680.3834512,
+    "ast_hash": "0c850c0984edb733b6a16c1e21457a92",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_3/handoff.md": {
+    "mtime": 1792235909.0204244,
+    "seen": 1792240680.3834522,
+    "ast_hash": "1e2b601a9e1d7d4e392f26b814c355b2",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_3/progress.md": {
+    "mtime": 1792235870.4982266,
+    "seen": 1792240680.3834534,
+    "ast_hash": "562e5c1798c7adec329c7a0d227bb50f",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_it2_1/BRIEFING.md": {
+    "mtime": 1792238516.0346534,
+    "seen": 1792240680.3834546,
+    "ast_hash": "51bd7cc0dbf1461a210ce9d207d41fa5",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_it2_1/DISPATCH.md": {
+    "mtime": 1792238508.3506036,
+    "seen": 1792240680.3834555,
+    "ast_hash": "233cb9e38e59250014cc4e21e55829dd",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_it2_1/progress.md": {
+    "mtime": 1792238643.7654772,
+    "seen": 1792240680.3834565,
+    "ast_hash": "8411c4b8a5508117e10c41a80cbd5204",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_it2_2/BRIEFING.md": {
+    "mtime": 1792238518.9786725,
+    "seen": 1792240680.3834574,
+    "ast_hash": "39028e1949ff247a91b83c28a8eeba3a",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_it2_2/DISPATCH.md": {
+    "mtime": 1792238508.8256066,
+    "seen": 1792240680.3834586,
+    "ast_hash": "9cecfc012b378c3c7e8836a78f0995ff",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_it2_2/progress.md": {
+    "mtime": 1792238523.101699,
+    "seen": 1792240680.3834596,
+    "ast_hash": "14ce1e213ce68140a9e22ceb3973284b",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_it2_3/BRIEFING.md": {
+    "mtime": 1792238519.698677,
+    "seen": 1792240680.3834608,
+    "ast_hash": "a1b9edf6a60a3420dd7feeaf122ba1f4",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_it2_3/DISPATCH.md": {
+    "mtime": 1792238510.3046162,
+    "seen": 1792240680.383462,
+    "ast_hash": "3f52793382b6a125b46a6ec6ab7d5da5",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_m3_it2_3/progress.md": {
+    "mtime": 1792238524.7717102,
+    "seen": 1792240680.383463,
+    "ast_hash": "6344b6542041aa81eca93979dd1bc399",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_survey_1/BRIEFING.md": {
+    "mtime": 1792232321.151495,
+    "seen": 1792240680.383464,
+    "ast_hash": "badfff2dc7475610c1bea24267609320",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_survey_1/DISPATCH.md": {
+    "mtime": 1792232032.7223175,
+    "seen": 1792240680.3834653,
+    "ast_hash": "354e60e737b1c0558b70be5b531e59b4",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_survey_1/context.md": {
+    "mtime": 1792231991.6171947,
+    "seen": 1792240680.3834665,
+    "ast_hash": "fda1fb1a41a8bcb8084e4774a53562f7",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_survey_1/handoff.md": {
+    "mtime": 1792232309.2825253,
+    "seen": 1792240680.3834674,
+    "ast_hash": "4da3153e5c098da67f114951df97dbf3",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_explorer_survey_1/progress.md": {
+    "mtime": 1792232326.9964797,
+    "seen": 1792240680.3834686,
+    "ast_hash": "f68216158041c01569247600f1a1ca70",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m1_1/BRIEFING.md": {
+    "mtime": 1792233887.0241482,
+    "seen": 1792240680.3834696,
+    "ast_hash": "b98c5c032d8f6499c2200a236dbbb896",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m1_1/DISPATCH.md": {
+    "mtime": 1792233554.5411682,
+    "seen": 1792240680.3834705,
+    "ast_hash": "582fbcb398aba05cc5910d6d4634952f",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m1_1/context.md": {
+    "mtime": 1792233513.4259918,
+    "seen": 1792240680.3834717,
+    "ast_hash": "ea0719eab242def51add1476ccc77da4",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m1_1/handoff.md": {
+    "mtime": 1792233907.100319,
+    "seen": 1792240680.3834727,
+    "ast_hash": "5a16d8e5f539cbb55ff06c176d0e9627",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m1_1/progress.md": {
+    "mtime": 1792233919.9624243,
+    "seen": 1792240680.3834739,
+    "ast_hash": "5bacb6a163068b8ba944593411d4a883",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m1_2/BRIEFING.md": {
+    "mtime": 1792233689.9976444,
+    "seen": 1792240680.3834763,
+    "ast_hash": "ea41196cb693802fbdbe7d948fd0deea",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m1_2/DISPATCH.md": {
+    "mtime": 1792233553.1091623,
+    "seen": 1792240680.3834774,
+    "ast_hash": "92fd9accc891bb99020328bdc2ca9a2d",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m1_2/context.md": {
+    "mtime": 1792233516.8710074,
+    "seen": 1792240680.3834786,
+    "ast_hash": "d0eb8497c51e6ac5dbc21995b2b7815d",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m1_2/handoff.md": {
+    "mtime": 1792233710.3007076,
+    "seen": 1792240680.3834796,
+    "ast_hash": "e2bd47c6a2c5d6b34264cc4bcdc214d3",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m1_2/progress.md": {
+    "mtime": 1792233676.0686002,
+    "seen": 1792240680.3834805,
+    "ast_hash": "f0b8835cf0d171cb7c48d74b33916fc2",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m2_1/BRIEFING.md": {
+    "mtime": 1792235235.2995021,
+    "seen": 1792240680.3834817,
+    "ast_hash": "42cfb5a75b2c2446a14bd62001bc1377",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m2_1/DISPATCH.md": {
+    "mtime": 1792235031.2389734,
+    "seen": 1792240680.383483,
+    "ast_hash": "f45661375ae716235344d0a1f883dfbd",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m2_1/context.md": {
+    "mtime": 1792234992.1836498,
+    "seen": 1792240680.383484,
+    "ast_hash": "98b824c7fcc733b681f773832fef996f",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m2_1/handoff.md": {
+    "mtime": 1792235267.4617224,
+    "seen": 1792240680.3834848,
+    "ast_hash": "45abbf81f067ab4a025a9c540fc9633b",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m2_1/progress.md": {
+    "mtime": 1792235269.9007387,
+    "seen": 1792240680.383486,
+    "ast_hash": "6674a5fcdb4535dd12be5262831c79de",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m2_2/BRIEFING.md": {
+    "mtime": 1792235170.2890413,
+    "seen": 1792240680.383487,
+    "ast_hash": "e037652e40995137f3e51e71bd54f551",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m2_2/DISPATCH.md": {
+    "mtime": 1792235032.06398,
+    "seen": 1792240680.383488,
+    "ast_hash": "6bca65eca8b743a4e3cacebfb38d794a",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m2_2/context.md": {
+    "mtime": 1792234996.1426833,
+    "seen": 1792240680.3834894,
+    "ast_hash": "21039a2eac428524ed6186625030a313",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m2_2/handoff.md": {
+    "mtime": 1792235189.8681824,
+    "seen": 1792240680.38349,
+    "ast_hash": "c1a8ceb3b92e0f46fef58ab19372204c",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m2_2/progress.md": {
+    "mtime": 1792235173.4700644,
+    "seen": 1792240680.3834913,
+    "ast_hash": "f2b35d9972b08191a76f9b4287042e39",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m3_1/BRIEFING.md": {
+    "mtime": 1792237794.6796796,
+    "seen": 1792240680.3834925,
+    "ast_hash": "b2fc5ab7cf4e3ad0451a5dd8d43ff2d7",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m3_1/DISPATCH.md": {
+    "mtime": 1792237392.7653587,
+    "seen": 1792240680.3834934,
+    "ast_hash": "104310278abc7b4a89569e123cb2012e",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m3_1/context.md": {
+    "mtime": 1792237332.8777964,
+    "seen": 1792240680.3834946,
+    "ast_hash": "414149572e949bda71a41b9a8ff6a9ce",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m3_1/handoff.md": {
+    "mtime": 1792237828.6899345,
+    "seen": 1792240680.3834953,
+    "ast_hash": "c9a2c46b4c7a72ce871b832d6c92be50",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m3_1/progress.md": {
+    "mtime": 1792237799.6397169,
+    "seen": 1792240680.3834968,
+    "ast_hash": "5e03e2d74f21d8d8179a2cb351faeb8a",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m3_2/BRIEFING.md": {
+    "mtime": 1792237684.4648309,
+    "seen": 1792240680.3834977,
+    "ast_hash": "bc4adff0a7ad7122aac2b6a2f6363780",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m3_2/DISPATCH.md": {
+    "mtime": 1792237391.9603512,
+    "seen": 1792240680.3834987,
+    "ast_hash": "d91cadac69802a2f38bac12a7c3ee2ff",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m3_2/context.md": {
+    "mtime": 1792237350.2229617,
+    "seen": 1792240680.3834999,
+    "ast_hash": "c12a0b057e169f5fc5327ac34e031ae3",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m3_2/handoff.md": {
+    "mtime": 1792237709.384026,
+    "seen": 1792240680.3835008,
+    "ast_hash": "237740a633fc8f7ba6dc576d9c39c85f",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_reviewer_m3_2/progress.md": {
+    "mtime": 1792237671.309727,
+    "seen": 1792240680.3835018,
+    "ast_hash": "6cb989231cd362cf023bc542aec0fe64",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_spec_miner_r1_r2/BRIEFING.md": {
+    "mtime": 1792232300.5065475,
+    "seen": 1792240680.383503,
+    "ast_hash": "42dfd789af778854d80e625a8d9bc77d",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_spec_miner_r1_r2/DISPATCH.md": {
+    "mtime": 1792232032.7201266,
+    "seen": 1792240680.383504,
+    "ast_hash": "954e9b445373efc08dd77fa22c8f9cf2",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_spec_miner_r1_r2/context.md": {
+    "mtime": 1792231995.7021883,
+    "seen": 1792240680.383505,
+    "ast_hash": "30124acf733a6c54041fba17f84d0af9",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_spec_miner_r1_r2/handoff.md": {
+    "mtime": 1792232371.9643617,
+    "seen": 1792240680.383506,
+    "ast_hash": "087e2ce2d45dc594741625e26eaa09c4",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_spec_miner_r1_r2/progress.md": {
+    "mtime": 1792232378.2553449,
+    "seen": 1792240680.3835073,
+    "ast_hash": "848ec3f96877227206c44a0e9bfec77b",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_spec_miner_r3_r4/BRIEFING.md": {
+    "mtime": 1792232305.059536,
+    "seen": 1792240680.3835082,
+    "ast_hash": "b4229038bca3a17e41e2d49caa8f5acc",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_spec_miner_r3_r4/DISPATCH.md": {
+    "mtime": 1792232032.2891273,
+    "seen": 1792240680.3835092,
+    "ast_hash": "78f2156891cdf84e06597ad1c310c5f6",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_spec_miner_r3_r4/context.md": {
+    "mtime": 1792231999.1481826,
+    "seen": 1792240680.3835106,
+    "ast_hash": "3a44c5fdf7f0e2cba9997cecb978b6bb",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_spec_miner_r3_r4/handoff.md": {
+    "mtime": 1792232288.7525768,
+    "seen": 1792240680.3835115,
+    "ast_hash": "591cbf7f9d12f7f8181977a41ecd8670",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_spec_miner_r3_r4/progress.md": {
+    "mtime": 1792232298.3855526,
+    "seen": 1792240680.3835125,
+    "ast_hash": "64d7b2300597e3488a03e0dd2e171570",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_worker_m1/BRIEFING.md": {
+    "mtime": 1792233472.700792,
+    "seen": 1792240680.3835137,
+    "ast_hash": "bffca2a536a64a355ac42652ee85a169",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_worker_m1/DISPATCH.md": {
+    "mtime": 1792232878.548022,
+    "seen": 1792240680.3835146,
+    "ast_hash": "c91937a433edc3a2578d731200a15af3",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_worker_m1/context.md": {
+    "mtime": 1792232851.9298983,
+    "seen": 1792240680.3835158,
+    "ast_hash": "b5b2ec8f01b9f12cd1ac36b34af3cf31",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_worker_m1/handoff.md": {
+    "mtime": 1792233494.749904,
+    "seen": 1792240680.3835173,
+    "ast_hash": "58b42ad774cd46b781bb24c79de9c79d",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_worker_m1/progress.md": {
+    "mtime": 1792233477.5418174,
+    "seen": 1792240680.3835182,
+    "ast_hash": "d6c36390b73cbe1c516200d241f50377",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_worker_m2/BRIEFING.md": {
+    "mtime": 1792234884.9956977,
+    "seen": 1792240680.3835192,
+    "ast_hash": "75955abf1c0cfe9e25e9caa40fce4292",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_worker_m2/DISPATCH.md": {
+    "mtime": 1792234425.6282587,
+    "seen": 1792240680.3835206,
+    "ast_hash": "0032bed04a0bb93acaf150613c84382a",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_worker_m2/context.md": {
+    "mtime": 1792234398.914143,
+    "seen": 1792240680.3835216,
+    "ast_hash": "121331f429f57d8688075b50559ced48",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_worker_m2/handoff.md": {
+    "mtime": 1792234910.2559314,
+    "seen": 1792240680.3835227,
+    "ast_hash": "651f8660fefb36a6827c0a0e08a177f4",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_worker_m2/progress.md": {
+    "mtime": 1792234890.1477458,
+    "seen": 1792240680.383524,
+    "ast_hash": "09dafd567d5b11254e309668588d18de",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_worker_m3/BRIEFING.md": {
+    "mtime": 1792237288.6623662,
+    "seen": 1792240680.383525,
+    "ast_hash": "bd7c2085a20d3ad0540daf74f11dae3b",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_worker_m3/DISPATCH.md": {
+    "mtime": 1792236144.5955963,
+    "seen": 1792240680.383526,
+    "ast_hash": "9b9c5ba064d259ade6f0aaeb26fa8de8",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_worker_m3/context.md": {
+    "mtime": 1792236116.8964612,
+    "seen": 1792240680.3835275,
+    "ast_hash": "7782bfba08a8040d0df0f5a8d79b131d",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_worker_m3/handoff.md": {
+    "mtime": 1792237317.2756462,
+    "seen": 1792240680.3835285,
+    "ast_hash": "5fda0130311998b2a540b3c2f116a513",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_worker_m3/progress.md": {
+    "mtime": 1792237294.227421,
+    "seen": 1792240680.3835297,
+    "ast_hash": "b56fe851dfe5a139fd246454a1e19b79",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_worker_m4/BRIEFING.md": {
+    "mtime": 1792240303.1995623,
+    "seen": 1792240680.3835309,
+    "ast_hash": "fd593452f8bf8ab40e27e79ccbc237db",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_worker_m4/DISPATCH.md": {
+    "mtime": 1792239079.488734,
+    "seen": 1792240680.383532,
+    "ast_hash": "81808a164b404cd8cd641dde5923097f",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_worker_m4/handoff.md": {
+    "mtime": 1792240333.8727667,
+    "seen": 1792240680.383533,
+    "ast_hash": "0129d42190832e5471851bc839fa547c",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_worker_m4/progress.md": {
+    "mtime": 1792240313.1746287,
+    "seen": 1792240680.3835342,
+    "ast_hash": "161b2689c5343096e3b1d0b7ba7dc90f",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_worker_m5/BRIEFING.md": {
+    "mtime": 1792240417.4673223,
+    "seen": 1792240680.3835354,
+    "ast_hash": "f20c2534687207403009812fa822cb40",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_worker_m5/DISPATCH.md": {
+    "mtime": 1792240394.4201694,
+    "seen": 1792240680.3835363,
+    "ast_hash": "8233dd8ec3d9e32d9547cd4f8ade71e5",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_worker_m5/progress.md": {
+    "mtime": 1792240443.498495,
+    "seen": 1792240680.3835373,
+    "ast_hash": "952ce6b73ff528252d57e0f9c3da3ffa",
+    "semantic_hash": ""
+  },
+  ".agents/teamwork/teamwork_preview_worker_m5/skills/graphify/SKILL.md": {
+    "mtime": 1792240426.307381,
+    "seen": 1792240680.3835385,
+    "ast_hash": "2dc06c369f282cab1368484603b5f7e1",
+    "semantic_hash": ""
+  },
+  ".github/workflows/ci.yml": {
+    "mtime": 1792158397.502701,
+    "seen": 1792240680.3835397,
+    "ast_hash": "9bf0de5d220b8128554eb1aae3c92ba5",
+    "semantic_hash": ""
+  },
+  ".superpowers/sdd/progress.md": {
+    "mtime": 1792160675.750714,
+    "seen": 1792240680.3835428,
+    "ast_hash": "a01be6bd65d0ab1848f2ecdb334f066c",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-10-17-real-folders-idle-and-workspace-triage.md": {
+    "mtime": 1792225090.888956,
+    "seen": 1792240680.3835475,
+    "ast_hash": "ff3a908c581922bae078e96e31e6bd98",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/auramail-overhaul-plan.md": {
+    "mtime": 1792157887.5318134,
+    "seen": 1792240680.3835487,
+    "ast_hash": "fd2baac5e9765609d809cc1b438bf639",
+    "semantic_hash": ""
+  },
+  "passation.md": {
+    "mtime": 1792230866.484731,
+    "seen": 1792240680.3835516,
+    "ast_hash": "29e5afff11d33860fbe65f49d26fb9a0",
+    "semantic_hash": ""
+  },
+  "public/logo.png": {
+    "mtime": 1792058681.1275594,
+    "seen": 1792240680.3835528,
+    "ast_hash": "ca3da15703ea88ebf0be37d97efdf22f",
+    "semantic_hash": ""
+  },
+  "public/logo.svg": {
+    "mtime": 1792052937.9988189,
+    "seen": 1792240680.383554,
+    "ast_hash": "20d6ca7f02adde13c1d866d02d1d7fc7",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/128x128.png": {
+    "mtime": 1792062489.9798114,
+    "seen": 1792240680.3835552,
+    "ast_hash": "24f366fb75a31a44b65489567a12a837",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/128x128@2x.png": {
+    "mtime": 1792062489.9918115,
+    "seen": 1792240680.3835561,
+    "ast_hash": "8e4e9aa60a600affbe4dc9d4f0162e9b",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/32x32.png": {
+    "mtime": 1792062489.9718113,
+    "seen": 1792240680.383557,
+    "ast_hash": "0ee395948573b23e5bc71a445f7523d8",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/64x64.png": {
+    "mtime": 1792062489.9748113,
+    "seen": 1792240680.3835585,
+    "ast_hash": "0ea2d4538f9e10bc37c502d8a9a9c546",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/Square107x107Logo.png": {
+    "mtime": 1792062489.6518085,
+    "seen": 1792240680.3835595,
+    "ast_hash": "da4806bbf03641b3c53623ce5ecb9add",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/Square142x142Logo.png": {
+    "mtime": 1792062489.6578085,
+    "seen": 1792240680.3835607,
+    "ast_hash": "ab1981907bc898aa14b4e82f31e72edc",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/Square150x150Logo.png": {
+    "mtime": 1792062489.6638086,
+    "seen": 1792240680.3835616,
+    "ast_hash": "141879073f5125ed0dad1aa6331056a9",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/Square284x284Logo.png": {
+    "mtime": 1792062489.6768088,
+    "seen": 1792240680.3835628,
+    "ast_hash": "6aa37874481e83cb90afc2d627eee2c4",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/Square30x30Logo.png": {
+    "mtime": 1792062489.6378083,
+    "seen": 1792240680.383564,
+    "ast_hash": "554b323567d43914706798b23e7ddf59",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/Square310x310Logo.png": {
+    "mtime": 1792062489.691809,
+    "seen": 1792240680.383565,
+    "ast_hash": "44abc4bb554d93ceeabc7fbf1e6b0f1f",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/Square44x44Logo.png": {
+    "mtime": 1792062489.6408083,
+    "seen": 1792240680.3835661,
+    "ast_hash": "4de28a7c94e224cd985ad1e7ccecca87",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/Square71x71Logo.png": {
+    "mtime": 1792062489.6448085,
+    "seen": 1792240680.3835673,
+    "ast_hash": "bc70a3d1aa70a0b64baa1e74091f2e77",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/Square89x89Logo.png": {
+    "mtime": 1792062489.6478086,
+    "seen": 1792240680.3835683,
+    "ast_hash": "c7cdc785337b4b8a1bbd36a1521a18c3",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/StoreLogo.png": {
+    "mtime": 1792062489.6358085,
+    "seen": 1792240680.3835697,
+    "ast_hash": "75b163fb4fc8ba355024102dfc924084",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/android/mipmap-hdpi/ic_launcher.png": {
+    "mtime": 1792062490.3498147,
+    "seen": 1792240680.3835707,
+    "ast_hash": "fb889445005ede4e4a17a1d827833b04",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/android/mipmap-hdpi/ic_launcher_foreground.png": {
+    "mtime": 1792062490.270814,
+    "seen": 1792240680.3835719,
+    "ast_hash": "2235f258c63fddf9194981cc734b6d00",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/android/mipmap-hdpi/ic_launcher_round.png": {
+    "mtime": 1792062490.3458147,
+    "seen": 1792240680.383573,
+    "ast_hash": "112c882746c3e9e644f0374f63f9b05e",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/android/mipmap-mdpi/ic_launcher.png": {
+    "mtime": 1792062490.3558147,
+    "seen": 1792240680.383574,
+    "ast_hash": "1f9ad681a5814a39488990d15bc28466",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/android/mipmap-mdpi/ic_launcher_foreground.png": {
+    "mtime": 1792062490.276814,
+    "seen": 1792240680.3835752,
+    "ast_hash": "6205a19d12e57c346c99ab1d87e8086f",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/android/mipmap-mdpi/ic_launcher_round.png": {
+    "mtime": 1792062490.3528147,
+    "seen": 1792240680.3835764,
+    "ast_hash": "97a1199564849a0eb88438f69d9515d6",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/android/mipmap-xhdpi/ic_launcher.png": {
+    "mtime": 1792062490.3658147,
+    "seen": 1792240680.3835773,
+    "ast_hash": "033dea3fda1b84f0ba47b4270b6c97f3",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/android/mipmap-xhdpi/ic_launcher_foreground.png": {
+    "mtime": 1792062490.2878141,
+    "seen": 1792240680.3835783,
+    "ast_hash": "3e091825aaf61ffb4dc28fb5bacf2fb6",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/android/mipmap-xhdpi/ic_launcher_round.png": {
+    "mtime": 1792062490.3608148,
+    "seen": 1792240680.3835795,
+    "ast_hash": "1084dfcd5314e505e8045ca9e32abcc2",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/android/mipmap-xxhdpi/ic_launcher.png": {
+    "mtime": 1792062490.381815,
+    "seen": 1792240680.3835807,
+    "ast_hash": "2cc47341c771be9ac198644833424881",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/android/mipmap-xxhdpi/ic_launcher_foreground.png": {
+    "mtime": 1792062490.3078144,
+    "seen": 1792240680.3835819,
+    "ast_hash": "2545cb2902a6b63253d638988c229e99",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/android/mipmap-xxhdpi/ic_launcher_round.png": {
+    "mtime": 1792062490.3738148,
+    "seen": 1792240680.383583,
+    "ast_hash": "cabba272ebf5cd1dc8b03c950d8caf8c",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/android/mipmap-xxxhdpi/ic_launcher.png": {
+    "mtime": 1792062490.403815,
+    "seen": 1792240680.383584,
+    "ast_hash": "c0e8011367fac24dd37601ec015949e7",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/android/mipmap-xxxhdpi/ic_launcher_foreground.png": {
+    "mtime": 1792062490.3418145,
+    "seen": 1792240680.3835852,
+    "ast_hash": "e8893458b38295a9e1b88eb802e0e1cf",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/android/mipmap-xxxhdpi/ic_launcher_round.png": {
+    "mtime": 1792062490.392815,
+    "seen": 1792240680.3835864,
+    "ast_hash": "0d3ae2d81012e990b17ff742c7fa4f96",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/icon.png": {
+    "mtime": 1792062490.035812,
+    "seen": 1792240680.3835874,
+    "ast_hash": "0426d1d517811943ff1bcadc0c20ba7f",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/ios/AppIcon-20x20@1x.png": {
+    "mtime": 1792062490.0398118,
+    "seen": 1792240680.3835886,
+    "ast_hash": "2c3d2866a2ed796731d37e7a06f70961",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/ios/AppIcon-20x20@2x-1.png": {
+    "mtime": 1792062490.038812,
+    "seen": 1792240680.3835897,
+    "ast_hash": "b468f34a45e1cc648eefc24195a423f8",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/ios/AppIcon-20x20@2x.png": {
+    "mtime": 1792062490.0428119,
+    "seen": 1792240680.3835907,
+    "ast_hash": "b468f34a45e1cc648eefc24195a423f8",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/ios/AppIcon-20x20@3x.png": {
+    "mtime": 1792062490.044812,
+    "seen": 1792240680.383592,
+    "ast_hash": "5a4fe77b240d23142c02fffc1bc9fb60",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/ios/AppIcon-29x29@1x.png": {
+    "mtime": 1792062490.049812,
+    "seen": 1792240680.3835928,
+    "ast_hash": "35a150a03f681b759bc4e8c6f2237db4",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/ios/AppIcon-29x29@2x-1.png": {
+    "mtime": 1792062490.047812,
+    "seen": 1792240680.383594,
+    "ast_hash": "91ae6d0a41a7fbe06bde6be5cdfdef55",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/ios/AppIcon-29x29@2x.png": {
+    "mtime": 1792062490.052812,
+    "seen": 1792240680.3835952,
+    "ast_hash": "91ae6d0a41a7fbe06bde6be5cdfdef55",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/ios/AppIcon-29x29@3x.png": {
+    "mtime": 1792062490.056812,
+    "seen": 1792240680.3835962,
+    "ast_hash": "cf21b462ad4030ce98113577dfddb750",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/ios/AppIcon-40x40@1x.png": {
+    "mtime": 1792062490.062812,
+    "seen": 1792240680.3835974,
+    "ast_hash": "b468f34a45e1cc648eefc24195a423f8",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/ios/AppIcon-40x40@2x-1.png": {
+    "mtime": 1792062490.060812,
+    "seen": 1792240680.3835983,
+    "ast_hash": "c34da192fd65167392bc0afc23edea4f",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/ios/AppIcon-40x40@2x.png": {
+    "mtime": 1792062490.065812,
+    "seen": 1792240680.3835993,
+    "ast_hash": "c34da192fd65167392bc0afc23edea4f",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/ios/AppIcon-40x40@3x.png": {
+    "mtime": 1792062490.0708122,
+    "seen": 1792240680.3836007,
+    "ast_hash": "f6c8a1f789944d56c1f4829294c70623",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/ios/AppIcon-512@2x.png": {
+    "mtime": 1792062490.263814,
+    "seen": 1792240680.3836017,
+    "ast_hash": "17f90329c212109e889f882a3e0dabcc",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/ios/AppIcon-60x60@2x.png": {
+    "mtime": 1792062490.0768123,
+    "seen": 1792240680.3836026,
+    "ast_hash": "f6c8a1f789944d56c1f4829294c70623",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/ios/AppIcon-60x60@3x.png": {
+    "mtime": 1792062490.0848124,
+    "seen": 1792240680.3836038,
+    "ast_hash": "c2ced80276ced9fd8a0fe4b88f884361",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/ios/AppIcon-76x76@1x.png": {
+    "mtime": 1792062490.0888124,
+    "seen": 1792240680.383605,
+    "ast_hash": "e15ba52884564c0c94671de73c663252",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/ios/AppIcon-76x76@2x.png": {
+    "mtime": 1792062490.0958123,
+    "seen": 1792240680.383606,
+    "ast_hash": "e4840cef542fc0b73299f7df67571ff8",
+    "semantic_hash": ""
+  },
+  "src-tauri/icons/ios/AppIcon-83.5x83.5@2x.png": {
+    "mtime": 1792062490.1028125,
+    "seen": 1792240680.3836071,
+    "ast_hash": "fe36cd595a463491606a5f75ed0e6f56",
+    "semantic_hash": ""
+  },
+  "src/assets/logo.png": {
+    "mtime": 1792058681.1285596,
+    "seen": 1792240680.3836083,
+    "ast_hash": "ca3da15703ea88ebf0be37d97efdf22f",
+    "semantic_hash": ""
+  },
+  "src/assets/logo.svg": {
+    "mtime": 1792052926.832891,
+    "seen": 1792240680.3836093,
+    "ast_hash": "20d6ca7f02adde13c1d866d02d1d7fc7",
+    "semantic_hash": ""
   }
 }

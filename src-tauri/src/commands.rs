@@ -52,6 +52,23 @@ pub async fn triage_email_direct(
     .await
     .unwrap_or_default();
 
+    // 🏢 Charger les workspaces utilisateur depuis SQLite pour le prompt thématique
+    let ws_rows = sqlx::query("SELECT id, name, icon, color FROM workspaces")
+        .fetch_all(&state.db)
+        .await
+        .unwrap_or_default();
+
+    let workspaces: Vec<mail::WorkspaceItem> = ws_rows
+        .into_iter()
+        .map(|r| mail::WorkspaceItem {
+            id: r.get("id"),
+            name: r.get("name"),
+            icon: r.get("icon"),
+            color: r.get("color"),
+            unread_count: 0,
+        })
+        .collect();
+
     let provider: Box<dyn AuraLLM> = match config.provider_type.as_str() {
         "ollama" => Box::new(OllamaProvider::new(config.base_url, config.model)),
         "openai_compatible" | "claude" | "gemini" => {
@@ -63,7 +80,7 @@ pub async fn triage_email_direct(
         _ => return Err("Type de fournisseur IA non supporté".to_string()),
     };
 
-    let result = provider.triage_email(&email, &learning_context).await?;
+    let result = provider.triage_email(&email, &learning_context, &workspaces).await?;
 
     // Enregistrer le résultat dans la table ai_triage
     let quick_replies_json = serde_json::to_string(&result.suggested_quick_replies).unwrap_or_default();
@@ -92,6 +109,15 @@ pub async fn triage_email_direct(
     .execute(&state.db)
     .await
     .map_err(|e| format!("Échec enregistrement triage IA : {}", e))?;
+
+    // 💾 Persister l'attribution de workspace dans emails.workspace_id en SQLite si assigné
+    if let Some(ref ws_id) = result.assigned_workspace_id {
+        let _ = sqlx::query("UPDATE emails SET workspace_id = ? WHERE id = ?")
+            .bind(ws_id)
+            .bind(&email.id)
+            .execute(&state.db)
+            .await;
+    }
 
     Ok(result)
 }
@@ -208,6 +234,7 @@ pub async fn sync_imap_folder(
             is_read: f.is_read,
             is_starred: f.is_starred,
             has_attachments: f.has_attachments,
+            workspace_id: None,
         })
         .collect();
 
@@ -281,6 +308,7 @@ pub async fn get_accounts(state: State<'_, Arc<AppState>>) -> Result<Vec<mail::A
 
 #[tauri::command]
 pub async fn add_account(
+    app: tauri::AppHandle,
     state: State<'_, Arc<AppState>>,
     account: mail::AccountItem,
     password: Option<String>,
@@ -304,6 +332,9 @@ pub async fn add_account(
     .execute(&state.db)
     .await
     .map_err(|e| format!("Échec enregistrement du compte : {}", e))?;
+
+    // Démarrer immédiatement le worker de synchronisation en arrière-plan
+    mail::idle::start_account_idle_worker(app, account.clone(), 30);
 
     Ok(account)
 }
@@ -330,15 +361,120 @@ pub async fn delete_account(
 }
 
 #[tauri::command]
+pub async fn get_account_folders(
+    state: State<'_, Arc<AppState>>,
+    account_id: String,
+) -> Result<Vec<mail::FolderItem>, String> {
+    // 1. Resolve account from SQLite
+    let account = sqlx::query(
+        "SELECT id, name, email, provider, imap_host, imap_port, smtp_host, smtp_port, auth_type FROM accounts WHERE id = ?"
+    )
+    .bind(&account_id)
+    .fetch_optional(&state.db)
+    .await
+    .map_err(|e| format!("Erreur DB compte : {}", e))?
+    .ok_or_else(|| format!("Compte introuvable : {}", account_id))?;
+
+    let imap_host: String = account.get("imap_host");
+    let imap_port: i64 = account.get("imap_port");
+    let email: String = account.get("email");
+    let auth_type: String = account.get("auth_type");
+
+    // 2. Resolve credentials from SecretStore
+    let pass_key = format!("account_pass_{}", account_id);
+    let password = SecretStore::get_secret(&pass_key)
+        .or_else(|_| SecretStore::get_secret(&format!("ai_key_{}", pass_key)))
+        .unwrap_or_default();
+
+    let config = mail::imap::ImapConfig {
+        server: imap_host,
+        port: imap_port as u16,
+        username: email,
+        password_or_token: password,
+        use_ssl: imap_port == 993,
+        is_oauth2: auth_type == "oauth2",
+    };
+
+    // 3. Discover server mailboxes (with offline fallback in ImapEngine)
+    let raw_mailboxes = mail::imap::ImapEngine::list_mailboxes(&config).await?;
+
+    // 4. Query SQLite unread counts aggregated by folder in a single pass
+    let rows = sqlx::query(
+        r#"
+        SELECT folder,
+               COUNT(*) AS total_count,
+               COALESCE(SUM(CASE WHEN is_read = 0 THEN 1 ELSE 0 END), 0) AS unread_count
+        FROM emails
+        WHERE account_id = ?
+        GROUP BY folder COLLATE NOCASE
+        "#
+    )
+    .bind(&account_id)
+    .fetch_all(&state.db)
+    .await
+    .unwrap_or_default();
+
+    let mut counts_map = std::collections::HashMap::new();
+    let mut sqlite_folders = Vec::new();
+    for r in rows {
+        let f: String = r.get("folder");
+        let unread: i64 = r.get("unread_count");
+        let total: i64 = r.get("total_count");
+        counts_map.insert(f.to_lowercase(), (unread as u32, total as u32));
+        sqlite_folders.push(f);
+    }
+
+    // Merge mailboxes: server mailboxes first, then any locally cached folders
+    let mut seen = std::collections::HashSet::new();
+    let mut all_mailboxes = Vec::new();
+    for raw in raw_mailboxes {
+        if seen.insert(raw.to_lowercase()) {
+            all_mailboxes.push(raw);
+        }
+    }
+    for f in sqlite_folders {
+        if seen.insert(f.to_lowercase()) {
+            all_mailboxes.push(f);
+        }
+    }
+
+    // 5. Build structured FolderItem list
+    let mut items = Vec::new();
+    for raw in all_mailboxes {
+        let (label, role) = mail::imap::ImapEngine::normalize_folder_name(&raw);
+        let display_name = if !label.is_empty() {
+            label.to_string()
+        } else {
+            let leaf = raw.rsplit('/').next().unwrap_or(&raw);
+            leaf.rsplit('.').next().unwrap_or(leaf).to_string()
+        };
+
+        let (unread, total) = counts_map.get(&raw.to_lowercase()).cloned().unwrap_or((0, 0));
+
+        items.push(mail::FolderItem {
+            id: raw.clone(),
+            account_id: account_id.clone(),
+            name: display_name,
+            path: raw.clone(),
+            unread_count: unread,
+            total_count: total,
+            role: role.to_string(),
+        });
+    }
+
+    Ok(items)
+}
+
+#[tauri::command]
 pub async fn get_emails(
     state: State<'_, Arc<AppState>>,
     account_id: Option<String>,
     folder: String,
 ) -> Result<Vec<mail::EmailItem>, String> {
     let query_str = if account_id.is_some() {
-        "SELECT emails.id, emails.account_id, emails.folder, emails.from_name, emails.from_address, emails.subject, emails.date, emails.snippet, emails.body_plain, emails.body_html, emails.is_read, emails.is_starred, emails.has_attachments, t.category, t.priority_score, t.summary, t.reasoning, t.suggested_actions FROM emails LEFT JOIN ai_triage t ON emails.id = t.email_id WHERE emails.account_id = ? AND emails.folder = ? COLLATE NOCASE ORDER BY emails.date DESC"
+        "SELECT emails.id, emails.account_id, emails.folder, emails.from_name, emails.from_address, emails.subject, emails.date, emails.snippet, emails.body_plain, emails.body_html, emails.is_read, emails.is_starred, emails.has_attachments, emails.workspace_id, t.category, t.priority_score, t.summary, t.reasoning, t.suggested_actions FROM emails LEFT JOIN ai_triage t ON emails.id = t.email_id WHERE emails.account_id = ? AND emails.folder = ? COLLATE NOCASE ORDER BY emails.date DESC"
     } else {
-        "SELECT emails.id, emails.account_id, emails.folder, emails.from_name, emails.from_address, emails.subject, emails.date, emails.snippet, emails.body_plain, emails.body_html, emails.is_read, emails.is_starred, emails.has_attachments, t.category, t.priority_score, t.summary, t.reasoning, t.suggested_actions FROM emails LEFT JOIN ai_triage t ON emails.id = t.email_id WHERE emails.folder = ? COLLATE NOCASE ORDER BY emails.date DESC"
+        "SELECT emails.id, emails.account_id, emails.folder, emails.from_name, emails.from_address, emails.subject, emails.date, emails.snippet, emails.body_plain, emails.body_html, emails.is_read, emails.is_starred, emails.has_attachments, emails.workspace_id, t.category, t.priority_score, t.summary, t.reasoning, t.suggested_actions FROM emails LEFT JOIN ai_triage t ON emails.id = t.email_id WHERE emails.folder = ? COLLATE NOCASE ORDER BY emails.date DESC"
     };
 
     let rows = if let Some(ref acc_id) = account_id {
@@ -367,6 +503,7 @@ pub async fn get_emails(
                 is_read: r.get("is_read"),
                 is_starred: r.get("is_starred"),
                 has_attachments: r.get("has_attachments"),
+                workspace_id: r.get("workspace_id"),
                 ai_category: r.get::<Option<String>, _>("category"),
                 ai_priority: r.get::<Option<i64>, _>("priority_score").map(|v| v as u8),
                 ai_summary: r.get::<Option<String>, _>("summary"),
@@ -393,27 +530,6 @@ pub async fn search_emails(
     let items = db_results
         .into_iter()
         .map(|row| {
-            // We need to fetch the triage info for each email? Actually, the EmailRow already includes the triage fields from the left join in the query?
-            // But note: our search_emails_fts function currently only returns the basic email fields (without triage).
-            // We have two options: modify search_emails_fts to also join with ai_triage, or do a separate query for triage.
-            // For simplicity and to avoid changing the FTS5 function, we'll do a separate query for triage for each email.
-            // However, that could be slow. Let's adjust the search_emails_fts to include the triage fields by doing a left join.
-            // But the task says to create the function that queries emails_fts and returns EmailRow (which we extended to include triage fields).
-            // Actually, in our db/mod.rs we extended EmailRow to include the triage fields (category, priority_score, etc.) and the search_emails_fts function does a join with emails_fts and then selects from emails.
-            // Wait, we did not change the search_emails_fts to include the triage fields. We only changed the EmailRow struct.
-            // Let's update the search_emails_fts function to also left join with ai_triage to get the triage fields.
-            // However, the task description only required the function to query emails_fts and return EmailRow (with the basic fields).
-            // But the EmailRow we defined now includes triage fields. We must decide: either we leave the triage fields as None in the search function, or we modify the function to join with ai_triage.
-            // Since the task says: "interroge `emails_fts` avec l'opérateur MATCH", it doesn't specify to include triage. But the caller (the command) expects to return mail::EmailItem which includes AI fields.
-            // We have two choices:
-            // 1. In the search_emails command, after getting the basic email rows, we do a separate query to get the triage for each email (inefficient).
-            // 2. Modify the search_emails_fts function to also left join with ai_triage (efficient).
-            // Let's go with option 2 because it's more efficient and the EmailRow now has the fields.
-            // We'll change the search_emails_fts function in db/mod.rs to include the left join.
-            // But note: we have already modified db/mod.rs and added the function. We must update it.
-            // However, we are in the middle of editing commands.rs. We'll first leave a note and then update db/mod.rs accordingly.
-            // For now, we'll assume the search_emails_fts function returns the basic email fields and we'll set the AI fields to None.
-            // Then we'll update the db function later.
             mail::EmailItem {
                 id: row.id,
                 account_id: row.account_id,
@@ -428,6 +544,7 @@ pub async fn search_emails(
                 is_read: row.is_read,
                 is_starred: row.is_starred,
                 has_attachments: row.has_attachments,
+                workspace_id: row.workspace_id,
                 ai_category: row.category,
                 ai_priority: row.priority_score.map(|v| v as u8),
                 ai_summary: row.summary,
@@ -439,3 +556,41 @@ pub async fn search_emails(
 
     Ok(items)
 }
+
+#[tauri::command]
+pub async fn reassign_email_workspace(
+    state: State<'_, Arc<AppState>>,
+    email_id: String,
+    workspace_id: String,
+    sender: String,
+    subject: String,
+) -> Result<db::learning::LearnedRule, String> {
+    let _ = subject;
+    // 1. Récupération du nom du workspace pour la règle intelligible
+    let ws_name = sqlx::query_scalar::<_, String>("SELECT name FROM workspaces WHERE id = ?")
+        .bind(&workspace_id)
+        .fetch_optional(&state.db)
+        .await
+        .map_err(|e| format!("Erreur vérification workspace : {}", e))?
+        .unwrap_or_else(|| workspace_id.clone());
+
+    // 2. Mise à jour SQLite de l'email
+    sqlx::query("UPDATE emails SET workspace_id = ? WHERE id = ?")
+        .bind(&workspace_id)
+        .bind(&email_id)
+        .execute(&state.db)
+        .await
+        .map_err(|e| format!("Échec mise à jour workspace email : {}", e))?;
+
+    // 3. Persistance immédiate de la règle apprise avec 0.95 de confiance
+    let rule = db::learning::save_reassignment_rule(
+        &state.db,
+        &workspace_id,
+        &ws_name,
+        &sender,
+    )
+    .await?;
+
+    Ok(rule)
+}
+
