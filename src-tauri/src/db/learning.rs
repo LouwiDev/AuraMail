@@ -18,6 +18,19 @@ pub struct CorrectionEntry {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, FromRow)]
+pub struct TriageExample {
+    pub email_id: String,
+    pub sender: String,
+    pub subject_keywords: String,
+    pub original_category: Option<String>,
+    pub corrected_category: Option<String>,
+    pub original_priority: Option<i64>,
+    pub corrected_priority: Option<i64>,
+    pub original_workspace_id: Option<String>,
+    pub corrected_workspace_id: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, FromRow)]
 pub struct LearnedRule {
     pub id: i64,
     pub workspace_id: String,
@@ -50,36 +63,7 @@ pub async fn save_correction(pool: &DbPool, c: &CorrectionEntry) -> Result<(), S
     .await
     .map_err(|e| format!("Erreur enregistrement correction IA : {}", e))?;
 
-    // Mettre à jour ou créer une règle apprise si des corrections similaires s'accumulent
-    let count_row = sqlx::query("SELECT COUNT(*) FROM ai_corrections WHERE sender = ?1 AND corrected_category = ?2")
-        .bind(&c.sender)
-        .bind(&c.corrected_category)
-        .fetch_one(pool)
-        .await
-        .map_err(|e| e.to_string())?;
-
-    let count: i64 = count_row.get(0);
-
-    if count >= 2 {
-        let rule_desc = format!(
-            "Toujours classer les emails de '{}' en '{}' (Priorité {}/5)",
-            c.sender, c.corrected_category, c.corrected_priority
-        );
-        let confidence = (count as f64 / (count + 1) as f64).min(0.99);
-
-        let _ = sqlx::query(
-            r#"
-            INSERT INTO ai_learned_rules (workspace_id, rule_text, confidence, sample_count)
-            VALUES ('default', ?1, ?2, ?3)
-            "#,
-        )
-        .bind(rule_desc)
-        .bind(confidence)
-        .bind(count as i32)
-        .execute(pool)
-        .await;
-    }
-
+    // Corrections are retained as examples; durable rules require explicit confirmation.
     Ok(())
 }
 
@@ -116,7 +100,9 @@ pub async fn get_relevant_corrections(
             id: Some(r.get("id")),
             email_id: r.get("email_id"),
             sender: r.get("sender"),
-            subject_keywords: r.get::<Option<String>, _>("subject_keywords").unwrap_or_default(),
+            subject_keywords: r
+                .get::<Option<String>, _>("subject_keywords")
+                .unwrap_or_default(),
             original_category: r.get("original_category"),
             corrected_category: r.get("corrected_category"),
             original_priority: r.get::<i32, _>("original_priority") as u8,
@@ -127,6 +113,46 @@ pub async fn get_relevant_corrections(
         .collect();
 
     Ok(corrections)
+}
+
+/// Enregistre uniquement une correction IA explicitement modifiée par l'utilisateur.
+pub async fn save_triage_example(pool: &DbPool, example: &TriageExample) -> Result<(), String> {
+    sqlx::query(
+        "INSERT INTO ai_triage_examples (email_id, sender, subject_keywords, original_category, corrected_category, original_priority, corrected_priority, original_workspace_id, corrected_workspace_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    )
+    .bind(&example.email_id)
+    .bind(&example.sender)
+    .bind(&example.subject_keywords)
+    .bind(&example.original_category)
+    .bind(example.corrected_category.as_deref())
+    .bind(example.original_priority)
+    .bind(example.corrected_priority)
+    .bind(&example.original_workspace_id)
+    .bind(&example.corrected_workspace_id)
+    .execute(pool)
+    .await
+    .map_err(|e| format!("Erreur enregistrement de l'exemple IA : {e}"))?;
+    Ok(())
+}
+
+/// Récupère des corrections explicites similaires pour un nouvel email.
+pub async fn get_relevant_triage_examples(
+    pool: &DbPool,
+    sender: &str,
+    subject: &str,
+    limit: i64,
+) -> Result<Vec<TriageExample>, String> {
+    let mut examples = sqlx::query_as::<_, TriageExample>(
+        "SELECT email_id, sender, subject_keywords, original_category, corrected_category, original_priority, corrected_priority, original_workspace_id, corrected_workspace_id FROM ai_triage_examples WHERE sender = ?1 OR (?2 <> '' AND subject_keywords <> '') ORDER BY (sender = ?1) DESC, rowid DESC LIMIT ?3"
+    )
+    .bind(sender)
+    .bind(subject)
+    .bind(limit.saturating_mul(4))
+    .fetch_all(pool)
+    .await
+    .map_err(|e| format!("Erreur récupération des exemples IA : {e}"))?;
+    examples.truncate(limit.max(0) as usize);
+    Ok(examples)
 }
 
 /// Récupère toutes les règles apprises pour un workspace
@@ -168,6 +194,11 @@ pub async fn clear_learning_data(pool: &DbPool) -> Result<(), String> {
         .await
         .map_err(|e| e.to_string())?;
 
+    sqlx::query("DELETE FROM ai_triage_examples")
+        .execute(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+
     sqlx::query("DELETE FROM ai_learned_rules")
         .execute(pool)
         .await
@@ -183,25 +214,32 @@ pub async fn save_reassignment_rule(
     workspace_name: &str,
     sender: &str,
 ) -> Result<LearnedRule, String> {
-    let rule_text = format!("Classer les emails de '{}' dans le workspace '{}'", sender, workspace_name);
+    let rule_text = format!(
+        "Classer les emails de '{}' dans le workspace '{}'",
+        sender, workspace_name
+    );
 
-    let existing = sqlx::query("SELECT id, sample_count FROM ai_learned_rules WHERE workspace_id = ?1 AND rule_text = ?2")
-        .bind(workspace_id)
-        .bind(&rule_text)
-        .fetch_optional(pool)
-        .await
-        .map_err(|e| format!("Erreur recherche règle : {}", e))?;
+    let existing = sqlx::query(
+        "SELECT id, sample_count FROM ai_learned_rules WHERE workspace_id = ?1 AND rule_text = ?2",
+    )
+    .bind(workspace_id)
+    .bind(&rule_text)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| format!("Erreur recherche règle : {}", e))?;
 
     if let Some(row) = existing {
         let id: i64 = row.get("id");
         let count: i32 = row.get("sample_count");
         let new_count = count + 1;
-        sqlx::query("UPDATE ai_learned_rules SET sample_count = ?1, confidence = 0.95 WHERE id = ?2")
-            .bind(new_count)
-            .bind(id)
-            .execute(pool)
-            .await
-            .map_err(|e| format!("Erreur mise à jour règle : {}", e))?;
+        sqlx::query(
+            "UPDATE ai_learned_rules SET sample_count = ?1, confidence = 0.95 WHERE id = ?2",
+        )
+        .bind(new_count)
+        .bind(id)
+        .execute(pool)
+        .await
+        .map_err(|e| format!("Erreur mise à jour règle : {}", e))?;
 
         Ok(LearnedRule {
             id,
@@ -215,7 +253,7 @@ pub async fn save_reassignment_rule(
             r#"
             INSERT INTO ai_learned_rules (workspace_id, rule_text, confidence, sample_count)
             VALUES (?1, ?2, 0.95, 1)
-            "#
+            "#,
         )
         .bind(workspace_id)
         .bind(&rule_text)
@@ -257,6 +295,19 @@ mod tests {
                 user_note TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+            CREATE TABLE ai_triage_examples (
+                email_id TEXT NOT NULL,
+                sender TEXT NOT NULL,
+                subject_keywords TEXT NOT NULL,
+                original_category TEXT,
+                corrected_category TEXT,
+                original_priority INTEGER,
+                corrected_priority INTEGER,
+                original_workspace_id TEXT,
+                corrected_workspace_id TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX ai_triage_examples_sender_created ON ai_triage_examples(sender, created_at DESC);
             CREATE TABLE ai_learned_rules (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 workspace_id TEXT NOT NULL,
@@ -291,13 +342,17 @@ mod tests {
             created_at: None,
         };
 
-        save_correction(&pool, &entry).await.expect("Save correction 1 doit réussir");
+        save_correction(&pool, &entry)
+            .await
+            .expect("Save correction 1 doit réussir");
 
         // 1 seule correction : pas encore de règle synthétisée (seuil = 2)
-        let rules_1 = get_all_learned_rules(&pool, "default").await.expect("Récupération règles");
+        let rules_1 = get_all_learned_rules(&pool, "default")
+            .await
+            .expect("Récupération règles");
         assert_eq!(rules_1.len(), 0);
 
-        // Deuxième correction similaire : seuil de 2 atteint -> création automatique de la règle
+        // Les exemples restent disponibles, mais ne créent pas de règle sans confirmation explicite.
         let entry2 = CorrectionEntry {
             id: None,
             email_id: "mail-124".to_string(),
@@ -310,21 +365,52 @@ mod tests {
             user_note: Some("Deuxième facture".to_string()),
             created_at: None,
         };
-        save_correction(&pool, &entry2).await.expect("Save correction 2 doit réussir");
+        save_correction(&pool, &entry2)
+            .await
+            .expect("Save correction 2 doit réussir");
+
+        let example = TriageExample {
+            email_id: "mail-123".into(),
+            sender: "test@domain.com".into(),
+            subject_keywords: "invoice".into(),
+            original_category: Some("low_priority".into()),
+            corrected_category: Some("urgent".into()),
+            original_priority: Some(1),
+            corrected_priority: Some(5),
+            original_workspace_id: None,
+            corrected_workspace_id: Some("pro".into()),
+        };
+        save_triage_example(&pool, &example)
+            .await
+            .expect("Save explicit example");
+        let examples = get_relevant_triage_examples(&pool, "test@domain.com", "invoice", 5)
+            .await
+            .expect("Load explicit example");
+        assert_eq!(examples.len(), 1);
+        assert_eq!(examples[0].corrected_workspace_id.as_deref(), Some("pro"));
 
         let corrections = get_relevant_corrections(&pool, "test@domain.com", "urgent invoice", 5)
             .await
             .expect("Récupération corrections");
         assert_eq!(corrections.len(), 2);
 
-        let rules = get_all_learned_rules(&pool, "default").await.expect("Récupération règles");
-        assert_eq!(rules.len(), 1);
-        assert_eq!(rules[0].sample_count, 2);
-        assert!(rules[0].confidence > 0.0);
+        let rules = get_all_learned_rules(&pool, "default")
+            .await
+            .expect("Récupération règles");
+        assert!(
+            rules.is_empty(),
+            "Aucune règle persistante sans confirmation explicite"
+        );
 
         clear_learning_data(&pool).await.expect("Clear data");
-        let rules_after = get_all_learned_rules(&pool, "default").await.expect("Après clear");
+        let rules_after = get_all_learned_rules(&pool, "default")
+            .await
+            .expect("Après clear");
         assert_eq!(rules_after.len(), 0);
+        let examples_after = get_relevant_triage_examples(&pool, "test@domain.com", "invoice", 5)
+            .await
+            .unwrap();
+        assert!(examples_after.is_empty());
     }
 
     #[tokio::test]

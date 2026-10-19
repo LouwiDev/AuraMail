@@ -24,11 +24,17 @@ pub struct OutgoingEmail {
     pub reply_to_id: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SentEmailReceipt {
+    pub message_id: String,
+    pub copy_error: Option<String>,
+}
+
 pub struct SmtpEngine;
 
 impl SmtpEngine {
     /// Envoie un email réel via le serveur SMTP avec authentification
-    pub async fn send_email(config: &SmtpConfig, email: &OutgoingEmail) -> Result<String, String> {
+    pub async fn send_email(config: &SmtpConfig, email: &OutgoingEmail) -> Result<(String, Vec<u8>), String> {
         if config.server.is_empty() || email.to.is_empty() {
             return Err("Serveur SMTP ou destinataire manquant".to_string());
         }
@@ -39,14 +45,19 @@ impl SmtpEngine {
                 .parse()
                 .map_err(|e| format!("Adresse d'expéditeur invalide: {}", e))?
         } else {
-            let domain = config.server.trim_start_matches("smtp.").trim_start_matches("mail.");
+            let domain = config
+                .server
+                .trim_start_matches("smtp.")
+                .trim_start_matches("mail.");
             format!("{}@{}", config.username, domain)
                 .parse()
                 .map_err(|e| format!("Adresse d'expéditeur invalide: {}", e))?
         };
 
+        let message_id = format!("<{}@auramail.local>", uuid::Uuid::new_v4());
         let mut email_builder = Message::builder()
             .from(from_mailbox)
+            .message_id(Some(message_id.clone()))
             .subject(&email.subject);
 
         for recipient in &email.to {
@@ -100,12 +111,12 @@ impl SmtpEngine {
                 .build()
         };
 
+        let formatted = message.formatted();
         mailer
             .send(message)
             .await
             .map_err(|e| format!("Échec d'envoi SMTP : {}", e))?;
 
-        let message_id = format!("<{}@{}>", uuid::Uuid::new_v4(), config.server);
-        Ok(message_id)
+        Ok((message_id, formatted))
     }
 }

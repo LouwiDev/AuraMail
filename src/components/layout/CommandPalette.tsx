@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Email, Workspace } from "../../types";
+import { matchesSearchText } from "../../utils/textSearch";
+import { getTranslations } from "../../utils/translations";
 import {
   Search,
   Sparkles,
@@ -9,6 +11,7 @@ import {
   Archive,
   Trash2,
   Sliders,
+  Cpu,
   Brain,
   PanelLeft,
   Mail,
@@ -27,7 +30,8 @@ interface CommandPaletteProps {
   onSelectFolder: (folder: string) => void;
   onSelectEmail: (id: string) => void;
   onTriageAll: () => void;
-  onOpenSettings: (tab?: "byok" | "learning" | "theme") => void;
+  onOpenSettings: (tab?: "byok" | "learning" | "theme" | "plugins") => void;
+  translations: Pick<ReturnType<typeof getTranslations>, "inbox" | "sent" | "drafts" | "archive" | "trash" | "search" | "noSearchResults" | "cmdTriageAll" | "cmdTriageAllSub" | "cmdLearning" | "cmdLearningSub" | "cmdAiSettings" | "cmdAiSettingsSub" | "cmdTheme" | "cmdThemeSub" | "cmdLanguage" | "cmdLanguageSub" | "cmdOnboarding" | "cmdOnboardingSub" | "cmdAddAccount" | "cmdAddAccountSub" | "cmdToggleSidebar" | "cmdToggleSidebarSub" | "cmdWorkspace" | "cmdWorkspaceActive" | "cmdWorkspaceSwitch" | "catAiActions" | "catNavigation" | "catWorkspaces" | "catFolders" | "catEmails" | "goTo" | "goToPlural" | "paletteNavigate" | "paletteSelect">;
   onToggleSidebar: () => void;
   onOpenAddAccount?: () => void;
   onOpenOnboarding?: () => void;
@@ -37,7 +41,7 @@ interface CommandAction {
   id: string;
   title: string;
   subtitle?: string;
-  category: "Actions IA" | "Espaces de travail" | "Dossiers" | "Emails" | "Navigation";
+  category: string;
   icon: React.ReactNode;
   perform: () => void;
 }
@@ -53,6 +57,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onSelectEmail,
   onTriageAll,
   onOpenSettings,
+  translations,
   onToggleSidebar,
   onOpenAddAccount,
   onOpenOnboarding,
@@ -76,9 +81,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     // 1. Actions IA
     {
       id: "ai-triage",
-      title: "Trier tous les emails avec l'IA",
-      subtitle: "Attribuer catégories, urgence 1-5 et TL;DR en arrière-plan",
-      category: "Actions IA",
+      title: translations.cmdTriageAll,
+      subtitle: translations.cmdTriageAllSub,
+      category: translations.catAiActions,
       icon: <Sparkles className="w-4 h-4 text-zen-accent" />,
       perform: () => {
         onTriageAll();
@@ -87,9 +92,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     },
     {
       id: "ai-learning",
-      title: "Inspecter la mémoire et les règles apprises",
-      subtitle: "Consulter les corrections et l'apprentissage in-context de l'IA",
-      category: "Actions IA",
+      title: translations.cmdLearning,
+      subtitle: translations.cmdLearningSub,
+      category: translations.catAiActions,
       icon: <Brain className="w-4 h-4 text-zen-accent" />,
       perform: () => {
         onOpenSettings("learning");
@@ -98,9 +103,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     },
     {
       id: "ai-settings",
-      title: "Configurer l'IA (BYOK & Modèles)",
-      subtitle: "Ollama local, Claude, Gemini ou OpenAI-Compatible",
-      category: "Actions IA",
+      title: translations.cmdAiSettings,
+      subtitle: translations.cmdAiSettingsSub,
+      category: translations.catAiActions,
       icon: <Sliders className="w-4 h-4 text-zen-accent" />,
       perform: () => {
         onOpenSettings("byok");
@@ -109,12 +114,23 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     },
     {
       id: "theme-settings",
-      title: "Personnaliser le thème & CSS",
-      subtitle: "Modifier les styles, variables CSS et contraste Noir & Blanc",
-      category: "Actions IA",
+      title: translations.cmdTheme,
+      subtitle: translations.cmdThemeSub,
+      category: translations.catAiActions,
       icon: <Palette className="w-4 h-4 text-zen-accent" />,
       perform: () => {
         onOpenSettings("theme");
+        onClose();
+      },
+    },
+    {
+      id: "plugins-settings",
+      title: translations.cmdLanguage,
+      subtitle: translations.cmdLanguageSub,
+      category: translations.catNavigation,
+      icon: <Cpu className="w-4 h-4 text-zen-accent" />,
+      perform: () => {
+        onOpenSettings("plugins");
         onClose();
       },
     },
@@ -122,9 +138,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     // 2. Navigation
     {
       id: "open-onboarding",
-      title: "Guide de bienvenue & Configuration initiale",
-      subtitle: "Revoir la présentation, les raccourcis et ajouter un compte",
-      category: "Navigation",
+      title: translations.cmdOnboarding,
+      subtitle: translations.cmdOnboardingSub,
+      category: translations.catNavigation,
       icon: <Compass className="w-4 h-4 text-zen-accent" />,
       perform: () => {
         if (onOpenOnboarding) onOpenOnboarding();
@@ -133,9 +149,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     },
     {
       id: "add-account",
-      title: "Connecter un compte email (OAuth2 / IMAP)",
-      subtitle: "Gmail, Outlook ou serveur IMAP/SMTP personnalisé",
-      category: "Navigation",
+      title: translations.cmdAddAccount,
+      subtitle: translations.cmdAddAccountSub,
+      category: translations.catNavigation,
       icon: <Mail className="w-4 h-4 text-zen-accent" />,
       perform: () => {
         if (onOpenAddAccount) onOpenAddAccount();
@@ -144,9 +160,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     },
     {
       id: "toggle-sidebar",
-      title: "Basculer la barre latérale Zen",
-      subtitle: "Mode compact ou étendu",
-      category: "Navigation",
+      title: translations.cmdToggleSidebar,
+      subtitle: translations.cmdToggleSidebarSub,
+      category: translations.catNavigation,
       icon: <PanelLeft className="w-4 h-4 text-zen-muted" />,
       perform: () => {
         onToggleSidebar();
@@ -157,9 +173,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     // 3. Espaces de travail
     ...workspaces.map((ws) => ({
       id: `ws-${ws.id}`,
-      title: `Espace : ${ws.name}`,
-      subtitle: ws.id === activeWorkspaceId ? "Espace actif" : "Basculer vers cet espace",
-      category: "Espaces de travail" as const,
+      title: translations.cmdWorkspace(ws.name),
+      subtitle: ws.id === activeWorkspaceId ? translations.cmdWorkspaceActive : translations.cmdWorkspaceSwitch,
+      category: translations.catWorkspaces,
       icon: (
         <span
           className="w-3.5 h-3.5 rounded-full inline-block shrink-0"
@@ -175,8 +191,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     // 4. Dossiers
     {
       id: "folder-inbox",
-      title: "Aller à la Boîte de réception",
-      category: "Dossiers",
+      title: translations.goTo(translations.inbox),
+      category: translations.catFolders,
       icon: <Inbox className="w-4 h-4 text-zen-muted" />,
       perform: () => {
         onSelectFolder("inbox");
@@ -185,8 +201,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     },
     {
       id: "folder-sent",
-      title: "Aller aux Messages envoyés",
-      category: "Dossiers",
+      title: translations.goToPlural(translations.sent),
+      category: translations.catFolders,
       icon: <Send className="w-4 h-4 text-zen-muted" />,
       perform: () => {
         onSelectFolder("sent");
@@ -195,8 +211,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     },
     {
       id: "folder-drafts",
-      title: "Aller aux Brouillons",
-      category: "Dossiers",
+      title: translations.goToPlural(translations.drafts),
+      category: translations.catFolders,
       icon: <FileText className="w-4 h-4 text-zen-muted" />,
       perform: () => {
         onSelectFolder("drafts");
@@ -205,8 +221,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     },
     {
       id: "folder-archive",
-      title: "Aller aux Archives",
-      category: "Dossiers",
+      title: translations.goToPlural(translations.archive),
+      category: translations.catFolders,
       icon: <Archive className="w-4 h-4 text-zen-muted" />,
       perform: () => {
         onSelectFolder("archive");
@@ -215,8 +231,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     },
     {
       id: "folder-trash",
-      title: "Aller à la Corbeille",
-      category: "Dossiers",
+      title: translations.goTo(translations.trash),
+      category: translations.catFolders,
       icon: <Trash2 className="w-4 h-4 text-zen-muted" />,
       perform: () => {
         onSelectFolder("trash");
@@ -229,7 +245,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       id: `mail-${mail.id}`,
       title: mail.subject,
       subtitle: `${mail.fromName} • ${mail.triage ? `[${mail.triage.category}] ` + mail.triage.summary : mail.snippet}`,
-      category: "Emails" as const,
+      category: translations.catEmails,
       icon: <Mail className="w-4 h-4 text-zen-accent" />,
       perform: () => {
         onSelectEmail(mail.id);
@@ -240,12 +256,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   const filteredActions = allActions.filter((action) => {
     if (!query.trim()) return true;
-    const q = query.toLowerCase();
-    return (
-      action.title.toLowerCase().includes(q) ||
-      (action.subtitle && action.subtitle.toLowerCase().includes(q)) ||
-      action.category.toLowerCase().includes(q)
-    );
+    return matchesSearchText([action.title, action.subtitle || "", action.category], query);
   });
 
   // Handle keyboard navigation
@@ -302,7 +313,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               setSelectedIndex(0);
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Rechercher une action, un email, un espace (ou taper pour filtrer)..."
+            placeholder={translations.search}
             className="w-full bg-transparent text-sm text-zen-text placeholder-zen-subtle focus:outline-none"
           />
           <kbd className="px-2 py-0.5 rounded bg-zen-elevated border border-zen-border text-[10px] text-zen-muted font-mono">
@@ -317,7 +328,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         >
           {filteredActions.length === 0 ? (
             <div className="py-8 text-center text-xs text-zen-subtle">
-              Aucun résultat pour "{query}".
+              {translations.noSearchResults} "{query}".
             </div>
           ) : (
             filteredActions.map((action, index) => {
@@ -368,13 +379,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               <kbd className="px-1.5 py-0.5 rounded bg-zen-surface border border-zen-border text-[10px] font-mono mr-1">
                 ↑↓
               </kbd>
-              Naviguer
+              {translations.paletteNavigate}
             </span>
             <span>
               <kbd className="px-1.5 py-0.5 rounded bg-zen-surface border border-zen-border text-[10px] font-mono mr-1">
                 ↵
               </kbd>
-              Sélectionner
+              {translations.paletteSelect}
             </span>
           </div>
           <div className="flex items-center gap-1.5 text-zen-accent font-medium">

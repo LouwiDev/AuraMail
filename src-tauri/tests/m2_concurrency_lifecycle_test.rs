@@ -1,8 +1,5 @@
-use auramail_lib::{
-    mail::idle::{
-        calculate_backoff, calculate_new_message_count, is_worker_active, NewMailPayload,
-        WorkerGuard,
-    },
+use auramail_lib::mail::idle::{
+    calculate_backoff, calculate_new_message_count, is_worker_active, NewMailPayload, WorkerGuard,
 };
 use sqlx::{sqlite::SqlitePoolOptions, Pool, Sqlite};
 use std::collections::HashSet;
@@ -80,36 +77,90 @@ fn test_backoff_adversarial_boundaries() {
     let max_delay = Duration::from_secs(300);
 
     // Exponential curve verification
-    assert_eq!(calculate_backoff(0, base, max_delay), Duration::from_secs(5));
-    assert_eq!(calculate_backoff(1, base, max_delay), Duration::from_secs(10));
-    assert_eq!(calculate_backoff(2, base, max_delay), Duration::from_secs(20));
-    assert_eq!(calculate_backoff(3, base, max_delay), Duration::from_secs(40));
-    assert_eq!(calculate_backoff(4, base, max_delay), Duration::from_secs(80));
-    assert_eq!(calculate_backoff(5, base, max_delay), Duration::from_secs(160));
+    assert_eq!(
+        calculate_backoff(0, base, max_delay),
+        Duration::from_secs(5)
+    );
+    assert_eq!(
+        calculate_backoff(1, base, max_delay),
+        Duration::from_secs(10)
+    );
+    assert_eq!(
+        calculate_backoff(2, base, max_delay),
+        Duration::from_secs(20)
+    );
+    assert_eq!(
+        calculate_backoff(3, base, max_delay),
+        Duration::from_secs(40)
+    );
+    assert_eq!(
+        calculate_backoff(4, base, max_delay),
+        Duration::from_secs(80)
+    );
+    assert_eq!(
+        calculate_backoff(5, base, max_delay),
+        Duration::from_secs(160)
+    );
     // 5 * 2^6 = 320 > 300, must cap at max_delay
-    assert_eq!(calculate_backoff(6, base, max_delay), Duration::from_secs(300));
-    assert_eq!(calculate_backoff(7, base, max_delay), Duration::from_secs(300));
+    assert_eq!(
+        calculate_backoff(6, base, max_delay),
+        Duration::from_secs(300)
+    );
+    assert_eq!(
+        calculate_backoff(7, base, max_delay),
+        Duration::from_secs(300)
+    );
 
     // Extreme attempts (overflow immunity)
-    assert_eq!(calculate_backoff(31, base, max_delay), Duration::from_secs(300));
-    assert_eq!(calculate_backoff(32, base, max_delay), Duration::from_secs(300));
-    assert_eq!(calculate_backoff(64, base, max_delay), Duration::from_secs(300));
-    assert_eq!(calculate_backoff(1000, base, max_delay), Duration::from_secs(300));
-    assert_eq!(calculate_backoff(u32::MAX - 1, base, max_delay), Duration::from_secs(300));
-    assert_eq!(calculate_backoff(u32::MAX, base, max_delay), Duration::from_secs(300));
+    assert_eq!(
+        calculate_backoff(31, base, max_delay),
+        Duration::from_secs(300)
+    );
+    assert_eq!(
+        calculate_backoff(32, base, max_delay),
+        Duration::from_secs(300)
+    );
+    assert_eq!(
+        calculate_backoff(64, base, max_delay),
+        Duration::from_secs(300)
+    );
+    assert_eq!(
+        calculate_backoff(1000, base, max_delay),
+        Duration::from_secs(300)
+    );
+    assert_eq!(
+        calculate_backoff(u32::MAX - 1, base, max_delay),
+        Duration::from_secs(300)
+    );
+    assert_eq!(
+        calculate_backoff(u32::MAX, base, max_delay),
+        Duration::from_secs(300)
+    );
 
     // Boundary: base > max_delay
     let high_base = Duration::from_secs(600);
-    assert_eq!(calculate_backoff(0, high_base, max_delay), Duration::from_secs(300));
-    assert_eq!(calculate_backoff(5, high_base, max_delay), Duration::from_secs(300));
+    assert_eq!(
+        calculate_backoff(0, high_base, max_delay),
+        Duration::from_secs(300)
+    );
+    assert_eq!(
+        calculate_backoff(5, high_base, max_delay),
+        Duration::from_secs(300)
+    );
 
     // Boundary: max_delay is 0
     assert_eq!(calculate_backoff(0, base, Duration::ZERO), Duration::ZERO);
     assert_eq!(calculate_backoff(10, base, Duration::ZERO), Duration::ZERO);
 
     // Boundary: base is 0
-    assert_eq!(calculate_backoff(0, Duration::ZERO, max_delay), Duration::ZERO);
-    assert_eq!(calculate_backoff(10, Duration::ZERO, max_delay), Duration::ZERO);
+    assert_eq!(
+        calculate_backoff(0, Duration::ZERO, max_delay),
+        Duration::ZERO
+    );
+    assert_eq!(
+        calculate_backoff(10, Duration::ZERO, max_delay),
+        Duration::ZERO
+    );
 }
 
 // =========================================================================
@@ -303,11 +354,13 @@ async fn test_worker_shutdown_on_account_deletion() {
         loop {
             iterations += 1;
             // Check condition exactly as implemented in idle.rs lines 102-111
-            let account_exists: bool = sqlx::query_scalar("SELECT COUNT(*) FROM accounts WHERE id = ?")
-                .bind(&account_id_str)
-                .fetch_one(&pool_clone)
-                .await
-                .unwrap_or(0) > 0;
+            let account_exists: bool =
+                sqlx::query_scalar("SELECT COUNT(*) FROM accounts WHERE id = ?")
+                    .bind(&account_id_str)
+                    .fetch_one(&pool_clone)
+                    .await
+                    .unwrap_or(0)
+                    > 0;
 
             if !account_exists {
                 // Loop breaks cleanly
@@ -326,7 +379,10 @@ async fn test_worker_shutdown_on_account_deletion() {
 
     // Let the worker run 3 iterations while account exists
     tokio::time::sleep(Duration::from_millis(50)).await;
-    assert!(!loop_terminated.load(Ordering::SeqCst), "Worker must still be running");
+    assert!(
+        !loop_terminated.load(Ordering::SeqCst),
+        "Worker must still be running"
+    );
 
     // 3. User deletes account (as in commands.rs::delete_account)
     sqlx::query("DELETE FROM accounts WHERE id = ?")
@@ -372,12 +428,14 @@ async fn test_multi_account_isolated_shutdown() {
         .bind("acc_a")
         .fetch_one(&pool)
         .await
-        .unwrap_or(0) > 0;
+        .unwrap_or(0)
+        > 0;
     let exists_b: bool = sqlx::query_scalar("SELECT COUNT(*) FROM accounts WHERE id = ?")
         .bind("acc_b")
         .fetch_one(&pool)
         .await
-        .unwrap_or(0) > 0;
+        .unwrap_or(0)
+        > 0;
 
     assert!(exists_a);
     assert!(exists_b);
@@ -393,15 +451,23 @@ async fn test_multi_account_isolated_shutdown() {
         .bind("acc_a")
         .fetch_one(&pool)
         .await
-        .unwrap_or(0) > 0;
+        .unwrap_or(0)
+        > 0;
     let after_b: bool = sqlx::query_scalar("SELECT COUNT(*) FROM accounts WHERE id = ?")
         .bind("acc_b")
         .fetch_one(&pool)
         .await
-        .unwrap_or(0) > 0;
+        .unwrap_or(0)
+        > 0;
 
-    assert!(!after_a, "acc_a must report non-existent (signaling worker termination)");
-    assert!(after_b, "acc_b must still exist (worker continues unaffected)");
+    assert!(
+        !after_a,
+        "acc_a must report non-existent (signaling worker termination)"
+    );
+    assert!(
+        after_b,
+        "acc_b must still exist (worker continues unaffected)"
+    );
 }
 
 // =========================================================================

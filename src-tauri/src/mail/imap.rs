@@ -1,9 +1,9 @@
 use serde::{Deserialize, Serialize};
-use tokio_native_tls::native_tls::TlsConnector;
-use std::time::Duration;
 use std::pin::Pin;
 use std::task::{Context, Poll};
+use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio_native_tls::native_tls::TlsConnector;
 
 pub enum EitherStream {
     Tls(tokio_native_tls::TlsStream<tokio::net::TcpStream>),
@@ -91,7 +91,9 @@ pub struct ImapEngine;
 
 impl ImapEngine {
     /// Établit la connexion TCP/TLS et effectue le login IMAP (sécurisé SSL ou en clair sur port standard)
-    async fn connect_session(config: &ImapConfig) -> Result<async_imap::Session<EitherStream>, String> {
+    async fn connect_session(
+        config: &ImapConfig,
+    ) -> Result<async_imap::Session<EitherStream>, String> {
         if config.server.is_empty() || config.username.is_empty() {
             return Err("Serveur ou identifiant IMAP manquant".to_string());
         }
@@ -102,7 +104,12 @@ impl ImapEngine {
         )
         .await
         .map_err(|_e| format!("Timeout de connexion à {}:{}", config.server, config.port))?
-        .map_err(|e| format!("Connexion impossible à {}:{} : {}", config.server, config.port, e))?;
+        .map_err(|e| {
+            format!(
+                "Connexion impossible à {}:{} : {}",
+                config.server, config.port, e
+            )
+        })?;
 
         let stream = if config.use_ssl {
             let tls = TlsConnector::builder()
@@ -123,7 +130,12 @@ impl ImapEngine {
         let session = client
             .login(&config.username, &config.password_or_token)
             .await
-            .map_err(|e| format!("Identifiants IMAP refusés pour {} : {:?}", config.username, e.0))?;
+            .map_err(|e| {
+                format!(
+                    "Identifiants IMAP refusés pour {} : {:?}",
+                    config.username, e.0
+                )
+            })?;
 
         Ok(session)
     }
@@ -133,6 +145,37 @@ impl ImapEngine {
         let mut session = Self::connect_session(config).await?;
         let _ = session.logout().await;
         Ok(true)
+    }
+
+    /// Ajoute un message envoyé au dossier IMAP des messages envoyés.
+    pub async fn append_sent(config: &ImapConfig, raw_message: &[u8]) -> Result<String, String> {
+        let mut session = Self::connect_session(config).await?;
+        let mailboxes = session
+            .list(Some(""), Some("*"))
+            .await
+            .map_err(|error| format!("Impossible de lister les dossiers IMAP : {error}"))?;
+        use futures_util::StreamExt;
+        let mut sent_mailbox = None;
+        {
+            tokio::pin!(mailboxes);
+            while let Some(mailbox) = mailboxes.next().await {
+                let mailbox = mailbox.map_err(|error| format!("Erreur liste dossiers IMAP : {error}"))?;
+                let (_, role) = Self::normalize_folder_name(mailbox.name());
+                if role == "sent" {
+                    sent_mailbox = Some(mailbox.name().to_string());
+                    break;
+                }
+            }
+        }
+        let sent_mailbox = sent_mailbox.ok_or_else(|| {
+            "Message envoyé, mais aucun dossier IMAP des messages envoyés n’a été trouvé.".to_string()
+        })?;
+        session
+            .append(&sent_mailbox, Some("\\Seen"), None, raw_message)
+            .await
+            .map_err(|error| format!("Message envoyé, mais impossible de le copier dans {sent_mailbox} : {error}"))?;
+        let _ = session.logout().await;
+        Ok(sent_mailbox)
     }
 
     /// Liste les vrais dossiers présents sur le serveur IMAP
@@ -182,7 +225,10 @@ impl ImapEngine {
     ) -> Result<Vec<FetchedEmail>, String> {
         let mut session = Self::connect_session(config).await?;
 
-        let mailbox = session.select(folder).await.map_err(|e| format!("Dossier introuvable {} : {:?}", folder, e))?;
+        let mailbox = session
+            .select(folder)
+            .await
+            .map_err(|e| format!("Dossier introuvable {} : {:?}", folder, e))?;
         let total_messages = mailbox.exists;
 
         if total_messages == 0 {
@@ -208,8 +254,12 @@ impl ImapEngine {
         while let Some(msg_result) = fetch_stream.next().await {
             if let Ok(msg) = msg_result {
                 let uid = msg.uid.unwrap_or(0);
-                let is_read = msg.flags().any(|f| matches!(f, async_imap::types::Flag::Seen));
-                let is_starred = msg.flags().any(|f| matches!(f, async_imap::types::Flag::Flagged));
+                let is_read = msg
+                    .flags()
+                    .any(|f| matches!(f, async_imap::types::Flag::Seen));
+                let is_starred = msg
+                    .flags()
+                    .any(|f| matches!(f, async_imap::types::Flag::Flagged));
 
                 if let Some(body) = msg.body() {
                     if let Some(parsed) = mail_parser::MessageParser::default().parse(body) {
@@ -252,10 +302,13 @@ impl ImapEngine {
                         });
 
                         let has_attachments = parsed.attachments().count() > 0;
-                        let message_id = parsed
-                            .message_id()
-                            .map(|s| s.to_string())
-                            .unwrap_or_else(|| format!("<{}@auramail.local>", uuid::Uuid::new_v4()));
+                        let message_id =
+                            parsed
+                                .message_id()
+                                .map(|s| s.to_string())
+                                .unwrap_or_else(|| {
+                                    format!("<{}@auramail.local>", uuid::Uuid::new_v4())
+                                });
 
                         emails.push(FetchedEmail {
                             id: format!("msg-{}", uid),
@@ -318,23 +371,42 @@ impl ImapEngine {
             "inbox" | "boîte de réception" | "boite de reception" | "courrier entrant" => {
                 ("Boîte de réception", "inbox")
             }
-            "sent" | "sent mail" | "sent items" | "sent messages" | "messages envoyés"
-            | "messages envoyes" | "éléments envoyés" | "elements envoyes" | "envoyés" | "envoyes" => {
+            "sent"
+            | "sent mail"
+            | "sent items"
+            | "sent messages"
+            | "messages envoyés"
+            | "messages envoyes"
+            | "éléments envoyés"
+            | "elements envoyes"
+            | "envoyés"
+            | "envoyes" => {
                 if lower == "messages envoyés" || lower == "messages envoyes" {
                     ("Messages envoyés", "sent")
                 } else {
                     ("Sent", "sent")
                 }
             }
-            "trash" | "bin" | "corbeille" | "deleted items" | "deleted messages" | "deleted"
-            | "éléments supprimés" | "elements supprimes" | "messages supprimés" | "supprimés" => {
-                ("Corbeille", "trash")
-            }
+            "trash"
+            | "bin"
+            | "corbeille"
+            | "deleted items"
+            | "deleted messages"
+            | "deleted"
+            | "éléments supprimés"
+            | "elements supprimes"
+            | "messages supprimés"
+            | "supprimés" => ("Corbeille", "trash"),
             "drafts" | "draft" | "brouillons" | "brouillon" => ("Brouillons", "drafts"),
-            "junk" | "junk email" | "junk e-mail" | "spam" | "pourriel"
-            | "courrier indésirable" | "courrier indesirable" | "indésirables" | "indesirables" => {
-                ("Spam", "spam")
-            }
+            "junk"
+            | "junk email"
+            | "junk e-mail"
+            | "spam"
+            | "pourriel"
+            | "courrier indésirable"
+            | "courrier indesirable"
+            | "indésirables"
+            | "indesirables" => ("Spam", "spam"),
             "all mail" | "tous les messages" => ("Tous les messages", "archive"),
             "archive" | "archives" => ("Archives", "archive"),
             "starred" | "flagged" | "suivis" | "messages suivis" | "étoilés" | "etoiles" => {
@@ -352,40 +424,112 @@ mod tests {
     #[test]
     fn test_folder_label_normalization() {
         // Exigences strictes du plan de test
-        assert_eq!(ImapEngine::normalize_folder_name("[Gmail]/Sent Mail"), ("Sent", "sent"));
-        assert_eq!(ImapEngine::normalize_folder_name("INBOX"), ("Boîte de réception", "inbox"));
-        assert_eq!(ImapEngine::normalize_folder_name("Trash"), ("Corbeille", "trash"));
+        assert_eq!(
+            ImapEngine::normalize_folder_name("[Gmail]/Sent Mail"),
+            ("Sent", "sent")
+        );
+        assert_eq!(
+            ImapEngine::normalize_folder_name("INBOX"),
+            ("Boîte de réception", "inbox")
+        );
+        assert_eq!(
+            ImapEngine::normalize_folder_name("Trash"),
+            ("Corbeille", "trash")
+        );
 
         // Variantes Gmail et internationalisation (Français/Anglais)
-        assert_eq!(ImapEngine::normalize_folder_name("[Gmail]/Drafts"), ("Brouillons", "drafts"));
-        assert_eq!(ImapEngine::normalize_folder_name("[Gmail]/Messages envoyés"), ("Messages envoyés", "sent"));
-        assert_eq!(ImapEngine::normalize_folder_name("[Gmail]/Corbeille"), ("Corbeille", "trash"));
-        assert_eq!(ImapEngine::normalize_folder_name("[Gmail]/Tous les messages"), ("Tous les messages", "archive"));
-        assert_eq!(ImapEngine::normalize_folder_name("[Gmail]/Spam"), ("Spam", "spam"));
-        assert_eq!(ImapEngine::normalize_folder_name("[Gmail]/Starred"), ("Épinglés", "starred"));
-        assert_eq!(ImapEngine::normalize_folder_name("[gmail]/sent mail"), ("Sent", "sent"));
+        assert_eq!(
+            ImapEngine::normalize_folder_name("[Gmail]/Drafts"),
+            ("Brouillons", "drafts")
+        );
+        assert_eq!(
+            ImapEngine::normalize_folder_name("[Gmail]/Messages envoyés"),
+            ("Messages envoyés", "sent")
+        );
+        assert_eq!(
+            ImapEngine::normalize_folder_name("[Gmail]/Corbeille"),
+            ("Corbeille", "trash")
+        );
+        assert_eq!(
+            ImapEngine::normalize_folder_name("[Gmail]/Tous les messages"),
+            ("Tous les messages", "archive")
+        );
+        assert_eq!(
+            ImapEngine::normalize_folder_name("[Gmail]/Spam"),
+            ("Spam", "spam")
+        );
+        assert_eq!(
+            ImapEngine::normalize_folder_name("[Gmail]/Starred"),
+            ("Épinglés", "starred")
+        );
+        assert_eq!(
+            ImapEngine::normalize_folder_name("[gmail]/sent mail"),
+            ("Sent", "sent")
+        );
 
         // Variantes Outlook / Exchange
-        assert_eq!(ImapEngine::normalize_folder_name("Sent Items"), ("Sent", "sent"));
-        assert_eq!(ImapEngine::normalize_folder_name("Deleted Items"), ("Corbeille", "trash"));
-        assert_eq!(ImapEngine::normalize_folder_name("Junk Email"), ("Spam", "spam"));
-        assert_eq!(ImapEngine::normalize_folder_name("Éléments supprimés"), ("Corbeille", "trash"));
-        assert_eq!(ImapEngine::normalize_folder_name("Éléments envoyés"), ("Sent", "sent"));
+        assert_eq!(
+            ImapEngine::normalize_folder_name("Sent Items"),
+            ("Sent", "sent")
+        );
+        assert_eq!(
+            ImapEngine::normalize_folder_name("Deleted Items"),
+            ("Corbeille", "trash")
+        );
+        assert_eq!(
+            ImapEngine::normalize_folder_name("Junk Email"),
+            ("Spam", "spam")
+        );
+        assert_eq!(
+            ImapEngine::normalize_folder_name("Éléments supprimés"),
+            ("Corbeille", "trash")
+        );
+        assert_eq!(
+            ImapEngine::normalize_folder_name("Éléments envoyés"),
+            ("Sent", "sent")
+        );
 
         // Préfixes hiérarchiques Cyrus / Dovecot
-        assert_eq!(ImapEngine::normalize_folder_name("INBOX.Sent"), ("Sent", "sent"));
-        assert_eq!(ImapEngine::normalize_folder_name("INBOX.Drafts"), ("Brouillons", "drafts"));
-        assert_eq!(ImapEngine::normalize_folder_name("INBOX/Trash"), ("Corbeille", "trash"));
+        assert_eq!(
+            ImapEngine::normalize_folder_name("INBOX.Sent"),
+            ("Sent", "sent")
+        );
+        assert_eq!(
+            ImapEngine::normalize_folder_name("INBOX.Drafts"),
+            ("Brouillons", "drafts")
+        );
+        assert_eq!(
+            ImapEngine::normalize_folder_name("INBOX/Trash"),
+            ("Corbeille", "trash")
+        );
 
         // Noms génériques
-        assert_eq!(ImapEngine::normalize_folder_name("inbox"), ("Boîte de réception", "inbox"));
-        assert_eq!(ImapEngine::normalize_folder_name("Drafts"), ("Brouillons", "drafts"));
-        assert_eq!(ImapEngine::normalize_folder_name("Archive"), ("Archives", "archive"));
-        assert_eq!(ImapEngine::normalize_folder_name("Archives"), ("Archives", "archive"));
+        assert_eq!(
+            ImapEngine::normalize_folder_name("inbox"),
+            ("Boîte de réception", "inbox")
+        );
+        assert_eq!(
+            ImapEngine::normalize_folder_name("Drafts"),
+            ("Brouillons", "drafts")
+        );
+        assert_eq!(
+            ImapEngine::normalize_folder_name("Archive"),
+            ("Archives", "archive")
+        );
+        assert_eq!(
+            ImapEngine::normalize_folder_name("Archives"),
+            ("Archives", "archive")
+        );
 
         // Cas limites : dossiers personnalisés et chaînes vides/espaces
-        assert_eq!(ImapEngine::normalize_folder_name("CustomFolder"), ("", "custom"));
-        assert_eq!(ImapEngine::normalize_folder_name("Projets/2026"), ("", "custom"));
+        assert_eq!(
+            ImapEngine::normalize_folder_name("CustomFolder"),
+            ("", "custom")
+        );
+        assert_eq!(
+            ImapEngine::normalize_folder_name("Projets/2026"),
+            ("", "custom")
+        );
         assert_eq!(ImapEngine::normalize_folder_name(""), ("", "custom"));
         assert_eq!(ImapEngine::normalize_folder_name("   "), ("", "custom"));
     }

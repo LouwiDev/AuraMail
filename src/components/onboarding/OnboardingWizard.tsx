@@ -181,12 +181,18 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   };
 
   const handleComplete = () => {
+    const providerType = selectedProvider === "none" ? "ollama" : selectedProvider;
+    const defaults: Record<string, string> = {
+      claude: "claude-haiku-5-5",
+      gemini: "gemini-3.8-flash",
+      openai_compatible: "gpt-4o-mini",
+    };
     const aiConfig: Partial<AISettings> = {
-      providerType: selectedProvider === "none" ? "ollama" : selectedProvider,
-      autoTriage: selectedProvider !== "none",
+      providerType,
+      autoTriage: false,
       apiKey: apiKey,
-      baseUrl: selectedProvider === "ollama" ? ollamaUrl : undefined,
-      model: selectedProvider === "ollama" ? ollamaModel : undefined,
+      baseUrl: selectedProvider === "ollama" ? ollamaUrl : "",
+      model: selectedProvider === "ollama" ? ollamaModel : defaults[providerType],
     };
 
     localStorage.setItem("auramail_onboarded", "true");
@@ -548,18 +554,16 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     subtitle: "Zéro transmission de données. Gratuit, fonctionne hors ligne avec Llama 3.2, Mistral ou Gemma.",
                     badge: "Recommandé / Privé",
                     icon: Bot,
-                  },
-                  {
-                    id: "claude",
+                  },      { id: "claude",
                     title: "Anthropic Claude (BYOK)",
-                    subtitle: "Précision analytique maximale via l'API Claude 3.5 Sonnet ou Haiku avec votre clé secrète.",
+                    subtitle: "Analyse via l'API Claude Haiku avec votre clé secrète.",
                     badge: "Puissance",
                     icon: Sparkles,
                   },
                   {
                     id: "gemini",
-                    title: "Google Gemini / Antigravity (BYOK)",
-                    subtitle: "Vitesse extrême et fenêtre de contexte massive via Gemini 1.5 ou 2.0 Flash.",
+                    title: "Google Gemini (BYOK)",
+                    subtitle: "Analyse via Gemini Flash avec votre clé secrète.",
                     badge: "Vitesse",
                     icon: Zap,
                   },
@@ -642,15 +646,16 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               {(selectedProvider === "claude" || selectedProvider === "gemini" || selectedProvider === "openai_compatible") && (
                 <div className="p-3.5 rounded-xl bg-zen-elevated/40 border border-zen-border space-y-2 text-xs">
                   <label className="block text-zen-subtle text-[10px]">Clé API {selectedProvider.toUpperCase()}</label>
+                  {selectedProvider === "openai_compatible" && <label className="block text-zen-subtle text-[10px]">Base URL (par défaut OpenAI)</label>}
+                  {selectedProvider === "openai_compatible" && <input type="url" value={"https://api.openai.com/v1"} readOnly aria-label="Base URL API" className="w-full bg-zen-bg border border-zen-border rounded-md px-2 py-1 text-zen-text text-xs" />}
                   <input
                     type="password"
                     placeholder="sk-..."
                     value={apiKey}
                     onChange={(e) => setApiKey(e.target.value)}
                     className="w-full bg-zen-bg border border-zen-border rounded-md px-2 py-1 text-zen-text text-xs"
-                  />
-                  <p className="text-[10px] text-zen-subtle">
-                    La clé sera chiffrée dans le trousseau de votre système d'exploitation via la crate Rust `keyring`.
+                  />                    <p className="text-[10px] text-zen-subtle">
+                    La clé sera conservée dans le trousseau sécurisé du système et ne sera pas stockée dans les réglages texte.
                   </p>
                 </div>
               )}

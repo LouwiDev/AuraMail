@@ -86,7 +86,10 @@ fn test_backoff_adversarial_extremes_and_overflow() {
     assert_eq!(calculate_backoff(64, base, max_backoff), max_backoff);
     assert_eq!(calculate_backoff(100_000, base, max_backoff), max_backoff);
     assert_eq!(calculate_backoff(u32::MAX, base, max_backoff), max_backoff);
-    assert_eq!(calculate_backoff(u32::MAX - 1, base, max_backoff), max_backoff);
+    assert_eq!(
+        calculate_backoff(u32::MAX - 1, base, max_backoff),
+        max_backoff
+    );
 
     // Inverted bounds: base > max_backoff -> must strictly cap to max_backoff
     let inverted_base = Duration::from_secs(600);
@@ -107,9 +110,18 @@ fn test_backoff_adversarial_extremes_and_overflow() {
     // Millisecond granularities
     let ms_base = Duration::from_millis(750);
     let ms_max = Duration::from_millis(3500);
-    assert_eq!(calculate_backoff(0, ms_base, ms_max), Duration::from_millis(750));
-    assert_eq!(calculate_backoff(1, ms_base, ms_max), Duration::from_millis(1500));
-    assert_eq!(calculate_backoff(2, ms_base, ms_max), Duration::from_millis(3000));
+    assert_eq!(
+        calculate_backoff(0, ms_base, ms_max),
+        Duration::from_millis(750)
+    );
+    assert_eq!(
+        calculate_backoff(1, ms_base, ms_max),
+        Duration::from_millis(1500)
+    );
+    assert_eq!(
+        calculate_backoff(2, ms_base, ms_max),
+        Duration::from_millis(3000)
+    );
     assert_eq!(calculate_backoff(3, ms_base, ms_max), ms_max); // 6000 -> 3500
 }
 
@@ -169,22 +181,10 @@ fn test_new_message_count_deltas_and_saturating_sub() {
 #[test]
 fn test_new_message_count_extreme_bounds_fuzzing() {
     // Extreme 64-bit boundaries
-    assert_eq!(
-        calculate_new_message_count(u64::MAX, 0),
-        u64::MAX as usize
-    );
-    assert_eq!(
-        calculate_new_message_count(u64::MAX, u64::MAX),
-        0
-    );
-    assert_eq!(
-        calculate_new_message_count(u64::MAX, u64::MAX - 1),
-        1
-    );
-    assert_eq!(
-        calculate_new_message_count(u64::MAX - 100, u64::MAX),
-        0
-    );
+    assert_eq!(calculate_new_message_count(u64::MAX, 0), u64::MAX as usize);
+    assert_eq!(calculate_new_message_count(u64::MAX, u64::MAX), 0);
+    assert_eq!(calculate_new_message_count(u64::MAX, u64::MAX - 1), 1);
+    assert_eq!(calculate_new_message_count(u64::MAX - 100, u64::MAX), 0);
 
     // Deterministic pseudo-randomized property test
     let mut seed = 0x123456789abcdef0u64;

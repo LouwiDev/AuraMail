@@ -6,6 +6,7 @@ interface ComposeModalProps {
   isOpen: boolean;
   onClose: () => void;
   accounts: AccountItem[];
+  onMessageSent?: (accountId: string) => void;
   defaultTo?: string;
   defaultSubject?: string;
   replyToId?: string;
@@ -15,6 +16,7 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
   isOpen,
   onClose,
   accounts,
+  onMessageSent,
   defaultTo = "",
   defaultSubject = "",
   replyToId,
@@ -61,7 +63,8 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
         const toList = to.split(",").map((s) => s.trim()).filter(Boolean);
         const ccList = cc.split(",").map((s) => s.trim()).filter(Boolean);
 
-        await invoke("send_smtp_email", {
+        const receipt = await invoke<{ message_id: string; copy_error: string | null }>("send_smtp_email", {
+          accountId: currentAccount.id,
           config: {
             server: currentAccount.smtp_host,
             port: currentAccount.smtp_port,
@@ -81,7 +84,13 @@ export const ComposeModal: React.FC<ComposeModalProps> = ({
           },
         });
 
-        setStatusMsg({ type: "success", text: "Email envoyé avec succès !" });
+        onMessageSent?.(currentAccount.id);
+        setStatusMsg({
+          type: "success",
+          text: receipt.copy_error
+            ? `Message envoyé, mais la copie dans Envoyés a échoué : ${receipt.copy_error}`
+            : "Email envoyé et copié dans Envoyés.",
+        });
         setTimeout(() => {
           onClose();
         }, 1500);

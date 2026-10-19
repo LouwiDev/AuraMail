@@ -1,14 +1,7 @@
 use auramail_lib::mail::imap::ImapEngine;
 
 const VALID_SLUGS: &[&str] = &[
-    "inbox",
-    "sent",
-    "drafts",
-    "trash",
-    "spam",
-    "archive",
-    "starred",
-    "custom",
+    "inbox", "sent", "drafts", "trash", "spam", "archive", "starred", "custom",
 ];
 
 fn assert_valid_output(raw: &str, label: &str, role: &str) {
@@ -192,7 +185,7 @@ fn test_adversarial_utf8_boundaries_and_special_chars() {
 
     // 3-byte UTF-8 char: € (0xE2, 0x82, 0xAC)
     let euro_straddle_8 = "1234567€test"; // 7 + 3 = 10 bytes, byte 8 is middle of €
-    // 4-byte UTF-8 char: 📬 (0xF0, 0x9F, 0x93, 0xAC)
+                                          // 4-byte UTF-8 char: 📬 (0xF0, 0x9F, 0x93, 0xAC)
     let emoji_straddle_8 = "1234567📬test"; // byte 8 is middle of emoji
 
     let cases = vec![

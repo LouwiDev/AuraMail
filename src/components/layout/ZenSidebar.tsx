@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import {
   Inbox,
   Star,
+  HelpCircle,
   Send,
   Archive,
   Trash2,
@@ -19,10 +20,16 @@ import {
   ChevronDown,
   ChevronRight,
 } from "lucide-react";
-import { Workspace, FolderItem } from "../../types";
+import { EmailTag, Workspace, FolderItem } from "../../types";
+import { tagFolderPath } from "../../utils/tagFolders";
 import { WorkspaceSwitcher } from "../workspace/WorkspaceSwitcher";
+import { getTranslations } from "../../utils/translations";
+import { BuiltInModules, DEFAULT_PREFERENCES } from "../../utils/preferences";
+
 
 interface ZenSidebarProps {
+  translations: Pick<ReturnType<typeof getTranslations>, "inbox" | "starred" | "sent" | "drafts" | "archive" | "spam" | "trash" | "urgent" | "actions" | "review" | "aiFilters" | "addAccount" | "commands" | "welcome" | "settings" | "compose" | "workspaces" | "addWorkspace" | "expandSidebar" | "collapseSidebar" | "composeTitle" | "addAccountTitle" | "commandsTitle" | "welcomeTitle" | "settingsTooltip">;
+  modules?: BuiltInModules;
   isCollapsed: boolean;
   onToggleCollapse: () => void;
   activeFolder: string;
@@ -37,10 +44,14 @@ interface ZenSidebarProps {
   onOpenAddAccount?: () => void;
   folderCounts?: Record<string, number>;
   accountFolders?: FolderItem[];
+  emailTags?: EmailTag[];
+  tagUnreadCounts?: Record<string, number>;
   onReassignEmail?: (emailId: string, workspaceId: string, sender: string, subject: string) => void;
 }
 
 export const ZenSidebar: React.FC<ZenSidebarProps> = ({
+  translations,
+  modules = DEFAULT_PREFERENCES.modules,
   isCollapsed,
   onToggleCollapse,
   activeFolder,
@@ -55,6 +66,8 @@ export const ZenSidebar: React.FC<ZenSidebarProps> = ({
   onOpenAddAccount,
   folderCounts = {},
   accountFolders,
+  emailTags = [],
+  tagUnreadCounts = {},
   onReassignEmail,
 }) => {
   const [isCustomExpanded, setIsCustomExpanded] = useState(true);
@@ -83,11 +96,11 @@ export const ZenSidebar: React.FC<ZenSidebarProps> = ({
 
   // 1. Folders fallback if accountFolders is undefined or empty
   const fallbackFolders = [
-    { id: "inbox", path: "inbox", name: "Boîte de réception", role: "inbox", icon: Inbox, unread_count: folderCounts["inbox"] ?? 0 },
-    { id: "starred", path: "starred", name: "Épinglés", role: "starred", icon: Star, unread_count: folderCounts["starred"] ?? 0 },
-    { id: "sent", path: "sent", name: "Envoyés", role: "sent", icon: Send, unread_count: folderCounts["sent"] ?? 0 },
-    { id: "archive", path: "archive", name: "Archives", role: "archive", icon: Archive, unread_count: folderCounts["archive"] ?? 0 },
-    { id: "trash", path: "trash", name: "Corbeille", role: "trash", icon: Trash2, unread_count: folderCounts["trash"] ?? 0 },
+    { id: "inbox", path: "inbox", name: translations.inbox, role: "inbox", icon: Inbox, unread_count: folderCounts["inbox"] ?? 0 },
+    { id: "starred", path: "starred", name: translations.starred, role: "starred", icon: Star, unread_count: folderCounts["starred"] ?? 0 },
+    { id: "sent", path: "sent", name: translations.sent, role: "sent", icon: Send, unread_count: folderCounts["sent"] ?? 0 },
+    { id: "archive", path: "archive", name: translations.archive, role: "archive", icon: Archive, unread_count: folderCounts["archive"] ?? 0 },
+    { id: "trash", path: "trash", name: translations.trash, role: "trash", icon: Trash2, unread_count: folderCounts["trash"] ?? 0 },
   ];
 
   // 2. System folders ordered by canonical UX hierarchy
@@ -107,18 +120,19 @@ export const ZenSidebar: React.FC<ZenSidebarProps> = ({
     : [];
 
   const aiSmartViews = [
-    { id: "ai_urgent", label: "Prioritaires IA", icon: Sparkles, color: "text-amber-400" },
-    { id: "ai_action", label: "Actions requises", icon: Bot, color: "text-indigo-400" },
+    { id: "ai_urgent", label: translations.urgent, icon: Sparkles, color: "text-amber-400" },
+    { id: "ai_action", label: translations.actions, icon: Bot, color: "text-indigo-400" },
+    { id: "ai_review", label: translations.review, icon: HelpCircle, color: "text-rose-400" },
   ];
 
   return (
     <aside
-      className={`h-screen flex flex-col bg-zen-surface border-r border-zen-border select-none transition-all duration-200 ${
-        isCollapsed ? "w-16" : "w-64"
+      className={`sidebar-panel h-full shrink-0 flex flex-col border-r border-zen-border select-none transition-all duration-200 ${
+        isCollapsed ? "sidebar-collapsed w-16" : "w-[220px]"
       }`}
     >
       {/* Header avec Logo & Toggle Zen */}
-      <div className="flex items-center justify-between px-3 h-14 border-b border-zen-border">
+      <div className="flex items-center justify-between px-3 h-14 border-b border-zen-border/70">
         {!isCollapsed && (
           <div className="flex items-center gap-2.5 overflow-hidden">
             <img src="/logo.png" alt="AuraMail Logo" className="w-7 h-7 rounded-lg shadow-sm object-contain" />
@@ -129,7 +143,7 @@ export const ZenSidebar: React.FC<ZenSidebarProps> = ({
         )}
         <button
           onClick={onToggleCollapse}
-          title={isCollapsed ? "Développer la barre latérale" : "Réduire la barre"}
+          title={isCollapsed ? translations.expandSidebar : translations.collapseSidebar}
           className={`p-1.5 rounded-lg text-zen-muted hover:text-zen-text hover:bg-zen-hover transition ${
             isCollapsed ? "mx-auto" : ""
           }`}
@@ -143,13 +157,13 @@ export const ZenSidebar: React.FC<ZenSidebarProps> = ({
         <div className="p-2 border-b border-zen-border/60">
           <button
             onClick={onOpenCompose}
-            title="Écrire un nouveau message"
+            title={translations.composeTitle}
             className={`w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-zen-accent hover:bg-zen-accentHover text-black font-semibold text-xs transition shadow-sm ${
               isCollapsed ? "px-0" : ""
             }`}
           >
             <PenSquare className="w-4 h-4 shrink-0" />
-            {!isCollapsed && <span>Écrire un message</span>}
+            {!isCollapsed && <span>{translations.compose}</span>}
           </button>
         </div>
       )}
@@ -161,6 +175,8 @@ export const ZenSidebar: React.FC<ZenSidebarProps> = ({
         onSelect={onSelectWorkspace}
         isCollapsed={isCollapsed}
         onDropEmail={onReassignEmail}
+        workspacesLabel={translations.workspaces}
+        addWorkspaceLabel={translations.addWorkspace}
       />
 
       {/* Navigation Principale des Dossiers */}
@@ -184,7 +200,7 @@ export const ZenSidebar: React.FC<ZenSidebarProps> = ({
               onClick={() => onSelectFolder(folder.path)}
               className={`flex items-center gap-3 px-2.5 py-2 rounded-lg text-sm font-medium transition ${
                 isActive
-                  ? "bg-zen-elevated text-zen-text border border-zen-border"
+                  ? "bg-zen-accent/10 text-zen-text border border-zen-accent/35"
                   : "text-zen-muted hover:text-zen-text hover:bg-zen-hover/60"
               } ${isCollapsed ? "justify-center px-0" : ""}`}
               title={`${folder.name}${unreadCount > 0 ? ` (${unreadCount})` : ""}`}
@@ -235,7 +251,7 @@ export const ZenSidebar: React.FC<ZenSidebarProps> = ({
                       onClick={() => onSelectFolder(folder.path)}
                       className={`flex items-center gap-3 px-2.5 py-2 rounded-lg text-sm font-medium transition ${
                         isActive
-                          ? "bg-zen-elevated text-zen-text border border-zen-border"
+                          ? "bg-zen-accent/10 text-zen-text border border-zen-accent/35"
                           : "text-zen-muted hover:text-zen-text hover:bg-zen-hover/60"
                       } ${isCollapsed ? "justify-center px-0" : ""}`}
                       title={`${folder.name}${unreadCount > 0 ? ` (${unreadCount})` : ""}`}
@@ -259,11 +275,42 @@ export const ZenSidebar: React.FC<ZenSidebarProps> = ({
           </div>
         )}
 
+        {modules.emailTags && emailTags.length > 0 && (
+          <div className="my-2 border-t border-zen-border/60 pt-2" aria-label="Tags">
+            {!isCollapsed && <span className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-zen-subtle block mb-1">Tags</span>}
+            <div className="flex flex-col gap-1">
+              {emailTags.map((tag) => {
+                const path = tagFolderPath(tag.id);
+                const isActive = activeFolder === path;
+                const unreadCount = tagUnreadCounts[path] ?? 0;
+                return (
+                  <button
+                    key={tag.id}
+                    type="button"
+                    onClick={() => onSelectFolder(path)}
+                    className={`flex items-center gap-3 px-2.5 py-2 rounded-lg text-sm font-medium transition ${isActive ? "bg-zen-accent/10 text-zen-text border border-zen-accent/35" : "text-zen-muted hover:text-zen-text hover:bg-zen-hover/60"} ${isCollapsed ? "justify-center px-0" : ""}`}
+                    title={`${tag.name}${unreadCount > 0 ? ` (${unreadCount})` : ""}`}
+                    aria-current={isActive ? "page" : undefined}
+                  >
+                    <Folder className="w-4 h-4 shrink-0 text-zen-accent" />
+                    {!isCollapsed && (
+                      <>
+                        <span className="truncate flex-1 text-left">{tag.name}</span>
+                        {unreadCount > 0 && <span className="rounded-full bg-zen-elevated px-1.5 py-0.5 text-xs font-mono text-zen-subtle">{unreadCount}</span>}
+                      </>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Vues Intelligentes IA */}
-        <div className="my-2 border-t border-zen-border/60 pt-2">
+        {modules.aiTriage && <div className="my-2 border-t border-zen-border/60 pt-2">
           {!isCollapsed && (
             <span className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-zen-subtle block mb-1">
-              Filtres IA
+              {translations.aiFilters}
             </span>
           )}
           {aiSmartViews.map((view) => {
@@ -275,7 +322,7 @@ export const ZenSidebar: React.FC<ZenSidebarProps> = ({
                 onClick={() => onSelectFolder(view.id)}
                 className={`flex items-center gap-3 px-2.5 py-2 rounded-lg text-sm font-medium transition ${
                   isActive
-                    ? "bg-zen-elevated text-zen-text border border-zen-border"
+                    ? "bg-zen-accent/10 text-zen-text border border-zen-accent/35"
                     : "text-zen-muted hover:text-zen-text hover:bg-zen-hover/60"
                 } ${isCollapsed ? "justify-center px-0" : ""}`}
                 title={view.label}
@@ -287,7 +334,7 @@ export const ZenSidebar: React.FC<ZenSidebarProps> = ({
               </button>
             );
           })}
-        </div>
+        </div>}
       </div>
 
       {/* Footer avec Palette de commande, Comptes & Paramètres */}
@@ -295,27 +342,27 @@ export const ZenSidebar: React.FC<ZenSidebarProps> = ({
         {onOpenAddAccount && (
           <button
             onClick={onOpenAddAccount}
-            title="Ajouter un compte email"
+            title={translations.addAccountTitle}
             className={`flex items-center gap-2.5 w-full p-2 rounded-lg text-xs text-zen-muted hover:text-zen-text hover:bg-zen-hover transition ${
               isCollapsed ? "justify-center" : ""
             }`}
           >
             <UserPlus className="w-4 h-4 shrink-0 text-zen-subtle" />
-            {!isCollapsed && <span>Ajouter un compte</span>}
+            {!isCollapsed && <span>{translations.addAccount}</span>}
           </button>
         )}
 
         {onOpenCommandPalette && (
           <button
             onClick={onOpenCommandPalette}
-            title="Palette de commandes (Ctrl+K)"
+            title={translations.commandsTitle}
             className={`flex items-center gap-2.5 w-full p-2 rounded-lg text-xs text-zen-muted hover:text-zen-text hover:bg-zen-hover transition ${
               isCollapsed ? "justify-center" : "justify-between"
             }`}
           >
             <div className="flex items-center gap-2.5">
               <Command className="w-4 h-4 shrink-0 text-zen-accent" />
-              {!isCollapsed && <span>Commandes</span>}
+              {!isCollapsed && <span>{translations.commands}</span>}
             </div>
             {!isCollapsed && (
               <kbd className="px-1.5 py-0.5 rounded bg-zen-elevated border border-zen-border text-[10px] text-zen-subtle font-mono">
@@ -328,25 +375,25 @@ export const ZenSidebar: React.FC<ZenSidebarProps> = ({
         {onOpenOnboarding && (
           <button
             onClick={onOpenOnboarding}
-            title="Guide de démarrage & Bienvenue"
+            title={translations.welcomeTitle}
             className={`flex items-center gap-2.5 w-full p-2 rounded-lg text-xs text-zen-muted hover:text-zen-text hover:bg-zen-hover transition ${
               isCollapsed ? "justify-center" : ""
             }`}
           >
             <Compass className="w-4 h-4 shrink-0 text-zen-accent" />
-            {!isCollapsed && <span>Guide de bienvenue</span>}
+            {!isCollapsed && <span>{translations.welcome}</span>}
           </button>
         )}
 
         <button
           onClick={onOpenSettings}
-          title="Paramètres IA & Comptes"
+          title={translations.settingsTooltip}
           className={`flex items-center gap-2.5 w-full p-2 rounded-lg text-xs text-zen-muted hover:text-zen-text hover:bg-zen-hover transition ${
             isCollapsed ? "justify-center" : ""
           }`}
         >
           <Settings className="w-4 h-4 shrink-0" />
-          {!isCollapsed && <span>Paramètres</span>}
+          {!isCollapsed && <span>{translations.settings}</span>}
         </button>
       </div>
     </aside>

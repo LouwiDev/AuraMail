@@ -61,35 +61,92 @@ fn test_adversarial_backoff_matrix() {
     let max_delay = Duration::from_secs(300);
 
     // Exact progression
-    assert_eq!(calculate_backoff(0, base, max_delay), Duration::from_secs(5));
-    assert_eq!(calculate_backoff(1, base, max_delay), Duration::from_secs(10));
-    assert_eq!(calculate_backoff(2, base, max_delay), Duration::from_secs(20));
-    assert_eq!(calculate_backoff(3, base, max_delay), Duration::from_secs(40));
-    assert_eq!(calculate_backoff(4, base, max_delay), Duration::from_secs(80));
-    assert_eq!(calculate_backoff(5, base, max_delay), Duration::from_secs(160));
-    assert_eq!(calculate_backoff(6, base, max_delay), Duration::from_secs(300));
-    assert_eq!(calculate_backoff(7, base, max_delay), Duration::from_secs(300));
+    assert_eq!(
+        calculate_backoff(0, base, max_delay),
+        Duration::from_secs(5)
+    );
+    assert_eq!(
+        calculate_backoff(1, base, max_delay),
+        Duration::from_secs(10)
+    );
+    assert_eq!(
+        calculate_backoff(2, base, max_delay),
+        Duration::from_secs(20)
+    );
+    assert_eq!(
+        calculate_backoff(3, base, max_delay),
+        Duration::from_secs(40)
+    );
+    assert_eq!(
+        calculate_backoff(4, base, max_delay),
+        Duration::from_secs(80)
+    );
+    assert_eq!(
+        calculate_backoff(5, base, max_delay),
+        Duration::from_secs(160)
+    );
+    assert_eq!(
+        calculate_backoff(6, base, max_delay),
+        Duration::from_secs(300)
+    );
+    assert_eq!(
+        calculate_backoff(7, base, max_delay),
+        Duration::from_secs(300)
+    );
 
     // Exponent boundary at 31 and 32
-    assert_eq!(calculate_backoff(31, base, max_delay), Duration::from_secs(300));
-    assert_eq!(calculate_backoff(32, base, max_delay), Duration::from_secs(300));
-    assert_eq!(calculate_backoff(64, base, max_delay), Duration::from_secs(300));
-    assert_eq!(calculate_backoff(u32::MAX, base, max_delay), Duration::from_secs(300));
+    assert_eq!(
+        calculate_backoff(31, base, max_delay),
+        Duration::from_secs(300)
+    );
+    assert_eq!(
+        calculate_backoff(32, base, max_delay),
+        Duration::from_secs(300)
+    );
+    assert_eq!(
+        calculate_backoff(64, base, max_delay),
+        Duration::from_secs(300)
+    );
+    assert_eq!(
+        calculate_backoff(u32::MAX, base, max_delay),
+        Duration::from_secs(300)
+    );
 
     // Zero base duration
-    assert_eq!(calculate_backoff(0, Duration::from_secs(0), max_delay), Duration::from_secs(0));
-    assert_eq!(calculate_backoff(10, Duration::from_secs(0), max_delay), Duration::from_secs(0));
+    assert_eq!(
+        calculate_backoff(0, Duration::from_secs(0), max_delay),
+        Duration::from_secs(0)
+    );
+    assert_eq!(
+        calculate_backoff(10, Duration::from_secs(0), max_delay),
+        Duration::from_secs(0)
+    );
 
     // Cap smaller than base
-    assert_eq!(calculate_backoff(0, Duration::from_secs(10), Duration::from_secs(2)), Duration::from_secs(2));
+    assert_eq!(
+        calculate_backoff(0, Duration::from_secs(10), Duration::from_secs(2)),
+        Duration::from_secs(2)
+    );
 
     // Millisecond resolution
     let base_ms = Duration::from_millis(250);
     let max_ms = Duration::from_millis(1500);
-    assert_eq!(calculate_backoff(0, base_ms, max_ms), Duration::from_millis(250));
-    assert_eq!(calculate_backoff(1, base_ms, max_ms), Duration::from_millis(500));
-    assert_eq!(calculate_backoff(2, base_ms, max_ms), Duration::from_millis(1000));
-    assert_eq!(calculate_backoff(3, base_ms, max_ms), Duration::from_millis(1500)); // capped
+    assert_eq!(
+        calculate_backoff(0, base_ms, max_ms),
+        Duration::from_millis(250)
+    );
+    assert_eq!(
+        calculate_backoff(1, base_ms, max_ms),
+        Duration::from_millis(500)
+    );
+    assert_eq!(
+        calculate_backoff(2, base_ms, max_ms),
+        Duration::from_millis(1000)
+    );
+    assert_eq!(
+        calculate_backoff(3, base_ms, max_ms),
+        Duration::from_millis(1500)
+    ); // capped
 }
 
 #[test]
@@ -113,7 +170,11 @@ fn test_adversarial_message_delta_boundaries() {
 fn test_adversarial_payload_serialization_spec() {
     let test_cases = vec![
         ("acc-normal", "INBOX", 1),
-        ("acc_with_special_chars!@#$", "[Gmail]/Tous les messages", 42),
+        (
+            "acc_with_special_chars!@#$",
+            "[Gmail]/Tous les messages",
+            42,
+        ),
         ("acc-unicode-123", "Éléments supprimés", 0),
         ("acc-nested", "Archives/2026/Q1", 9999),
     ];
@@ -130,8 +191,8 @@ fn test_adversarial_payload_serialization_spec() {
         assert!(json_str.contains("\"folder\""));
         assert!(json_str.contains("\"new_count\""));
 
-        let deserialized: NewMailPayload = serde_json::from_str(&json_str)
-            .expect("Failed to deserialize payload");
+        let deserialized: NewMailPayload =
+            serde_json::from_str(&json_str).expect("Failed to deserialize payload");
         assert_eq!(deserialized, payload);
         assert_eq!(deserialized.account_id, acc_id);
         assert_eq!(deserialized.folder, folder);
@@ -195,12 +256,16 @@ async fn test_idle_worker_database_lifecycle_invariants() {
         .bind("acc_audit_1")
         .fetch_one(&pool)
         .await
-        .unwrap_or(0) > 0;
-    assert!(exists, "Le compte nouvellement créé doit être détecté comme actif");
+        .unwrap_or(0)
+        > 0;
+    assert!(
+        exists,
+        "Le compte nouvellement créé doit être détecté comme actif"
+    );
 
     // Invariant 2 : Requête de comptage avec collation NOCASE
     let initial_count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM emails WHERE account_id = ? AND folder = 'INBOX' COLLATE NOCASE"
+        "SELECT COUNT(*) FROM emails WHERE account_id = ? AND folder = 'INBOX' COLLATE NOCASE",
     )
     .bind("acc_audit_1")
     .fetch_one(&pool)
@@ -227,13 +292,16 @@ async fn test_idle_worker_database_lifecycle_invariants() {
     }
 
     let updated_count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM emails WHERE account_id = ? AND folder = 'INBOX' COLLATE NOCASE"
+        "SELECT COUNT(*) FROM emails WHERE account_id = ? AND folder = 'INBOX' COLLATE NOCASE",
     )
     .bind("acc_audit_1")
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(updated_count, 3, "COLLATE NOCASE doit matcher 'inbox' et 'INBOX'");
+    assert_eq!(
+        updated_count, 3,
+        "COLLATE NOCASE doit matcher 'inbox' et 'INBOX'"
+    );
     assert!(updated_count > initial_count);
     let delta = (updated_count - initial_count) as usize;
     assert_eq!(delta, 3);
@@ -245,10 +313,15 @@ async fn test_idle_worker_database_lifecycle_invariants() {
         .await
         .unwrap();
 
-    let exists_after_delete: bool = sqlx::query_scalar("SELECT COUNT(*) FROM accounts WHERE id = ?")
-        .bind("acc_audit_1")
-        .fetch_one(&pool)
-        .await
-        .unwrap_or(0) > 0;
-    assert!(!exists_after_delete, "Un compte supprimé doit être évalué à false pour stopper la boucle infinie");
+    let exists_after_delete: bool =
+        sqlx::query_scalar("SELECT COUNT(*) FROM accounts WHERE id = ?")
+            .bind("acc_audit_1")
+            .fetch_one(&pool)
+            .await
+            .unwrap_or(0)
+            > 0;
+    assert!(
+        !exists_after_delete,
+        "Un compte supprimé doit être évalué à false pour stopper la boucle infinie"
+    );
 }

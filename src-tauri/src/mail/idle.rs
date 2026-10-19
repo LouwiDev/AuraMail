@@ -73,10 +73,7 @@ pub fn start_account_idle_worker(
             Err(_) => return,
         };
         if set.contains(&account.id) {
-            tracing::info!(
-                "Worker pour le compte {} déjà actif, ignoré.",
-                account.id
-            );
+            tracing::info!("Worker pour le compte {} déjà actif, ignoré.", account.id);
             return;
         }
         set.insert(account.id.clone());
@@ -99,11 +96,13 @@ pub fn start_account_idle_worker(
             };
 
             // 2. Vérifier si le compte existe toujours dans SQLite (arrêt propre si supprimé)
-            let account_exists: bool = sqlx::query_scalar("SELECT COUNT(*) FROM accounts WHERE id = ?")
-                .bind(&account.id)
-                .fetch_one(&state.db)
-                .await
-                .unwrap_or(0) > 0;
+            let account_exists: bool =
+                sqlx::query_scalar("SELECT COUNT(*) FROM accounts WHERE id = ?")
+                    .bind(&account.id)
+                    .fetch_one(&state.db)
+                    .await
+                    .unwrap_or(0)
+                    > 0;
 
             if !account_exists {
                 tracing::info!("Compte {} supprimé ; arrêt du worker de fond.", account.id);
@@ -197,7 +196,11 @@ pub fn start_account_idle_worker(
                     tokio::time::sleep(Duration::from_secs(poll_interval_secs)).await;
                 }
                 Err(err) => {
-                    tracing::warn!("Erreur sync/IDLE sur {} : {:?} ; backoff en cours.", account.email, err);
+                    tracing::warn!(
+                        "Erreur sync/IDLE sur {} : {:?} ; backoff en cours.",
+                        account.email,
+                        err
+                    );
                     let backoff = calculate_backoff(attempt, base_delay, max_delay);
                     attempt = attempt.saturating_add(1);
                     tokio::time::sleep(backoff).await;
@@ -247,8 +250,14 @@ mod tests {
         let max_b = Duration::from_secs(300);
 
         // Tentative extrême sans panique
-        assert_eq!(calculate_backoff(u32::MAX, base, max_b), Duration::from_secs(300));
-        assert_eq!(calculate_backoff(1000, base, max_b), Duration::from_secs(300));
+        assert_eq!(
+            calculate_backoff(u32::MAX, base, max_b),
+            Duration::from_secs(300)
+        );
+        assert_eq!(
+            calculate_backoff(1000, base, max_b),
+            Duration::from_secs(300)
+        );
     }
 
     #[test]
@@ -259,9 +268,13 @@ mod tests {
             new_count: 3,
         };
         let serialized = serde_json::to_string(&payload).expect("Serialization failed");
-        assert_eq!(serialized, r#"{"account_id":"acc_demo","folder":"INBOX","new_count":3}"#);
+        assert_eq!(
+            serialized,
+            r#"{"account_id":"acc_demo","folder":"INBOX","new_count":3}"#
+        );
 
-        let deserialized: NewMailPayload = serde_json::from_str(&serialized).expect("Deserialization failed");
+        let deserialized: NewMailPayload =
+            serde_json::from_str(&serialized).expect("Deserialization failed");
         assert_eq!(deserialized, payload);
     }
 
@@ -272,7 +285,10 @@ mod tests {
         assert!(!is_worker_active(&test_account_id));
 
         {
-            get_active_workers().lock().unwrap().insert(test_account_id.clone());
+            get_active_workers()
+                .lock()
+                .unwrap()
+                .insert(test_account_id.clone());
             let _guard = WorkerGuard {
                 account_id: test_account_id.clone(),
             };

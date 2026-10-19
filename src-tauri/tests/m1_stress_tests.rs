@@ -1,6 +1,4 @@
-use auramail_lib::{
-    mail::{imap::ImapConfig, imap::ImapEngine, FolderItem},
-};
+use auramail_lib::mail::{imap::ImapConfig, imap::ImapEngine, FolderItem};
 use chrono::Utc;
 use sqlx::{sqlite::SqlitePoolOptions, Pool, Row, Sqlite};
 
@@ -123,7 +121,10 @@ async fn test_single_pass_aggregation_zero_emails() {
     .await
     .unwrap_or_default();
 
-    assert!(rows.is_empty(), "Zero emails should yield zero rows in aggregation");
+    assert!(
+        rows.is_empty(),
+        "Zero emails should yield zero rows in aggregation"
+    );
 
     // Simulate get_account_folders processing
     let mut counts_map = std::collections::HashMap::new();
@@ -147,7 +148,10 @@ async fn test_single_pass_aggregation_zero_emails() {
             leaf.rsplit('.').next().unwrap_or(leaf).to_string()
         };
 
-        let (unread, total) = counts_map.get(&raw.to_lowercase()).cloned().unwrap_or((0, 0));
+        let (unread, total) = counts_map
+            .get(&raw.to_lowercase())
+            .cloned()
+            .unwrap_or((0, 0));
         items.push(FolderItem {
             id: raw.clone(),
             account_id: "acc-zero".to_string(),
@@ -161,8 +165,14 @@ async fn test_single_pass_aggregation_zero_emails() {
 
     assert_eq!(items.len(), 2);
     for item in items {
-        assert_eq!(item.unread_count, 0, "Unread count must be 0 for empty account");
-        assert_eq!(item.total_count, 0, "Total count must be 0 for empty account");
+        assert_eq!(
+            item.unread_count, 0,
+            "Unread count must be 0 for empty account"
+        );
+        assert_eq!(
+            item.total_count, 0,
+            "Total count must be 0 for empty account"
+        );
     }
 }
 
@@ -177,11 +187,51 @@ async fn test_single_pass_aggregation_mixed_casing() {
         VALUES (?, 'acc-mixed', ?, ?, 'sender@test.com', 'me@test.com', ?, ?)
     "#;
 
-    sqlx::query(sql).bind("m1").bind("INBOX").bind("<m1@test.com>").bind(&now).bind(false).execute(&pool).await.unwrap();
-    sqlx::query(sql).bind("m2").bind("inbox").bind("<m2@test.com>").bind(&now).bind(true).execute(&pool).await.unwrap();
-    sqlx::query(sql).bind("m3").bind("InBoX").bind("<m3@test.com>").bind(&now).bind(false).execute(&pool).await.unwrap();
-    sqlx::query(sql).bind("m4").bind("TRASH").bind("<m4@test.com>").bind(&now).bind(true).execute(&pool).await.unwrap();
-    sqlx::query(sql).bind("m5").bind("trash").bind("<m5@test.com>").bind(&now).bind(false).execute(&pool).await.unwrap();
+    sqlx::query(sql)
+        .bind("m1")
+        .bind("INBOX")
+        .bind("<m1@test.com>")
+        .bind(&now)
+        .bind(false)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(sql)
+        .bind("m2")
+        .bind("inbox")
+        .bind("<m2@test.com>")
+        .bind(&now)
+        .bind(true)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(sql)
+        .bind("m3")
+        .bind("InBoX")
+        .bind("<m3@test.com>")
+        .bind(&now)
+        .bind(false)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(sql)
+        .bind("m4")
+        .bind("TRASH")
+        .bind("<m4@test.com>")
+        .bind(&now)
+        .bind(true)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(sql)
+        .bind("m5")
+        .bind("trash")
+        .bind("<m5@test.com>")
+        .bind(&now)
+        .bind(false)
+        .execute(&pool)
+        .await
+        .unwrap();
 
     let rows = sqlx::query(
         r#"
@@ -199,7 +249,11 @@ async fn test_single_pass_aggregation_mixed_casing() {
     .await
     .unwrap();
 
-    assert_eq!(rows.len(), 2, "Should group INBOX and TRASH into exactly 2 groups");
+    assert_eq!(
+        rows.len(),
+        2,
+        "Should group INBOX and TRASH into exactly 2 groups"
+    );
 
     let mut counts_map = std::collections::HashMap::new();
     for r in rows {
@@ -209,8 +263,16 @@ async fn test_single_pass_aggregation_mixed_casing() {
         counts_map.insert(f.to_lowercase(), (unread as u32, total as u32));
     }
 
-    assert_eq!(counts_map.get("inbox"), Some(&(2, 3)), "INBOX should have 2 unread, 3 total");
-    assert_eq!(counts_map.get("trash"), Some(&(1, 2)), "TRASH should have 1 unread, 2 total");
+    assert_eq!(
+        counts_map.get("inbox"),
+        Some(&(2, 3)),
+        "INBOX should have 2 unread, 3 total"
+    );
+    assert_eq!(
+        counts_map.get("trash"),
+        Some(&(1, 2)),
+        "TRASH should have 1 unread, 2 total"
+    );
 }
 
 #[tokio::test]
@@ -224,8 +286,24 @@ async fn test_single_pass_aggregation_null_and_zero_unread() {
     "#;
 
     // Folder with all read (0 unread)
-    sqlx::query(sql).bind("s1").bind("Sent").bind("<s1@test.com>").bind(&now).bind(true).execute(&pool).await.unwrap();
-    sqlx::query(sql).bind("s2").bind("Sent").bind("<s2@test.com>").bind(&now).bind(true).execute(&pool).await.unwrap();
+    sqlx::query(sql)
+        .bind("s1")
+        .bind("Sent")
+        .bind("<s1@test.com>")
+        .bind(&now)
+        .bind(true)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(sql)
+        .bind("s2")
+        .bind("Sent")
+        .bind("<s2@test.com>")
+        .bind(&now)
+        .bind(true)
+        .execute(&pool)
+        .await
+        .unwrap();
 
     // Folder with NULL is_read (if legacy data has NULL)
     sqlx::query(r#"
@@ -259,7 +337,10 @@ async fn test_single_pass_aggregation_null_and_zero_unread() {
             assert_eq!(unread, 0, "Sent should have 0 unread");
         } else if f.eq_ignore_ascii_case("Drafts") {
             assert_eq!(total, 1);
-            assert_eq!(unread, 0, "Drafts with NULL is_read should safely coalesce to 0 unread");
+            assert_eq!(
+                unread, 0,
+                "Drafts with NULL is_read should safely coalesce to 0 unread"
+            );
         }
     }
 }
@@ -275,9 +356,33 @@ async fn test_offline_fallback_union_with_cached_db_folders() {
         VALUES (?, 'acc-offline', ?, ?, 'sender@test.com', 'me@test.com', ?, ?)
     "#;
 
-    sqlx::query(sql).bind("o1").bind("INBOX").bind("<o1@test.com>").bind(&now).bind(false).execute(&pool).await.unwrap();
-    sqlx::query(sql).bind("o2").bind("Custom/ProjectA").bind("<o2@test.com>").bind(&now).bind(false).execute(&pool).await.unwrap();
-    sqlx::query(sql).bind("o3").bind("Archives 2025").bind("<o3@test.com>").bind(&now).bind(true).execute(&pool).await.unwrap();
+    sqlx::query(sql)
+        .bind("o1")
+        .bind("INBOX")
+        .bind("<o1@test.com>")
+        .bind(&now)
+        .bind(false)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(sql)
+        .bind("o2")
+        .bind("Custom/ProjectA")
+        .bind("<o2@test.com>")
+        .bind(&now)
+        .bind(false)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(sql)
+        .bind("o3")
+        .bind("Archives 2025")
+        .bind("<o3@test.com>")
+        .bind(&now)
+        .bind(true)
+        .execute(&pool)
+        .await
+        .unwrap();
 
     // Simulate ImapEngine fallback when offline
     let raw_mailboxes = vec![
@@ -339,7 +444,10 @@ async fn test_offline_fallback_union_with_cached_db_folders() {
             leaf.rsplit('.').next().unwrap_or(leaf).to_string()
         };
 
-        let (unread, total) = counts_map.get(&raw.to_lowercase()).cloned().unwrap_or((0, 0));
+        let (unread, total) = counts_map
+            .get(&raw.to_lowercase())
+            .cloned()
+            .unwrap_or((0, 0));
 
         items.push(FolderItem {
             id: raw.clone(),
@@ -357,7 +465,11 @@ async fn test_offline_fallback_union_with_cached_db_folders() {
     // 2. Cached custom mailboxes are unioned: Custom/ProjectA, Archives 2025
     // 3. No duplicates (INBOX should only appear once)
     let paths: Vec<String> = items.iter().map(|f| f.path.clone()).collect();
-    assert_eq!(paths.len(), 7, "5 fallback + 2 cached unique folders = 7 folders total");
+    assert_eq!(
+        paths.len(),
+        7,
+        "5 fallback + 2 cached unique folders = 7 folders total"
+    );
     assert!(paths.contains(&"INBOX".to_string()));
     assert!(paths.contains(&"Sent".to_string()));
     assert!(paths.contains(&"Drafts".to_string()));
@@ -395,8 +507,24 @@ async fn test_non_ascii_casing_limitation_empirical_check() {
         INSERT INTO emails (id, account_id, folder, message_id, from_address, to_addresses, date, is_read)
         VALUES (?, 'acc-mixed', ?, ?, 'sender@test.com', 'me@test.com', ?, ?)
     "#;
-    sqlx::query(sql).bind("fr1").bind("Éléments envoyés").bind("<fr1@test.com>").bind(&now).bind(false).execute(&pool).await.unwrap();
-    sqlx::query(sql).bind("fr2").bind("éléments envoyés").bind("<fr2@test.com>").bind(&now).bind(true).execute(&pool).await.unwrap();
+    sqlx::query(sql)
+        .bind("fr1")
+        .bind("Éléments envoyés")
+        .bind("<fr1@test.com>")
+        .bind(&now)
+        .bind(false)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(sql)
+        .bind("fr2")
+        .bind("éléments envoyés")
+        .bind("<fr2@test.com>")
+        .bind(&now)
+        .bind(true)
+        .execute(&pool)
+        .await
+        .unwrap();
 
     let rows = sqlx::query(
         r#"
@@ -415,7 +543,11 @@ async fn test_non_ascii_casing_limitation_empirical_check() {
 
     // Empirically verify: SQLite's default NOCASE only handles ASCII!
     // So rows.len() is 2 instead of 1.
-    assert_eq!(rows.len(), 2, "SQLite built-in NOCASE is ASCII-only and does not fold non-ASCII letters like É/é");
+    assert_eq!(
+        rows.len(),
+        2,
+        "SQLite built-in NOCASE is ASCII-only and does not fold non-ASCII letters like É/é"
+    );
 
     // Observe: in current implementation, counts_map.insert overwrites instead of accumulating:
     let mut counts_map = std::collections::HashMap::new();
@@ -428,65 +560,187 @@ async fn test_non_ascii_casing_limitation_empirical_check() {
     }
     // Key "éléments envoyés" was inserted twice, overwriting the first one!
     let (_unread, total) = counts_map.get("éléments envoyés").unwrap();
-    assert_eq!(*total, 1, "Because of HashMap::insert overwrite without accumulator, total is 1 instead of 2");
+    assert_eq!(
+        *total, 1,
+        "Because of HashMap::insert overwrite without accumulator, total is 1 instead of 2"
+    );
 }
 
 #[test]
 fn test_normalization_stress_matrix() {
     // 1. Standard cases
-    assert_eq!(ImapEngine::normalize_folder_name("INBOX"), ("Boîte de réception", "inbox"));
-    assert_eq!(ImapEngine::normalize_folder_name("inbox"), ("Boîte de réception", "inbox"));
-    assert_eq!(ImapEngine::normalize_folder_name("InBoX"), ("Boîte de réception", "inbox"));
-    assert_eq!(ImapEngine::normalize_folder_name("inbox."), ("Boîte de réception", "inbox"));
-    assert_eq!(ImapEngine::normalize_folder_name("inbox/"), ("Boîte de réception", "inbox"));
+    assert_eq!(
+        ImapEngine::normalize_folder_name("INBOX"),
+        ("Boîte de réception", "inbox")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("inbox"),
+        ("Boîte de réception", "inbox")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("InBoX"),
+        ("Boîte de réception", "inbox")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("inbox."),
+        ("Boîte de réception", "inbox")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("inbox/"),
+        ("Boîte de réception", "inbox")
+    );
 
     // 2. French variations
-    assert_eq!(ImapEngine::normalize_folder_name("Boîte de réception"), ("Boîte de réception", "inbox"));
-    assert_eq!(ImapEngine::normalize_folder_name("boite de reception"), ("Boîte de réception", "inbox"));
-    assert_eq!(ImapEngine::normalize_folder_name("Courrier entrant"), ("Boîte de réception", "inbox"));
-    assert_eq!(ImapEngine::normalize_folder_name("Messages envoyés"), ("Messages envoyés", "sent"));
-    assert_eq!(ImapEngine::normalize_folder_name("messages envoyes"), ("Messages envoyés", "sent"));
-    assert_eq!(ImapEngine::normalize_folder_name("Éléments envoyés"), ("Sent", "sent"));
-    assert_eq!(ImapEngine::normalize_folder_name("elements envoyes"), ("Sent", "sent"));
-    assert_eq!(ImapEngine::normalize_folder_name("Corbeille"), ("Corbeille", "trash"));
-    assert_eq!(ImapEngine::normalize_folder_name("Éléments supprimés"), ("Corbeille", "trash"));
-    assert_eq!(ImapEngine::normalize_folder_name("elements supprimes"), ("Corbeille", "trash"));
-    assert_eq!(ImapEngine::normalize_folder_name("Brouillons"), ("Brouillons", "drafts"));
-    assert_eq!(ImapEngine::normalize_folder_name("Brouillon"), ("Brouillons", "drafts"));
-    assert_eq!(ImapEngine::normalize_folder_name("Courrier indésirable"), ("Spam", "spam"));
-    assert_eq!(ImapEngine::normalize_folder_name("courrier indesirable"), ("Spam", "spam"));
-    assert_eq!(ImapEngine::normalize_folder_name("Pourriel"), ("Spam", "spam"));
-    assert_eq!(ImapEngine::normalize_folder_name("Tous les messages"), ("Tous les messages", "archive"));
-    assert_eq!(ImapEngine::normalize_folder_name("Archives"), ("Archives", "archive"));
+    assert_eq!(
+        ImapEngine::normalize_folder_name("Boîte de réception"),
+        ("Boîte de réception", "inbox")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("boite de reception"),
+        ("Boîte de réception", "inbox")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("Courrier entrant"),
+        ("Boîte de réception", "inbox")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("Messages envoyés"),
+        ("Messages envoyés", "sent")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("messages envoyes"),
+        ("Messages envoyés", "sent")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("Éléments envoyés"),
+        ("Sent", "sent")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("elements envoyes"),
+        ("Sent", "sent")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("Corbeille"),
+        ("Corbeille", "trash")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("Éléments supprimés"),
+        ("Corbeille", "trash")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("elements supprimes"),
+        ("Corbeille", "trash")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("Brouillons"),
+        ("Brouillons", "drafts")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("Brouillon"),
+        ("Brouillons", "drafts")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("Courrier indésirable"),
+        ("Spam", "spam")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("courrier indesirable"),
+        ("Spam", "spam")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("Pourriel"),
+        ("Spam", "spam")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("Tous les messages"),
+        ("Tous les messages", "archive")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("Archives"),
+        ("Archives", "archive")
+    );
     // assert_eq!(ImapEngine::normalize_folder_name("Épinglés"), ("Épinglés", "starred"));
-    assert_eq!(ImapEngine::normalize_folder_name("étoilés"), ("Épinglés", "starred"));
-    assert_eq!(ImapEngine::normalize_folder_name("etoiles"), ("Épinglés", "starred"));
+    assert_eq!(
+        ImapEngine::normalize_folder_name("étoilés"),
+        ("Épinglés", "starred")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("etoiles"),
+        ("Épinglés", "starred")
+    );
 
     // 3. Gmail namespaces with french/english
-    assert_eq!(ImapEngine::normalize_folder_name("[Gmail]/Sent Mail"), ("Sent", "sent"));
-    assert_eq!(ImapEngine::normalize_folder_name("[gmail]/all mail"), ("Tous les messages", "archive"));
-    assert_eq!(ImapEngine::normalize_folder_name("[Google Mail]/Starred"), ("Épinglés", "starred"));
-    assert_eq!(ImapEngine::normalize_folder_name("[gmail]/corbeille"), ("Corbeille", "trash"));
+    assert_eq!(
+        ImapEngine::normalize_folder_name("[Gmail]/Sent Mail"),
+        ("Sent", "sent")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("[gmail]/all mail"),
+        ("Tous les messages", "archive")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("[Google Mail]/Starred"),
+        ("Épinglés", "starred")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("[gmail]/corbeille"),
+        ("Corbeille", "trash")
+    );
 
     // 4. Outlook
-    assert_eq!(ImapEngine::normalize_folder_name("Sent Items"), ("Sent", "sent"));
-    assert_eq!(ImapEngine::normalize_folder_name("Deleted Items"), ("Corbeille", "trash"));
-    assert_eq!(ImapEngine::normalize_folder_name("Junk Email"), ("Spam", "spam"));
+    assert_eq!(
+        ImapEngine::normalize_folder_name("Sent Items"),
+        ("Sent", "sent")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("Deleted Items"),
+        ("Corbeille", "trash")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("Junk Email"),
+        ("Spam", "spam")
+    );
 
     // 5. Hierarchy prefixes
-    assert_eq!(ImapEngine::normalize_folder_name("INBOX.Sent"), ("Sent", "sent"));
-    assert_eq!(ImapEngine::normalize_folder_name("INBOX.Drafts"), ("Brouillons", "drafts"));
-    assert_eq!(ImapEngine::normalize_folder_name("INBOX/Trash"), ("Corbeille", "trash"));
-    assert_eq!(ImapEngine::normalize_folder_name("INBOX.Archive"), ("Archives", "archive"));
+    assert_eq!(
+        ImapEngine::normalize_folder_name("INBOX.Sent"),
+        ("Sent", "sent")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("INBOX.Drafts"),
+        ("Brouillons", "drafts")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("INBOX/Trash"),
+        ("Corbeille", "trash")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("INBOX.Archive"),
+        ("Archives", "archive")
+    );
 
     // 6. Custom folders and edge cases
-    assert_eq!(ImapEngine::normalize_folder_name("INBOX.Projects.2026"), ("", "custom"));
-    assert_eq!(ImapEngine::normalize_folder_name("Finance/Invoices"), ("", "custom"));
-    assert_eq!(ImapEngine::normalize_folder_name("Dossier avec accents éàçù"), ("", "custom"));
+    assert_eq!(
+        ImapEngine::normalize_folder_name("INBOX.Projects.2026"),
+        ("", "custom")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("Finance/Invoices"),
+        ("", "custom")
+    );
+    assert_eq!(
+        ImapEngine::normalize_folder_name("Dossier avec accents éàçù"),
+        ("", "custom")
+    );
     assert_eq!(ImapEngine::normalize_folder_name("日本語"), ("", "custom"));
-    assert_eq!(ImapEngine::normalize_folder_name("Folder with emojis 📁🚀"), ("", "custom"));
+    assert_eq!(
+        ImapEngine::normalize_folder_name("Folder with emojis 📁🚀"),
+        ("", "custom")
+    );
     assert_eq!(ImapEngine::normalize_folder_name(""), ("", "custom"));
     assert_eq!(ImapEngine::normalize_folder_name("   "), ("", "custom"));
-    assert_eq!(ImapEngine::normalize_folder_name("[Gmail]/"), ("", "custom"));
+    assert_eq!(
+        ImapEngine::normalize_folder_name("[Gmail]/"),
+        ("", "custom")
+    );
 }
-

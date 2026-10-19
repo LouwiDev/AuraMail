@@ -42,7 +42,9 @@ impl SecretStore {
     fn remove_fallback(key_name: &str) {
         if let Some(path) = Self::fallback_path() {
             if let Ok(content) = std::fs::read_to_string(&path) {
-                if let Ok(mut map) = serde_json::from_str::<std::collections::HashMap<String, String>>(&content) {
+                if let Ok(mut map) =
+                    serde_json::from_str::<std::collections::HashMap<String, String>>(&content)
+                {
                     map.remove(key_name);
                     if let Ok(json) = serde_json::to_string(&map) {
                         let _ = std::fs::write(&path, json);
@@ -52,15 +54,20 @@ impl SecretStore {
         }
     }
 
-    /// Enregistre une clé secrète ou mot de passe dans le trousseau de l'OS avec secours sécurisé
+    /// Stocke les secrets dans le trousseau OS ; ne recourt au fichier local 0600 qu'en cas d'échec.
     pub fn store_secret(key_name: &str, secret: &str) -> Result<(), String> {
-        // Enregistrer systématiquement dans le fallback sécurisé (0600) pour parer aux défaillances de keyring sous Linux
-        Self::write_fallback(key_name, secret);
-
         if let Ok(entry) = Entry::new(Self::SERVICE_NAME, key_name) {
-            let _ = entry.set_password(secret);
+            if entry.set_password(secret).is_ok() {
+                Self::remove_fallback(key_name);
+                return Ok(());
+            }
         }
-        Ok(())
+        Self::write_fallback(key_name, secret);
+        if Self::read_fallback(key_name).is_some() {
+            Ok(())
+        } else {
+            Err("Impossible d'enregistrer le secret dans le trousseau OS ou le repli local.".into())
+        }
     }
 
     /// Récupère un secret depuis le trousseau de l'OS ou le fichier de secours
@@ -81,7 +88,10 @@ impl SecretStore {
             }
         }
 
-        Err(format!("Secret '{}' introuvable dans le trousseau ou le cache local", key_name))
+        Err(format!(
+            "Secret '{}' introuvable dans le trousseau ou le cache local",
+            key_name
+        ))
     }
 
     /// Supprime un secret du trousseau

@@ -77,25 +77,35 @@ impl AutoconfigClient {
                 display_name = node.text().map(|s| s.to_string());
             }
 
-            if node.has_tag_name("incomingServer") && node.attribute("type") == Some("imap") && imap_host.is_none() {
+            if node.has_tag_name("incomingServer")
+                && node.attribute("type") == Some("imap")
+                && imap_host.is_none()
+            {
                 for child in node.children() {
                     match child.tag_name().name() {
                         "hostname" => imap_host = child.text().map(|s| s.to_string()),
                         "port" => imap_port = child.text().and_then(|p| p.parse::<u16>().ok()),
                         "socketType" => imap_socket = child.text().map(|s| s.to_string()),
-                        "authentication" if imap_auth.is_none() => imap_auth = child.text().map(|s| s.to_string()),
+                        "authentication" if imap_auth.is_none() => {
+                            imap_auth = child.text().map(|s| s.to_string())
+                        }
                         _ => {}
                     }
                 }
             }
 
-            if node.has_tag_name("outgoingServer") && node.attribute("type") == Some("smtp") && smtp_host.is_none() {
+            if node.has_tag_name("outgoingServer")
+                && node.attribute("type") == Some("smtp")
+                && smtp_host.is_none()
+            {
                 for child in node.children() {
                     match child.tag_name().name() {
                         "hostname" => smtp_host = child.text().map(|s| s.to_string()),
                         "port" => smtp_port = child.text().and_then(|p| p.parse::<u16>().ok()),
                         "socketType" => smtp_socket = child.text().map(|s| s.to_string()),
-                        "authentication" if smtp_auth.is_none() => smtp_auth = child.text().map(|s| s.to_string()),
+                        "authentication" if smtp_auth.is_none() => {
+                            smtp_auth = child.text().map(|s| s.to_string())
+                        }
                         _ => {}
                     }
                 }
@@ -109,7 +119,8 @@ impl AutoconfigClient {
             display_name,
             imap_host: imap_h,
             imap_port: imap_port.unwrap_or(993),
-            imap_use_ssl: imap_socket.as_deref() != Some("STARTTLS") && imap_socket.as_deref() != Some("plain"),
+            imap_use_ssl: imap_socket.as_deref() != Some("STARTTLS")
+                && imap_socket.as_deref() != Some("plain"),
             imap_auth: imap_auth.unwrap_or_else(|| "password-cleartext".to_string()),
             smtp_host: smtp_h,
             smtp_port: smtp_port.unwrap_or(465),
@@ -145,7 +156,8 @@ mod tests {
   </emailProvider>
 </clientConfig>"#;
 
-        let config = AutoconfigClient::parse_mozilla_xml(sample_xml).expect("Doit parser le XML valide");
+        let config =
+            AutoconfigClient::parse_mozilla_xml(sample_xml).expect("Doit parser le XML valide");
         assert_eq!(config.display_name.as_deref(), Some("Example Mail"));
         assert_eq!(config.imap_host, "imap.example.com");
         assert_eq!(config.imap_port, 993);

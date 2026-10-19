@@ -7,13 +7,24 @@ export type EmailCategory =
   | "receipt"
   | "low_priority";
 
+export type AIConfidence = "reliable" | "needs_review";
+
 export interface AITriage {
-  category: EmailCategory;
-  priorityScore: PriorityScore;
+  category?: EmailCategory;
+  categoryConfidence: AIConfidence;
+  priorityScore?: PriorityScore;
+  priorityConfidence: AIConfidence;
   summary: string;
   reasoning: string;
+  evidence: string[];
   suggestedQuickReplies: string[];
   assignedWorkspaceId?: string;
+  workspaceConfidence: AIConfidence;
+}
+
+export interface EmailTag {
+  id: number;
+  name: string;
 }
 
 export interface Email {
@@ -32,6 +43,7 @@ export interface Email {
   isRead: boolean;
   isStarred: boolean;
   hasAttachments: boolean;
+  tags: EmailTag[];
   triage?: AITriage;
 }
 

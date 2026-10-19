@@ -1,10 +1,17 @@
+use chrono::{DateTime, Utc};
 use sqlx::{sqlite::SqlitePoolOptions, Pool, Row, Sqlite};
 use std::path::PathBuf;
-use chrono::{DateTime, Utc};
 
 pub mod learning;
+pub mod tags;
 
 pub type DbPool = Pool<Sqlite>;
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct EmailTagItem {
+    pub id: i64,
+    pub name: String,
+}
 
 /// Represents an email to be inserted into the database
 #[derive(Debug, Clone)]
@@ -55,6 +62,10 @@ pub struct EmailRow {
     pub summary: Option<String>,
     pub reasoning: Option<String>,
     pub suggested_actions: Option<String>,
+    pub category_confidence: Option<String>,
+    pub priority_confidence: Option<String>,
+    pub evidence: Option<String>,
+    pub workspace_confidence: Option<String>,
 }
 
 pub async fn init_db(data_dir: PathBuf) -> Result<DbPool, String> {
@@ -72,24 +83,36 @@ pub async fn init_db(data_dir: PathBuf) -> Result<DbPool, String> {
         .map_err(|e| format!("Échec connexion SQLite : {}", e))?;
 
     // Migration FTS5 automatique si l'ancienne table virtuelle ne contient pas la colonne 'id'
-    let needs_fts_recreate = match sqlx::query("SELECT id FROM emails_fts LIMIT 0").execute(&pool).await {
+    let needs_fts_recreate = match sqlx::query("SELECT id FROM emails_fts LIMIT 0")
+        .execute(&pool)
+        .await
+    {
         Ok(_) => false,
         Err(_) => {
             let table_exists: bool = sqlx::query_scalar::<_, i32>(
-                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='emails_fts'"
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='emails_fts'",
             )
             .fetch_one(&pool)
             .await
-            .unwrap_or(0) > 0;
+            .unwrap_or(0)
+                > 0;
             table_exists
         }
     };
 
     if needs_fts_recreate {
-        let _ = sqlx::query("DROP TRIGGER IF EXISTS emails_fts_insert").execute(&pool).await;
-        let _ = sqlx::query("DROP TRIGGER IF EXISTS emails_fts_delete").execute(&pool).await;
-        let _ = sqlx::query("DROP TRIGGER IF EXISTS emails_fts_update").execute(&pool).await;
-        let _ = sqlx::query("DROP TABLE IF EXISTS emails_fts").execute(&pool).await;
+        let _ = sqlx::query("DROP TRIGGER IF EXISTS emails_fts_insert")
+            .execute(&pool)
+            .await;
+        let _ = sqlx::query("DROP TRIGGER IF EXISTS emails_fts_delete")
+            .execute(&pool)
+            .await;
+        let _ = sqlx::query("DROP TRIGGER IF EXISTS emails_fts_update")
+            .execute(&pool)
+            .await;
+        let _ = sqlx::query("DROP TABLE IF EXISTS emails_fts")
+            .execute(&pool)
+            .await;
     }
 
     // Exécution des migrations et création des tables FTS5
@@ -140,14 +163,43 @@ pub async fn init_db(data_dir: PathBuf) -> Result<DbPool, String> {
 
         CREATE TABLE IF NOT EXISTS ai_triage (
             email_id TEXT PRIMARY KEY REFERENCES emails(id) ON DELETE CASCADE,
-            category TEXT NOT NULL,
-            priority_score INTEGER NOT NULL,
+            category TEXT,
+            category_confidence TEXT NOT NULL DEFAULT 'reliable',
+            priority_score INTEGER,
+            priority_confidence TEXT NOT NULL DEFAULT 'reliable',
             summary TEXT NOT NULL,
             reasoning TEXT,
+            evidence TEXT NOT NULL DEFAULT '[]',
             suggested_actions TEXT,
+            assigned_workspace_id TEXT,
+            workspace_confidence TEXT NOT NULL DEFAULT 'needs_review',
             model_used TEXT NOT NULL,
             triaged_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
+
+        CREATE TABLE IF NOT EXISTS ai_triage_pending (
+            email_id TEXT PRIMARY KEY REFERENCES emails(id) ON DELETE CASCADE,
+            result_json TEXT NOT NULL,
+            original_json TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS ai_triage_examples (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, email_id TEXT NOT NULL, sender TEXT NOT NULL,
+            subject_keywords TEXT NOT NULL, original_category TEXT, corrected_category TEXT,
+            original_priority INTEGER, corrected_priority INTEGER, original_workspace_id TEXT,
+            corrected_workspace_id TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS ai_triage_examples_sender_created ON ai_triage_examples(sender, created_at DESC);
+        CREATE TABLE IF NOT EXISTS email_tags (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK(length(trim(name)) BETWEEN 1 AND 40)
+        );
+        CREATE TABLE IF NOT EXISTS email_tag_assignments (
+            email_id TEXT NOT NULL REFERENCES emails(id) ON DELETE CASCADE,
+            tag_id INTEGER NOT NULL REFERENCES email_tags(id) ON DELETE CASCADE,
+            PRIMARY KEY (email_id, tag_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_email_tag_assignments_tag_email ON email_tag_assignments(tag_id, email_id);
 
         -- Table virtuelle FTS5 pour recherche instantanée (standalone avec triggers)
         CREATE VIRTUAL TABLE IF NOT EXISTS emails_fts USING fts5(
@@ -216,13 +268,55 @@ pub async fn init_db(data_dir: PathBuf) -> Result<DbPool, String> {
     .await
     .map_err(|e| format!("Échec initialisation schéma DB : {}", e))?;
 
-    // Migration dynamique pour bases existantes : ajout de la colonne workspace_id sur emails
-    let has_ws_column: bool = sqlx::query_scalar::<_, i32>(
-        "SELECT COUNT(*) FROM pragma_table_info('emails') WHERE name='workspace_id'"
+    let has_confidence_column: bool = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pragma_table_info('ai_triage') WHERE name='category_confidence'",
     )
     .fetch_one(&pool)
     .await
-    .unwrap_or(0) > 0;
+    .map_err(|e| e.to_string())?;
+    if !has_confidence_column {
+        sqlx::query("ALTER TABLE ai_triage RENAME TO ai_triage_legacy")
+            .execute(&pool)
+            .await
+            .map_err(|e| e.to_string())?;
+        sqlx::query("CREATE TABLE ai_triage (email_id TEXT PRIMARY KEY REFERENCES emails(id) ON DELETE CASCADE, category TEXT, category_confidence TEXT NOT NULL DEFAULT 'reliable', priority_score INTEGER, priority_confidence TEXT NOT NULL DEFAULT 'reliable', summary TEXT NOT NULL, reasoning TEXT, evidence TEXT NOT NULL DEFAULT '[]', suggested_actions TEXT, assigned_workspace_id TEXT, workspace_confidence TEXT NOT NULL DEFAULT 'needs_review', model_used TEXT NOT NULL, triaged_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)").execute(&pool).await.map_err(|e| e.to_string())?;
+        sqlx::query("INSERT INTO ai_triage (email_id, category, priority_score, summary, reasoning, suggested_actions, model_used, triaged_at) SELECT email_id, category, priority_score, summary, reasoning, suggested_actions, model_used, triaged_at FROM ai_triage_legacy").execute(&pool).await.map_err(|e| e.to_string())?;
+        sqlx::query("DROP TABLE ai_triage_legacy")
+            .execute(&pool)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    sqlx::query("CREATE TABLE IF NOT EXISTS ai_triage_pending (email_id TEXT PRIMARY KEY REFERENCES emails(id) ON DELETE CASCADE, result_json TEXT NOT NULL, original_json TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
+        .execute(&pool).await.map_err(|e| e.to_string())?;
+    let has_original_json: bool = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pragma_table_info('ai_triage_pending') WHERE name='original_json'",
+    )
+    .fetch_one(&pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    if !has_original_json {
+        sqlx::query("ALTER TABLE ai_triage_pending ADD COLUMN original_json TEXT")
+            .execute(&pool)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    sqlx::query(
+        "UPDATE ai_triage_pending SET original_json = result_json WHERE original_json IS NULL",
+    )
+    .execute(&pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    sqlx::query("CREATE TABLE IF NOT EXISTS ai_triage_examples (id INTEGER PRIMARY KEY AUTOINCREMENT, email_id TEXT NOT NULL, sender TEXT NOT NULL, subject_keywords TEXT NOT NULL, original_category TEXT, corrected_category TEXT, original_priority INTEGER, corrected_priority INTEGER, original_workspace_id TEXT, corrected_workspace_id TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)").execute(&pool).await.map_err(|e| e.to_string())?;
+    sqlx::query("CREATE INDEX IF NOT EXISTS ai_triage_examples_sender_created ON ai_triage_examples(sender, created_at DESC)").execute(&pool).await.map_err(|e| e.to_string())?;
+
+    // Migration dynamique pour bases existantes : ajout de la colonne workspace_id sur emails
+    let has_ws_column: bool = sqlx::query_scalar::<_, i32>(
+        "SELECT COUNT(*) FROM pragma_table_info('emails') WHERE name='workspace_id'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap_or(0)
+        > 0;
 
     if !has_ws_column {
         sqlx::query("ALTER TABLE emails ADD COLUMN workspace_id TEXT REFERENCES workspaces(id) ON DELETE SET NULL")
@@ -245,7 +339,7 @@ pub async fn init_db(data_dir: PathBuf) -> Result<DbPool, String> {
             UPDATE emails SET workspace_id = NULL WHERE workspace_id = old.id;
             DELETE FROM ai_learned_rules WHERE workspace_id = old.id;
         END;
-        "#
+        "#,
     )
     .execute(&pool)
     .await
@@ -331,7 +425,11 @@ pub async fn save_emails_batch(pool: &DbPool, emails: &[NewEmail]) -> Result<(),
     Ok(())
 }
 
-pub async fn get_emails(pool: &DbPool, account_id: Option<String>, folder: &str) -> Result<Vec<EmailRow>, sqlx::Error> {
+pub async fn get_emails(
+    pool: &DbPool,
+    account_id: Option<String>,
+    folder: &str,
+) -> Result<Vec<EmailRow>, sqlx::Error> {
     let query_str = if account_id.is_some() {
         "SELECT id, account_id, folder, message_id, from_name, from_address, to_addresses, subject, date, snippet, is_read, is_starred, has_attachments, workspace_id FROM emails WHERE account_id = ? AND folder = ? ORDER BY date DESC"
     } else {
@@ -368,17 +466,21 @@ pub async fn get_emails(pool: &DbPool, account_id: Option<String>, folder: &str)
             subject: r.get("subject"),
             date: r.get("date"),
             body_plain: None, // Not selected in query, set to None
-            body_html: None, // Not selected in query, set to None
+            body_html: None,  // Not selected in query, set to None
             snippet: r.get("snippet"),
             is_read: r.get("is_read"),
             is_starred: r.get("is_starred"),
             has_attachments: r.get("has_attachments"),
             workspace_id: r.get("workspace_id"),
-            category: None, // Not selected in query, set to None
-            priority_score: None, // Not selected in query, set to None
-            summary: None, // Not selected in query, set to None
-            reasoning: None, // Not selected in query, set to None
+            category: None,          // Not selected in query, set to None
+            priority_score: None,    // Not selected in query, set to None
+            summary: None,           // Not selected in query, set to None
+            reasoning: None,         // Not selected in query, set to None
             suggested_actions: None, // Not selected in query, set to None
+            category_confidence: None,
+            priority_confidence: None,
+            evidence: None,
+            workspace_confidence: None,
         })
         .collect();
 
@@ -412,7 +514,11 @@ pub async fn search_emails_fts(
                t.priority_score,
                t.summary,
                t.reasoning,
-               t.suggested_actions
+               t.suggested_actions,
+               t.category_confidence,
+               t.priority_confidence,
+               t.evidence,
+               t.workspace_confidence
         FROM emails e
         INNER JOIN emails_fts f ON e.id = f.id
         LEFT JOIN ai_triage t ON e.id = t.email_id
@@ -492,11 +598,15 @@ mod tests {
 
             CREATE TABLE IF NOT EXISTS ai_triage (
                 email_id TEXT PRIMARY KEY REFERENCES emails(id) ON DELETE CASCADE,
-                category TEXT NOT NULL,
-                priority_score INTEGER NOT NULL,
+                category TEXT,
+                category_confidence TEXT NOT NULL DEFAULT 'reliable',
+                priority_score INTEGER,
+                priority_confidence TEXT NOT NULL DEFAULT 'reliable',
                 summary TEXT NOT NULL,
                 reasoning TEXT,
                 suggested_actions TEXT,
+                evidence TEXT NOT NULL DEFAULT '[]',
+                workspace_confidence TEXT NOT NULL DEFAULT 'needs_review',
                 model_used TEXT NOT NULL,
                 triaged_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
@@ -629,7 +739,9 @@ mod tests {
         ];
 
         // Test batch insert
-        save_emails_batch(&pool, &emails).await.expect("Batch insert should succeed");
+        save_emails_batch(&pool, &emails)
+            .await
+            .expect("Batch insert should succeed");
 
         // Test retrieval
         let retrieved = get_emails(&pool, Some("acc-123".to_string()), "INBOX")
@@ -682,7 +794,9 @@ mod tests {
             has_attachments: false,
             workspace_id: Some("test-ws".to_string()),
         };
-        save_emails_batch(&pool, &[email]).await.expect("Insert with workspace_id should succeed");
+        save_emails_batch(&pool, &[email])
+            .await
+            .expect("Insert with workspace_id should succeed");
 
         let retrieved = get_emails(&pool, Some("acc-123".to_string()), "INBOX")
             .await
@@ -710,7 +824,9 @@ mod tests {
             has_attachments: false,
             workspace_id: None,
         };
-        save_emails_batch(&pool, &[resync_email]).await.expect("Re-sync should succeed");
+        save_emails_batch(&pool, &[resync_email])
+            .await
+            .expect("Re-sync should succeed");
 
         let retrieved_resync = get_emails(&pool, Some("acc-123".to_string()), "INBOX")
             .await
@@ -735,10 +851,11 @@ mod tests {
             .expect("Get emails after workspace deletion should succeed");
         assert_eq!(retrieved_after_ws_del[0].workspace_id, None);
 
-        let rules_count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM ai_learned_rules WHERE workspace_id = 'test-ws'")
-            .fetch_one(&pool)
-            .await
-            .expect("Count rules should succeed");
+        let rules_count: (i64,) =
+            sqlx::query_as("SELECT COUNT(*) FROM ai_learned_rules WHERE workspace_id = 'test-ws'")
+                .fetch_one(&pool)
+                .await
+                .expect("Count rules should succeed");
         assert_eq!(rules_count.0, 0);
     }
 
@@ -790,7 +907,9 @@ mod tests {
             },
         ];
 
-        save_emails_batch(&pool, &emails).await.expect("Batch insert for FTS should succeed");
+        save_emails_batch(&pool, &emails)
+            .await
+            .expect("Batch insert for FTS should succeed");
 
         // Test FTS search
         let results = search_emails_fts(&pool, "meeting", None)
@@ -798,7 +917,10 @@ mod tests {
             .expect("FTS search should succeed");
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].id, "email-fts-1");
-        assert_eq!(results[0].subject.as_deref(), Some("Important meeting tomorrow"));
+        assert_eq!(
+            results[0].subject.as_deref(),
+            Some("Important meeting tomorrow")
+        );
         assert_eq!(results[0].workspace_id.as_deref(), Some("default"));
 
         let results2 = search_emails_fts(&pool, "content", None)
@@ -822,7 +944,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_legacy_db_migration_adds_workspace_id() {
-        let temp_dir = std::env::temp_dir().join(format!("auramail_legacy_mig_{}", uuid::Uuid::new_v4()));
+        let temp_dir =
+            std::env::temp_dir().join(format!("auramail_legacy_mig_{}", uuid::Uuid::new_v4()));
         tokio::fs::create_dir_all(&temp_dir).await.unwrap();
         let db_path = temp_dir.join("auramail.db");
         let conn_str = format!("sqlite://{}?mode=rwc", db_path.to_string_lossy());
@@ -854,7 +977,7 @@ mod tests {
                 is_starred BOOLEAN DEFAULT 0,
                 has_attachments BOOLEAN DEFAULT 0
             );
-            "#
+            "#,
         )
         .execute(&legacy_pool)
         .await
@@ -867,7 +990,7 @@ mod tests {
             .expect("Legacy DB migration should succeed without 'no such column: workspace_id'");
 
         let has_col: i32 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM pragma_table_info('emails') WHERE name='workspace_id'"
+            "SELECT COUNT(*) FROM pragma_table_info('emails') WHERE name='workspace_id'",
         )
         .fetch_one(&migrated_pool)
         .await

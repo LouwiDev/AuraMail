@@ -47,12 +47,18 @@ pub struct EmailItem {
     pub is_starred: bool,
     pub has_attachments: bool,
     pub workspace_id: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<crate::db::EmailTagItem>,
     // Triage IA associé (s'il existe)
     pub ai_category: Option<String>,
     pub ai_priority: Option<u8>,
     pub ai_summary: Option<String>,
     pub ai_reasoning: Option<String>,
     pub ai_quick_replies: Option<Vec<String>>,
+    pub ai_category_confidence: Option<String>,
+    pub ai_priority_confidence: Option<String>,
+    pub ai_evidence: Option<Vec<String>>,
+    pub ai_workspace_confidence: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

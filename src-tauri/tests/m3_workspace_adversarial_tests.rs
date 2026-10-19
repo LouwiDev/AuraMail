@@ -111,11 +111,11 @@ fn test_workspace_prompt_adversarial_utf8_and_special_chars() {
     ];
 
     let prompt = build_workspace_triage_prompt(&workspaces);
-    assert!(prompt.contains("L'Espace \"Pro\" & Cie"));
+    assert!(prompt.contains(&serde_json::to_string("L'Espace \"Pro\" & Cie").unwrap()));
     assert!(prompt.contains("ws-quotes"));
-    assert!(prompt.contains("Projet 🚀 Électron 💡 / Spécial"));
+    assert!(prompt.contains(&serde_json::to_string("Projet 🚀 Électron 💡 / Spécial").unwrap()));
     assert!(prompt.contains("ws-unicode"));
-    assert!(prompt.contains("Workspace\nWith\nLinebreaks"));
+    assert!(prompt.contains(&serde_json::to_string("Workspace\nWith\nLinebreaks").unwrap()));
     assert!(prompt.contains("assigned_workspace_id"));
 }
 
@@ -138,30 +138,42 @@ fn test_sanitize_assigned_workspace_id_adversarial_injection() {
         },
     ];
 
-    // SQL Injection attempts -> must safely fallback to first workspace
+    // Unrecognized payloads never produce an arbitrary assignment.
     let sqli = Some("' OR '1'='1".to_string());
-    assert_eq!(sanitize_assigned_workspace_id(sqli, &workspaces), Some("primary".to_string()));
+    assert_eq!(sanitize_assigned_workspace_id(sqli, &workspaces), None);
 
     let sqli2 = Some("'; DROP TABLE emails; --".to_string());
-    assert_eq!(sanitize_assigned_workspace_id(sqli2, &workspaces), Some("primary".to_string()));
+    assert_eq!(sanitize_assigned_workspace_id(sqli2, &workspaces), None);
 
     // Control characters and tabs
     let control = Some("\t\n\r  primary  \t".to_string());
-    assert_eq!(sanitize_assigned_workspace_id(control, &workspaces), Some("primary".to_string()));
+    assert_eq!(
+        sanitize_assigned_workspace_id(control, &workspaces),
+        Some("primary".to_string())
+    );
 
     let control_sec = Some("\n secondary \r\n".to_string());
-    assert_eq!(sanitize_assigned_workspace_id(control_sec, &workspaces), Some("secondary".to_string()));
+    assert_eq!(
+        sanitize_assigned_workspace_id(control_sec, &workspaces),
+        Some("secondary".to_string())
+    );
 
     // Unicode homoglyphs or non-matching case
     let upper = Some("PRIMARY".to_string());
-    assert_eq!(sanitize_assigned_workspace_id(upper, &workspaces), Some("primary".to_string()));
+    assert_eq!(sanitize_assigned_workspace_id(upper, &workspaces), None);
 
     // Non-existent id
     let random_uuid = Some("f864f96e-643e-4241-b84b-b70837867713".to_string());
-    assert_eq!(sanitize_assigned_workspace_id(random_uuid, &workspaces), Some("primary".to_string()));
+    assert_eq!(
+        sanitize_assigned_workspace_id(random_uuid, &workspaces),
+        None
+    );
 
     // Empty workspaces list
-    assert_eq!(sanitize_assigned_workspace_id(Some("primary".to_string()), &[]), None);
+    assert_eq!(
+        sanitize_assigned_workspace_id(Some("primary".to_string()), &[]),
+        None
+    );
     assert_eq!(sanitize_assigned_workspace_id(None, &[]), None);
 }
 
@@ -237,30 +249,34 @@ async fn test_workspace_cascade_delete_stress() {
     assert_eq!(total_count.0, 100);
 
     // Invariant 2: 50 emails that belonged to ws-a must now have workspace_id = NULL
-    let null_count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM emails WHERE workspace_id IS NULL")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let null_count: (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM emails WHERE workspace_id IS NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(null_count.0, 50);
 
     // Invariant 3: ws-b emails must remain strictly intact
-    let count_b_after: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM emails WHERE workspace_id = 'ws-b'")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let count_b_after: (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM emails WHERE workspace_id = 'ws-b'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(count_b_after.0, 50);
 
     // Invariant 4: Rules for ws-a purged, ws-b rules retained
-    let rules_a: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM ai_learned_rules WHERE workspace_id = 'ws-a'")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let rules_a: (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM ai_learned_rules WHERE workspace_id = 'ws-a'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(rules_a.0, 0);
 
-    let rules_b: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM ai_learned_rules WHERE workspace_id = 'ws-b'")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let rules_b: (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM ai_learned_rules WHERE workspace_id = 'ws-b'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(rules_b.0, 1);
 }
 
@@ -296,26 +312,74 @@ async fn test_upsert_workspace_id_retention_adversarial_matrix() {
     };
 
     // Case 1: Initial None -> Resync None => None
-    db::save_emails_batch(&pool, &[make_email("case-1", None)]).await.unwrap();
-    db::save_emails_batch(&pool, &[make_email("case-1", None)]).await.unwrap();
-    let r1 = db::get_emails(&pool, Some("acc-1".to_string()), "INBOX").await.unwrap();
-    assert_eq!(r1.iter().find(|e| e.id == "case-1").unwrap().workspace_id, None);
+    db::save_emails_batch(&pool, &[make_email("case-1", None)])
+        .await
+        .unwrap();
+    db::save_emails_batch(&pool, &[make_email("case-1", None)])
+        .await
+        .unwrap();
+    let r1 = db::get_emails(&pool, Some("acc-1".to_string()), "INBOX")
+        .await
+        .unwrap();
+    assert_eq!(
+        r1.iter().find(|e| e.id == "case-1").unwrap().workspace_id,
+        None
+    );
 
     // Case 2: Initial None -> Resync Some("ws-x") => Some("ws-x")
-    db::save_emails_batch(&pool, &[make_email("case-2", None)]).await.unwrap();
-    db::save_emails_batch(&pool, &[make_email("case-2", Some("ws-x"))]).await.unwrap();
-    let r2 = db::get_emails(&pool, Some("acc-1".to_string()), "INBOX").await.unwrap();
-    assert_eq!(r2.iter().find(|e| e.id == "case-2").unwrap().workspace_id.as_deref(), Some("ws-x"));
+    db::save_emails_batch(&pool, &[make_email("case-2", None)])
+        .await
+        .unwrap();
+    db::save_emails_batch(&pool, &[make_email("case-2", Some("ws-x"))])
+        .await
+        .unwrap();
+    let r2 = db::get_emails(&pool, Some("acc-1".to_string()), "INBOX")
+        .await
+        .unwrap();
+    assert_eq!(
+        r2.iter()
+            .find(|e| e.id == "case-2")
+            .unwrap()
+            .workspace_id
+            .as_deref(),
+        Some("ws-x")
+    );
 
     // Case 3: Initial Some("ws-x") -> Resync None (Background IMAP fetch) => Retains Some("ws-x")
-    db::save_emails_batch(&pool, &[make_email("case-3", Some("ws-x"))]).await.unwrap();
-    db::save_emails_batch(&pool, &[make_email("case-3", None)]).await.unwrap();
-    let r3 = db::get_emails(&pool, Some("acc-1".to_string()), "INBOX").await.unwrap();
-    assert_eq!(r3.iter().find(|e| e.id == "case-3").unwrap().workspace_id.as_deref(), Some("ws-x"));
+    db::save_emails_batch(&pool, &[make_email("case-3", Some("ws-x"))])
+        .await
+        .unwrap();
+    db::save_emails_batch(&pool, &[make_email("case-3", None)])
+        .await
+        .unwrap();
+    let r3 = db::get_emails(&pool, Some("acc-1".to_string()), "INBOX")
+        .await
+        .unwrap();
+    assert_eq!(
+        r3.iter()
+            .find(|e| e.id == "case-3")
+            .unwrap()
+            .workspace_id
+            .as_deref(),
+        Some("ws-x")
+    );
 
     // Case 4: Initial Some("ws-x") -> Reassignment to Some("ws-y") => Updates to Some("ws-y")
-    db::save_emails_batch(&pool, &[make_email("case-4", Some("ws-x"))]).await.unwrap();
-    db::save_emails_batch(&pool, &[make_email("case-4", Some("ws-y"))]).await.unwrap();
-    let r4 = db::get_emails(&pool, Some("acc-1".to_string()), "INBOX").await.unwrap();
-    assert_eq!(r4.iter().find(|e| e.id == "case-4").unwrap().workspace_id.as_deref(), Some("ws-y"));
+    db::save_emails_batch(&pool, &[make_email("case-4", Some("ws-x"))])
+        .await
+        .unwrap();
+    db::save_emails_batch(&pool, &[make_email("case-4", Some("ws-y"))])
+        .await
+        .unwrap();
+    let r4 = db::get_emails(&pool, Some("acc-1".to_string()), "INBOX")
+        .await
+        .unwrap();
+    assert_eq!(
+        r4.iter()
+            .find(|e| e.id == "case-4")
+            .unwrap()
+            .workspace_id
+            .as_deref(),
+        Some("ws-y")
+    );
 }

@@ -25,7 +25,8 @@ impl OAuthManager {
     /// Prépare l'URL d'autorisation et lance le serveur local éphémère pour Google
     pub fn build_google_auth(client_id: &str, port: u16, verifier: &str) -> String {
         let redirect_uri = format!("http://127.0.0.1:{}/callback", port);
-        let scope = "https://mail.google.com/ https://www.googleapis.com/auth/userinfo.email openid email";
+        let scope =
+            "https://mail.google.com/ https://www.googleapis.com/auth/userinfo.email openid email";
         format!(
             "https://accounts.google.com/o/oauth2/v2/auth?client_id={}&redirect_uri={}&response_type=code&scope={}&access_type=offline&prompt=consent&code_challenge={}&code_challenge_method=plain",
             client_id,

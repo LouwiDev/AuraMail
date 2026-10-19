@@ -10,6 +10,7 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "withGlobalTauri": true,
     "windows": [
       {
         "title": "AuraMail",
@@ -18,9 +19,11 @@
         "minWidth": 900,
         "minHeight": 600,
         "resizable": true,
-        "decorations": true,
-        "transparent": false,
-        "titleBarStyle": "Overlay"
+        "maximizable": true,
+        "minimizable": true,
+        "closable": true,
+        "decorations": false,
+        "transparent": false
       }
     ],
     "security": {

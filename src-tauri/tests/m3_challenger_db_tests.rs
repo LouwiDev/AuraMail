@@ -101,8 +101,12 @@ async fn test_runtime_migration_on_existing_table_missing_workspace_id() {
             )
             .fetch_one(&pool)
             .await
-            .unwrap_or(0) > 0;
-            assert!(has_col, "workspace_id column must exist after runtime migration");
+            .unwrap_or(0)
+                > 0;
+            assert!(
+                has_col,
+                "workspace_id column must exist after runtime migration"
+            );
 
             let legacy_email = db::get_emails(&pool, Some("acc-1".to_string()), "INBOX")
                 .await
@@ -132,9 +136,7 @@ async fn test_runtime_migration_on_existing_table_missing_workspace_id() {
 #[tokio::test]
 async fn test_save_emails_batch_retention_adversarial_matrix() {
     let test_dir = temp_db_dir("batch_retention_matrix");
-    let pool = db::init_db(test_dir.clone())
-        .await
-        .expect("init_db failed");
+    let pool = db::init_db(test_dir.clone()).await.expect("init_db failed");
 
     sqlx::query(
         "INSERT OR IGNORE INTO accounts (id, name, email, provider, imap_host, imap_port, smtp_host, smtp_port, auth_type) VALUES ('acc-test', 'T', 't@e.com', 'IMAP', 'h', 993, 's', 465, 'p')"
@@ -224,20 +226,36 @@ async fn test_save_emails_batch_retention_adversarial_matrix() {
         .await
         .expect("Re-sync batch save failed");
 
-    let r2 = db::get_emails(&pool, Some("acc-test".to_string()), "INBOX").await.unwrap();
-    let em1_after = r2.iter().find(|e| e.id == "email-matrix-1").unwrap();
-    let em2_after = r2.iter().find(|e| e.id == "email-matrix-2").unwrap();
-    assert_eq!(em1_after.workspace_id.as_deref(), Some("ws-work"), "workspace_id must be retained when excluded.workspace_id is None");
-    assert_eq!(em1_after.is_read, true, "is_read should have been updated by re-sync");
-    assert_eq!(em2_after.workspace_id, None, "None should remain None");
-    assert_eq!(em2_after.is_starred, true, "is_starred should have been updated");
-
-    // Verify ai_triage still exists!
-    let triage_count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM ai_triage WHERE email_id = 'email-matrix-1'")
-        .fetch_one(&pool)
+    let r2 = db::get_emails(&pool, Some("acc-test".to_string()), "INBOX")
         .await
         .unwrap();
-    assert_eq!(triage_count.0, 1, "ai_triage row must survive IMAP re-sync UPSERT");
+    let em1_after = r2.iter().find(|e| e.id == "email-matrix-1").unwrap();
+    let em2_after = r2.iter().find(|e| e.id == "email-matrix-2").unwrap();
+    assert_eq!(
+        em1_after.workspace_id.as_deref(),
+        Some("ws-work"),
+        "workspace_id must be retained when excluded.workspace_id is None"
+    );
+    assert_eq!(
+        em1_after.is_read, true,
+        "is_read should have been updated by re-sync"
+    );
+    assert_eq!(em2_after.workspace_id, None, "None should remain None");
+    assert_eq!(
+        em2_after.is_starred, true,
+        "is_starred should have been updated"
+    );
+
+    // Verify ai_triage still exists!
+    let triage_count: (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM ai_triage WHERE email_id = 'email-matrix-1'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        triage_count.0, 1,
+        "ai_triage row must survive IMAP re-sync UPSERT"
+    );
 
     // Explicit reassignment via batch with explicit new workspace
     let reassign_a = NewEmail {
@@ -248,9 +266,15 @@ async fn test_save_emails_batch_retention_adversarial_matrix() {
         .await
         .expect("Explicit reassignment batch save failed");
 
-    let r3 = db::get_emails(&pool, Some("acc-test".to_string()), "INBOX").await.unwrap();
+    let r3 = db::get_emails(&pool, Some("acc-test".to_string()), "INBOX")
+        .await
+        .unwrap();
     let em1_reassigned = r3.iter().find(|e| e.id == "email-matrix-1").unwrap();
-    assert_eq!(em1_reassigned.workspace_id.as_deref(), Some("ws-hobby"), "Explicit workspace update must overwrite previous workspace");
+    assert_eq!(
+        em1_reassigned.workspace_id.as_deref(),
+        Some("ws-hobby"),
+        "Explicit workspace update must overwrite previous workspace"
+    );
 
     // Stress test: 500 emails
     let mut large_batch = Vec::new();
@@ -273,7 +297,11 @@ async fn test_save_emails_batch_retention_adversarial_matrix() {
             is_read: false,
             is_starred: false,
             has_attachments: false,
-            workspace_id: if i % 2 == 0 { Some("ws-work".to_string()) } else { None },
+            workspace_id: if i % 2 == 0 {
+                Some("ws-work".to_string())
+            } else {
+                None
+            },
         });
     }
 
@@ -290,17 +318,19 @@ async fn test_save_emails_batch_retention_adversarial_matrix() {
         .await
         .expect("Large batch re-sync failed");
 
-    let sample_even: (Option<String>, bool) = sqlx::query_as("SELECT workspace_id, is_read FROM emails WHERE id = 'bulk-email-42'")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let sample_even: (Option<String>, bool) =
+        sqlx::query_as("SELECT workspace_id, is_read FROM emails WHERE id = 'bulk-email-42'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(sample_even.0.as_deref(), Some("ws-work"));
     assert_eq!(sample_even.1, true);
 
-    let sample_odd: (Option<String>, bool) = sqlx::query_as("SELECT workspace_id, is_read FROM emails WHERE id = 'bulk-email-43'")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let sample_odd: (Option<String>, bool) =
+        sqlx::query_as("SELECT workspace_id, is_read FROM emails WHERE id = 'bulk-email-43'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(sample_odd.0, None);
     assert_eq!(sample_odd.1, true);
 
@@ -312,9 +342,7 @@ async fn test_save_emails_batch_retention_adversarial_matrix() {
 #[tokio::test]
 async fn test_cascade_delete_standalone_emails_and_rules() {
     let test_dir = temp_db_dir("cascade_delete_standalone");
-    let pool = db::init_db(test_dir.clone())
-        .await
-        .expect("init_db failed");
+    let pool = db::init_db(test_dir.clone()).await.expect("init_db failed");
 
     sqlx::query("INSERT INTO workspaces (id, name, icon, color) VALUES ('ws-target', 'Target WS', 'folder', '#red')")
         .execute(&pool)
@@ -395,31 +423,38 @@ async fn test_cascade_delete_standalone_emails_and_rules() {
         .expect("Deleting standalone workspace must succeed");
 
     // 1. emails.workspace_id became NULL
-    let em_target1: (Option<String>,) = sqlx::query_as("SELECT workspace_id FROM emails WHERE id = 'email-target-1'")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(em_target1.0, None, "email-target-1 workspace_id must be set to NULL");
+    let em_target1: (Option<String>,) =
+        sqlx::query_as("SELECT workspace_id FROM emails WHERE id = 'email-target-1'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        em_target1.0, None,
+        "email-target-1 workspace_id must be set to NULL"
+    );
 
     // 2. Survivor email retained ws-survivor
-    let em_surv: (Option<String>,) = sqlx::query_as("SELECT workspace_id FROM emails WHERE id = 'email-survivor-1'")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let em_surv: (Option<String>,) =
+        sqlx::query_as("SELECT workspace_id FROM emails WHERE id = 'email-survivor-1'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(em_surv.0.as_deref(), Some("ws-survivor"));
 
     // 3. ai_learned_rules for ws-target was purged
-    let target_rules_after: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM ai_learned_rules WHERE workspace_id = 'ws-target'")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let target_rules_after: (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM ai_learned_rules WHERE workspace_id = 'ws-target'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(target_rules_after.0, 0);
 
     // 4. ai_learned_rules for ws-survivor is intact
-    let surv_rules_after: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM ai_learned_rules WHERE workspace_id = 'ws-survivor'")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let surv_rules_after: (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM ai_learned_rules WHERE workspace_id = 'ws-survivor'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(surv_rules_after.0, 1);
 
     pool.close().await;
@@ -433,9 +468,7 @@ async fn test_cascade_delete_standalone_emails_and_rules() {
 #[tokio::test]
 async fn test_cascade_delete_account_foreign_key_violation() {
     let test_dir = temp_db_dir("cascade_delete_account_fk");
-    let pool = db::init_db(test_dir.clone())
-        .await
-        .expect("init_db failed");
+    let pool = db::init_db(test_dir.clone()).await.expect("init_db failed");
 
     sqlx::query("INSERT INTO workspaces (id, name, icon, color) VALUES ('ws-acc-target', 'Acc Target WS', 'briefcase', '#green')")
         .execute(&pool)
@@ -462,14 +495,21 @@ async fn test_cascade_delete_account_foreign_key_violation() {
     match del_res {
         Ok(_) => {
             // If fixed, verify accounts.workspace_id was set to NULL
-            let acc_ws: (Option<String>,) = sqlx::query_as("SELECT workspace_id FROM accounts WHERE id = 'acc-bound'")
-                .fetch_one(&pool)
-                .await
-                .unwrap();
-            assert_eq!(acc_ws.0, None, "accounts.workspace_id must be cleaned up to NULL on workspace delete");
+            let acc_ws: (Option<String>,) =
+                sqlx::query_as("SELECT workspace_id FROM accounts WHERE id = 'acc-bound'")
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(
+                acc_ws.0, None,
+                "accounts.workspace_id must be cleaned up to NULL on workspace delete"
+            );
         }
         Err(e) => {
-            eprintln!("CONFIRMED BUG 2 (Account Foreign Key Error on Workspace Delete): {:?}", e);
+            eprintln!(
+                "CONFIRMED BUG 2 (Account Foreign Key Error on Workspace Delete): {:?}",
+                e
+            );
             let err_str = e.to_string();
             assert!(
                 err_str.contains("FOREIGN KEY") || err_str.contains("787"),

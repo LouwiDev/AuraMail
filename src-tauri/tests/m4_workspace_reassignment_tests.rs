@@ -132,10 +132,11 @@ async fn test_m4_save_reassignment_rule_increment() {
     assert_eq!(r3.confidence, 0.95);
 
     // Ensure no duplicate rows were inserted
-    let total_rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ai_learned_rules WHERE workspace_id = 'tech'")
-        .fetch_one(&pool)
-        .await
-        .expect("Count query");
+    let total_rows: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM ai_learned_rules WHERE workspace_id = 'tech'")
+            .fetch_one(&pool)
+            .await
+            .expect("Count query");
     assert_eq!(total_rows, 1);
 }
 
@@ -232,16 +233,24 @@ async fn test_m4_workspace_deletion_cascades_rules_and_emails() {
         .expect("Delete workspace");
 
     // 5. Verify trigger set email.workspace_id to NULL
-    let email_ws: Option<String> = sqlx::query_scalar("SELECT workspace_id FROM emails WHERE id = 'email_temp'")
-        .fetch_one(&pool)
-        .await
-        .expect("Fetch email workspace");
-    assert!(email_ws.is_none(), "email.workspace_id should be set to NULL after workspace deletion");
+    let email_ws: Option<String> =
+        sqlx::query_scalar("SELECT workspace_id FROM emails WHERE id = 'email_temp'")
+            .fetch_one(&pool)
+            .await
+            .expect("Fetch email workspace");
+    assert!(
+        email_ws.is_none(),
+        "email.workspace_id should be set to NULL after workspace deletion"
+    );
 
     // 6. Verify trigger deleted learned rules for ws_temp
-    let rule_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ai_learned_rules WHERE workspace_id = 'ws_temp'")
-        .fetch_one(&pool)
-        .await
-        .expect("Fetch rule count");
-    assert_eq!(rule_count, 0, "Learned rules for deleted workspace must be purged");
+    let rule_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM ai_learned_rules WHERE workspace_id = 'ws_temp'")
+            .fetch_one(&pool)
+            .await
+            .expect("Fetch rule count");
+    assert_eq!(
+        rule_count, 0,
+        "Learned rules for deleted workspace must be purged"
+    );
 }

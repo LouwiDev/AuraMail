@@ -8,6 +8,8 @@ interface WorkspaceSwitcherProps {
   onSelect: (id: string) => void;
   isCollapsed: boolean;
   onDropEmail?: (emailId: string, workspaceId: string, sender: string, subject: string) => void;
+  workspacesLabel?: string;
+  addWorkspaceLabel?: string;
 }
 
 export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
@@ -16,6 +18,8 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
   onSelect,
   isCollapsed,
   onDropEmail,
+  workspacesLabel = "Workspaces",
+  addWorkspaceLabel = "Add workspace",
 }) => {
   const [dragOverWsId, setDragOverWsId] = useState<string | null>(null);
 
@@ -35,10 +39,10 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
       {!isCollapsed && (
         <div className="flex items-center justify-between px-2 mb-1">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-zen-subtle">
-            Workspaces
+            {workspacesLabel}
           </span>
           <button
-            title="Ajouter un workspace"
+            title={addWorkspaceLabel}
             className="text-zen-muted hover:text-zen-text p-0.5 rounded hover:bg-zen-hover transition"
           >
             <Plus className="w-3.5 h-3.5" />
