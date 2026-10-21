@@ -1,0 +1,26 @@
+[package]
+name = "auramail"
+version = "0.1.0"
+description = "AuraMail desktop application"
+authors = ["AuraMail"]
+edition = "2021"
+
+[lib]
+name = "auramail_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
