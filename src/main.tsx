@@ -491,7 +491,7 @@ function App() {
       ? folder
       : 'Tout le courrier';
     const labelId = customLabel?.id ?? null;
-    const cacheKey = getThreadsCacheKey(accId, customLabel ? 'Tous' : systemFolder, debouncedQuery, null, labelId);
+    const cacheKey = getThreadsCacheKey(selectedMailboxId, customLabel ? 'Tous' : systemFolder, debouncedQuery, null, labelId);
 
     const cached = getCachedThreads<GmailThreadPage>(cacheKey);
     if (cached) {
@@ -578,7 +578,7 @@ function App() {
         labelId,
       });
 
-      const cacheKey = getThreadsCacheKey(accId, customLabel ? 'Tous' : systemFolder, debouncedQuery, null, labelId);
+      const cacheKey = getThreadsCacheKey(selectedMailboxId, customLabel ? 'Tous' : systemFolder, debouncedQuery, null, labelId);
       setCachedThreads(cacheKey, page);
 
       const mapped = page.threads.map((t: GmailThread) => toMail(t, accId));
@@ -889,7 +889,7 @@ function App() {
     setComposeSaving(true);
     setComposeError('');
     try {
-      await invoke('gmail_save_draft', { accountId: accId, to, subject, body });
+      await invoke('gmail_save_draft', { accountId: selectedMailboxId, to, subject, body });
       notify('Brouillon enregistré.');
       setShowCompose(false);
       await refreshDrafts();
@@ -909,11 +909,11 @@ function App() {
     setComposeSaving(true);
     setComposeError('');
     try {
-      await invoke('gmail_send_message', { accountId: accId, to, subject, body, inReplyTo: replyToMessageId, references: replyThreadId });
+      await invoke('gmail_send_message', { accountId: selectedMailboxId, to, subject, body, inReplyTo: replyToMessageId, references: replyThreadId });
       notify('Message envoyé avec succès !');
       setShowCompose(false);
       if (composeDraftId) {
-        try { await invoke('gmail_delete_draft', { accountId: accId, draftId: composeDraftId }); } catch {}
+        try { await invoke('gmail_delete_draft', { accountId: selectedMailboxId, draftId: composeDraftId }); } catch {}
       }
       await refreshDrafts();
     } catch (err) {
