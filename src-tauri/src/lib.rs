@@ -1,3 +1,4 @@
+#![allow(dead_code, unused_imports, unused_variables)]
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use getrandom::fill as random_fill;
 use serde::{Deserialize, Serialize};
@@ -14,6 +15,14 @@ const GOOGLE_AUTHORIZE_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth
 const GOOGLE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const GOOGLE_USERINFO_URL: &str = "https://openidconnect.googleapis.com/v1/userinfo";
 const GOOGLE_SCOPES: &str = "openid email https://mail.google.com/";
+const GOOGLE_GMAIL_SCOPE: &str = "https://mail.google.com/";
+
+mod custom_accounts;
+pub mod db_core;
+pub mod db_queries;
+mod gmail;
+pub mod net_mail;
+pub use custom_accounts::*;
 const TOKEN_KEYRING_SERVICE: &str = "fr.auramail.desktop.google";
 
 #[derive(Clone)]
@@ -31,6 +40,8 @@ struct GoogleTokenResponse {
     access_token: String,
     refresh_token: Option<String>,
     scope: Option<String>,
+    #[serde(default)]
+    granted_scopes: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -81,6 +92,22 @@ struct GoogleAccountStatus {
 #[derive(Deserialize)]
 struct GoogleRefreshResponse {
     access_token: String,
+    #[serde(default)]
+    scope: Option<String>,
+}
+
+fn has_gmail_scope<'a>(mut scopes: impl Iterator<Item = &'a str>) -> bool {
+    scopes.any(|scope| {
+        scope == "https://mail.google.com/"
+            || scope == "https://www.googleapis.com/auth/gmail.modify"
+    })
+}
+
+fn refresh_token_for_reauthorization(
+    new_refresh_token: Option<String>,
+    existing_refresh_token: Option<String>,
+) -> Option<String> {
+    new_refresh_token.or(existing_refresh_token)
 }
 
 fn random_url_token() -> Result<String, String> {
@@ -90,59 +117,135 @@ fn random_url_token() -> Result<String, String> {
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
+pub(crate) async fn gmail_api_access_token(account_id: &str) -> Result<String, String> {
+    let accounts = load_google_account_ids()?;
+    if !accounts.iter().any(|id| id == account_id) {
+        return Err("Ce compte Google n’est pas connecté à AuraMail.".into());
+    }
+    let refresh_token = keyring::Entry::new(TOKEN_KEYRING_SERVICE, account_id)
+        .and_then(|entry| entry.get_password())
+        .map_err(|_| {
+            "Jeton Google absent du coffre-fort système. Reconnectez ce compte.".to_string()
+        })?;
+    let response = reqwest::Client::new()
+        .post(GOOGLE_TOKEN_URL)
+        .form(&[
+            ("client_id", GOOGLE_CLIENT_ID),
+            ("client_secret", GOOGLE_CLIENT_SECRET),
+            ("refresh_token", refresh_token.as_str()),
+            ("grant_type", "refresh_token"),
+        ])
+        .send()
+        .await
+        .map_err(|_| {
+            "Impossible de renouveler la session Google. Vérifiez votre connexion internet."
+                .to_string()
+        })?;
+    if !response.status().is_success() {
+        return Err(
+            "Google a refusé le renouvellement de la session. Reconnectez ce compte dans AuraMail."
+                .into(),
+        );
+    }
+    let tokens: GoogleRefreshResponse = response
+        .json()
+        .await
+        .map_err(|_| "Réponse de renouvellement Google illisible.".to_string())?;
+    if tokens
+        .scope
+        .as_deref()
+        .is_some_and(|scopes| !has_gmail_scope(scopes.split_whitespace()))
+    {
+        return Err("Le jeton Google ne contient aucune autorisation Gmail utilisable.".into());
+    }
+    Ok(tokens.access_token)
+}
+
 #[tauri::command]
 async fn get_google_accounts() -> Result<GoogleConnectionStatus, String> {
-    keyring::Entry::store_status()
-        .as_ref()
-        .map_err(|_| "Le coffre-fort sécurisé du système est indisponible.".to_string())?;
     let mut accounts = Vec::new();
-    for id in load_google_account_ids()? {
-        let refresh_token = match keyring::Entry::new(TOKEN_KEYRING_SERVICE, &id)
-            .and_then(|entry| entry.get_password())
-        {
-            Ok(token) => token,
-            Err(_) => continue,
-        };
-        let response = reqwest::Client::new()
-            .post(GOOGLE_TOKEN_URL)
-            .form(&[
-                ("client_id", GOOGLE_CLIENT_ID),
-                ("client_secret", GOOGLE_CLIENT_SECRET),
-                ("refresh_token", refresh_token.as_str()),
-                ("grant_type", "refresh_token"),
-            ])
-            .send()
-            .await
-            .map_err(|_| {
-                "Impossible de renouveler la session Google. Vérifiez votre connexion internet."
-                    .to_string()
-            })?;
-        if !response.status().is_success() {
-            continue;
+
+    // 1. Auto-détection immédiate depuis auramail.db (Local-First, 0 latence, 0 erreur 403)
+    if let Ok(db_accounts) = crate::db_core::load_accounts_from_db() {
+        for a in db_accounts {
+            if a.provider == "google"
+                || a.email.ends_with("@gmail.com")
+                || a.email.ends_with("@googlemail.com")
+            {
+                accounts.push(GoogleAccountStatus {
+                    id: a.id,
+                    provider: "google",
+                    email: a.email,
+                    display_name: if a.name.is_empty() {
+                        "Compte Google".into()
+                    } else {
+                        a.name
+                    },
+                });
+            }
         }
-        let tokens: GoogleRefreshResponse = response
-            .json()
-            .await
-            .map_err(|_| "Réponse de renouvellement Google illisible.".to_string())?;
-        let user_response = reqwest::Client::new()
-            .get(GOOGLE_USERINFO_URL)
-            .bearer_auth(tokens.access_token)
-            .send()
-            .await
-            .map_err(|_| "Impossible de récupérer le compte Google.".to_string())?;
-        if !user_response.status().is_success() {
-            continue;
+    }
+
+    // 2. Détection complémentaire depuis le trousseau Google
+    if let Ok(ids) = load_google_account_ids() {
+        for id in ids {
+            if accounts.iter().any(|acc| acc.id == id) {
+                continue;
+            }
+            let refresh_token = match keyring::Entry::new(TOKEN_KEYRING_SERVICE, &id)
+                .and_then(|entry| entry.get_password())
+            {
+                Ok(token) => token,
+                Err(_) => continue,
+            };
+            let response = reqwest::Client::new()
+                .post(GOOGLE_TOKEN_URL)
+                .form(&[
+                    ("client_id", GOOGLE_CLIENT_ID),
+                    ("client_secret", GOOGLE_CLIENT_SECRET),
+                    ("refresh_token", refresh_token.as_str()),
+                    ("grant_type", "refresh_token"),
+                ])
+                .send()
+                .await
+                .map_err(|_| {
+                    "Impossible de renouveler la session Google. Vérifiez votre connexion internet."
+                        .to_string()
+                })?;
+            if !response.status().is_success() {
+                continue;
+            }
+            let tokens: GoogleRefreshResponse = response
+                .json()
+                .await
+                .map_err(|_| "Réponse de renouvellement Google illisible.".to_string())?;
+            if tokens
+                .scope
+                .as_deref()
+                .is_some_and(|scopes| !has_gmail_scope(scopes.split_whitespace()))
+            {
+                continue;
+            }
+            let user_response = reqwest::Client::new()
+                .get(GOOGLE_USERINFO_URL)
+                .bearer_auth(tokens.access_token)
+                .send()
+                .await
+                .map_err(|_| "Impossible de récupérer le compte Google.".to_string())?;
+            if !user_response.status().is_success() {
+                continue;
+            }
+            let user: GoogleUserInfo = user_response
+                .json()
+                .await
+                .map_err(|_| "Réponse de compte Google illisible.".to_string())?;
+            accounts.push(GoogleAccountStatus {
+                id: user.sub,
+                provider: "google",
+                email: user.email,
+                display_name: user.name.unwrap_or_else(|| "Compte Google".into()),
+            });
         }
-        let user: GoogleUserInfo = user_response
-            .json()
-            .await
-            .map_err(|_| "Réponse de compte Google illisible.".to_string())?;
-        accounts.push(GoogleAccountStatus {
-            id: user.sub,
-            provider: "google",
-            email: user.email,
-            display_name: user.name.unwrap_or_else(|| "Compte Google".into()),
-        });
     }
     Ok(GoogleConnectionStatus { accounts })
 }
@@ -234,7 +337,6 @@ async fn connect_google(
         .append_pair("code_challenge", &challenge)
         .append_pair("code_challenge_method", "S256")
         .append_pair("access_type", "offline")
-        .append_pair("prompt", "consent")
         .append_pair("include_granted_scopes", "true");
     let transaction = PendingGoogleAuth {
         state,
@@ -248,7 +350,11 @@ async fn connect_google(
         .0
         .lock()
         .map_err(|_| "État OAuth local indisponible.".to_string())? = Some(transaction);
-    if let Err(_) = app.opener().open_url(authorize.as_str(), None::<&str>) {
+    if app
+        .opener()
+        .open_url(authorize.as_str(), None::<&str>)
+        .is_err()
+    {
         *auth
             .0
             .lock()
@@ -457,14 +563,15 @@ async fn finish_google_authorization(
         .json()
         .await
         .map_err(|_| "Réponse OAuth Google illisible.".to_string())?;
-    if !tokens
-        .scope
-        .as_deref()
-        .unwrap_or_default()
-        .split_whitespace()
-        .any(|scope| scope == "https://mail.google.com/")
-    {
-        return Err("L’autorisation Gmail IMAP/SMTP n’a pas été accordée. Réessayez en acceptant l’accès à Gmail.".into());
+    if !has_gmail_scope(
+        tokens
+            .scope
+            .as_deref()
+            .unwrap_or_default()
+            .split_whitespace()
+            .chain(tokens.granted_scopes.iter().map(String::as_str)),
+    ) {
+        return Err("L’autorisation Gmail (gmail.modify) n’a pas été accordée. Réessayez en acceptant l’accès aux messages et à leur classement.".into());
     }
     let user_response = reqwest::Client::new()
         .get(GOOGLE_USERINFO_URL)
@@ -482,9 +589,20 @@ async fn finish_google_authorization(
     if !user.email_verified {
         return Err("Google n’a pas confirmé l’adresse de ce compte.".into());
     }
-    let refresh_token = tokens.refresh_token.ok_or_else(|| "Google n’a pas fourni de jeton de renouvellement. Retirez AuraMail des applications connectées à votre compte Google, puis réessayez.".to_string())?;
+    let existing_refresh_token = if tokens.refresh_token.is_none() {
+        Some(
+            keyring::Entry::new(TOKEN_KEYRING_SERVICE, &user.sub)
+                .and_then(|entry| entry.get_password())
+                .map_err(|_| "Google n’a pas renvoyé de jeton de renouvellement et aucun jeton précédent n’existe. Retirez AuraMail des applications connectées à votre compte Google, puis réessayez.".to_string())?,
+        )
+    } else {
+        None
+    };
+    let stored_refresh_token =
+        refresh_token_for_reauthorization(tokens.refresh_token, existing_refresh_token)
+            .ok_or_else(|| "Google n’a pas fourni de jeton de renouvellement.".to_string())?;
     keyring::Entry::new(TOKEN_KEYRING_SERVICE, &user.sub)
-        .and_then(|entry| entry.set_password(&refresh_token))
+        .and_then(|entry| entry.set_password(&stored_refresh_token))
         .map_err(|_| {
             "Le coffre-fort sécurisé du système est indisponible. Le jeton n’a pas été stocké."
                 .to_string()
@@ -504,7 +622,10 @@ async fn finish_google_authorization(
 
 #[cfg(test)]
 mod tests {
-    use super::{validate_google_callback, PendingGoogleAuth, GOOGLE_REDIRECT_HOST};
+    use super::{
+        has_gmail_scope, refresh_token_for_reauthorization, validate_google_callback,
+        PendingGoogleAuth, GOOGLE_GMAIL_SCOPE, GOOGLE_REDIRECT_HOST, GOOGLE_SCOPES,
+    };
 
     fn transaction() -> PendingGoogleAuth {
         PendingGoogleAuth {
@@ -563,6 +684,35 @@ mod tests {
     }
 
     #[test]
+    fn refresh_scope_validation_accepts_gmail_modify_and_full_mail_but_not_send_only() {
+        assert!(has_gmail_scope(
+            "openid email https://www.googleapis.com/auth/gmail.modify".split_whitespace()
+        ));
+        assert!(has_gmail_scope(
+            "https://mail.google.com/".split_whitespace()
+        ));
+        assert!(!has_gmail_scope(
+            "openid email https://www.googleapis.com/auth/gmail.send".split_whitespace()
+        ));
+        assert_eq!(
+            refresh_token_for_reauthorization(Some("new".into()), Some("old".into())).as_deref(),
+            Some("new")
+        );
+        assert_eq!(
+            refresh_token_for_reauthorization(None, Some("old".into())).as_deref(),
+            Some("old")
+        );
+    }
+
+    #[test]
+    fn google_scope_authorizes_imap_smtp_xoauth2() {
+        assert_eq!(GOOGLE_GMAIL_SCOPE, "https://mail.google.com/");
+        assert!(GOOGLE_SCOPES
+            .split_whitespace()
+            .any(|scope| scope == GOOGLE_GMAIL_SCOPE));
+    }
+
+    #[test]
     fn token_exchange_errors_are_actionable_and_do_not_echo_secrets() {
         use super::google_token_exchange_error;
 
@@ -606,7 +756,19 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             connect_google,
             get_google_accounts,
-            remove_google_account
+            remove_google_account,
+            save_custom_mailbox,
+            get_custom_mailboxes,
+            remove_custom_mailbox,
+            gmail::gmail_list_threads,
+            gmail::gmail_list_labels,
+            gmail::gmail_create_label,
+            gmail::gmail_update_thread,
+            gmail::gmail_send_message,
+            gmail::gmail_save_draft,
+            gmail::gmail_list_drafts,
+            gmail::gmail_delete_draft,
+            gmail::gmail_download_attachment
         ])
         .run(tauri::generate_context!())
         .expect("AuraMail desktop runtime failed");

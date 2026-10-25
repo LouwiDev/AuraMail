@@ -1,9 +1,9 @@
-# Desktop app icons
+# AuraMail desktop icons
 
-Platform application icons are generated from the AuraMail brand mark in `public/aura-logo.png` and committed alongside the desktop shell. Regenerate them after changing the brand asset with:
+`light/` and `dark/` contain the platform-ready icon sets generated from the supplied artwork. The application bundle uses the light artwork as the default static launcher icon; the window icon and web app mark switch at runtime with the selected theme.
+
+The SVG sources and runtime PNGs live under `public/icons/`. To regenerate the static launcher icon set after changing the light artwork:
 
 ```sh
-npm run tauri -- icon public/aura-logo.png --output src-tauri/icons
+npm run tauri -- icon public/icons/icon-light.png --output src-tauri/icons/light
 ```
-
-The 256 × 256 source PNG is the project's current icon artwork; replace it with a higher-resolution asset if one becomes available.
