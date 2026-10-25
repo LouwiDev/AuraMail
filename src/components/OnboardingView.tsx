@@ -153,7 +153,7 @@ export function OnboardingView({
               type="password"
               autoComplete="current-password"
               value={mailboxDraft.password || ''}
-              onChange={e => setMailboxDraft(c => ({ ...c, password: e.target.value }))}
+              onChange={e => { setMailboxDraft(c => ({ ...c, password: e.target.value })); setGoogleAuthError && setGoogleAuthError(''); }}
               placeholder={isAppPasswordRequired ? 'xxxx xxxx xxxx xxxx' : '••••••••••••'}
               style={{ height: 38, padding: '0 10px', borderRadius: 8, border: '1px solid var(--theme-border, #d1d5db)', fontSize: 12, letterSpacing: isAppPasswordRequired ? 1 : 0 }}
             />
