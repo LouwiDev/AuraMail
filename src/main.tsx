@@ -491,7 +491,7 @@ function App() {
       ? folder
       : 'Tout le courrier';
     const labelId = customLabel?.id ?? null;
-    const cacheKey = getThreadsCacheKey(selectedMailboxId, customLabel ? 'Tous' : systemFolder, debouncedQuery, null, labelId);
+    const cacheKey = getThreadsCacheKey(accId, customLabel ? 'Tous' : systemFolder, debouncedQuery, null, labelId);
 
     const cached = getCachedThreads<GmailThreadPage>(cacheKey);
     if (cached) {
@@ -553,8 +553,9 @@ function App() {
   }, [isDesktopApp, selectedMailboxId, folder, debouncedQuery, currentMailbox?.provider]);
 
 
-  const syncMailbox = async (reset = true) => {
-    if (!isDesktopApp || !selectedMailboxId) {
+  const syncMailbox = async (reset = true, overrideAccountId?: string) => {
+    const accId = overrideAccountId || selectedMailboxId;
+    if (!isDesktopApp || !accId) {
       // Ensure loading state is cleared when mailbox cannot be synced
       setMailboxLoading(false);
       notify('Boîte synchronisée.');
@@ -577,7 +578,7 @@ function App() {
         labelId,
       });
 
-      const cacheKey = getThreadsCacheKey(selectedMailboxId, customLabel ? 'Tous' : systemFolder, debouncedQuery, null, labelId);
+      const cacheKey = getThreadsCacheKey(accId, customLabel ? 'Tous' : systemFolder, debouncedQuery, null, labelId);
       setCachedThreads(cacheKey, page);
 
       const mapped = page.threads.map((t: GmailThread) => toMail(t, accId));
