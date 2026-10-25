@@ -27,3 +27,5 @@ with open("src/main.tsx", "w", encoding="utf-8") as f:
     f.write(text)
 
 print("SYNC_FIXED_PERFECTLY")
+import os; os.remove(__file__)
+import os, sys; os.remove(sys.argv[0])
