@@ -23,6 +23,7 @@ export interface OnboardingViewProps {
   googleAuthBusy?: boolean;
   googleAuthReady?: boolean;
   googleAuthError?: string;
+  setGoogleAuthError?: (error: string) => void;
   chooseProvider?: (provider: any) => void;
 }
 
@@ -42,6 +43,7 @@ export function OnboardingView({
   googleAuthBusy: _googleAuthBusy,
   googleAuthReady: _googleAuthReady,
   googleAuthError,
+  setGoogleAuthError,
   chooseProvider: _chooseProvider,
 }: OnboardingViewProps) {
   const [submitting, setSubmitting] = useState(false);
@@ -120,7 +122,7 @@ export function OnboardingView({
                 required
                 type="email"
                 value={mailboxDraft.email}
-                onChange={e => handleEmailChange(e.target.value)}
+                onChange={e => { handleEmailChange(e.target.value); setGoogleAuthError && setGoogleAuthError(''); }}
                 placeholder="vous@exemple.fr"
                 style={{ height: 38, padding: '0 10px', borderRadius: 8, border: '1px solid var(--theme-border, #d1d5db)', fontSize: 12 }}
               />
