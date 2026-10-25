@@ -3,7 +3,7 @@ with open("src/main.tsx", "r", encoding="utf-8") as f:
 
 text = text.replace(
     "const cacheKey = getThreadsCacheKey(accId,",
-    "const cacheKey = getThreadsCacheKey(selectedMailboxId,"
+    "const cacheKey = getThreadsCacheKey(accId,"
 )
 text = text.replace(
     "const mapped = cached.threads.map(t => toMail(t, accId));",
@@ -19,8 +19,13 @@ text = text.replace(
 )
 
 text = text.replace(
-    "  const syncMailbox = async (reset = true) {\n    if (!isDesktopApp || !selectedMailboxId) {",
-    "  const syncMailbox = async (reset = true, overrideAccountId?: string) {\n    const accId = overrideAccountId || selectedMailboxId;\n    if (!isDesktopApp || !accId) {"
+    "  const syncMailbox = async (reset = true) => {\n    if (!isDesktopApp || !selectedMailboxId) {",
+    "  const syncMailbox = async (reset = true, overrideAccountId?: string) => {\n    const accId = overrideAccountId || selectedMailboxId;\n    if (!isDesktopApp || !accId) {"
+)
+
+text = text.replace(
+    "const cacheKey = getThreadsCacheKey(selectedMailboxId, customLabel ? 'Tous' : systemFolder, debouncedQuery, null, labelId);",
+    "const cacheKey = getThreadsCacheKey(accId, customLabel ? 'Tous' : systemFolder, debouncedQuery, null, labelId);"
 )
 
 with open("src/main.tsx", "w", encoding="utf-8") as f:
