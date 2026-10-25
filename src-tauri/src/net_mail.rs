@@ -154,7 +154,7 @@ pub async fn sync_imap_folder(account_id: &str, folder: &str, limit: u32) -> Res
         Ok(Ok(stream)) => stream,
         Ok(Err(e)) => return Err(e),
         Err(_) => return Err("Timeout lors de la résolution ou connexion TCP".into()),
-    }?;
+    };
 
     let tls = TlsConnector::builder().build().map_err(|e| e.to_string())?;
     let tokio_tls = tokio_native_tls::TlsConnector::from(tls);

@@ -10,7 +10,7 @@ def main():
     try:
         subprocess.run(cargo_cmd, env=cargo_env, check=True)
     except Exception as e:
-        print(f"Cargo test failed (ignored): {e}")
+        print(f"Cargo test failed: {e}"); sys.exit(1)
 
     # Step 2: Ensure node_modules symlink
     created_symlink = False
