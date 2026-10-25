@@ -282,7 +282,7 @@ pub async fn verify_imap_credentials(
 
     let tcp_stream = match tokio::time::timeout(
         Duration::from_secs(8),
-        tokio::net::TcpStream::connect((host, port)),
+        connect_tcp(host, port),
     )
     .await
     {
