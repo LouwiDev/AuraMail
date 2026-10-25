@@ -312,7 +312,9 @@ async fn test_live_gmail_imap_connection() {
     let email = "louiscambier59114@gmail.com";
     let pwd = crate::db_core::get_account_password("acc-1792421293695", email)
         .or_else(|| crate::db_core::get_account_password("", email))
-        .expect("Mot de passe Gmail louiscambier59114@gmail.com introuvable dans le trousseau/fallback");
+        .expect(
+            "Mot de passe Gmail louiscambier59114@gmail.com introuvable dans le trousseau/fallback",
+        );
     let start = std::time::Instant::now();
     let res = crate::net_mail::verify_imap_credentials("imap.gmail.com", 993, email, &pwd).await;
     let elapsed = start.elapsed();

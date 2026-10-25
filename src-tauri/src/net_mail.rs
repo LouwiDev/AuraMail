@@ -4,16 +4,26 @@ use lettre::transport::smtp::authentication::Credentials;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 use rusqlite::params;
 use std::time::Duration;
+use tokio::net::{lookup_host, TcpStream};
 use tokio_native_tls::native_tls::TlsConnector;
-use tokio::net::{TcpStream, lookup_host};
 
 // Connect to a host via TCP, preferring IPv4 addresses.
 async fn connect_tcp_ipv4_first(host: &str, port: u16) -> Result<TcpStream, String> {
     let lookup_res = tokio::time::timeout(Duration::from_secs(5), lookup_host((host, port))).await;
     let addrs = match lookup_res {
         Ok(Ok(iter)) => iter.collect::<Vec<_>>(),
-        Ok(Err(e)) => return Err(format!("Erreur résolution DNS pour {}:{} ({})", host, port, e)),
-        Err(_) => return Err(format!("Délai dépassé résolution DNS pour {}:{}", host, port)),
+        Ok(Err(e)) => {
+            return Err(format!(
+                "Erreur résolution DNS pour {}:{} ({})",
+                host, port, e
+            ))
+        }
+        Err(_) => {
+            return Err(format!(
+                "Délai dépassé résolution DNS pour {}:{}",
+                host, port
+            ))
+        }
     };
     if addrs.is_empty() {
         return Err(format!("Aucune adresse IP pour {}:{}", host, port));
@@ -169,7 +179,6 @@ pub async fn sync_imap_folder(account_id: &str, folder: &str, limit: u32) -> Res
         Ok(Err((e, _))) => return Err(format!("Échec d'authentification IMAP auprès de {} : {}. Vérifiez votre identifiant et votre mot de passe.", imap_host, e)),
         Err(_) => return Err("Timeout lors de la tentative de login IMAP".into()),
     };
-
 
     let imap_folder = match folder {
         "Envoyés" => "[Gmail]/Messages envoyés",
