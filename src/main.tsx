@@ -491,11 +491,11 @@ function App() {
       ? folder
       : 'Tout le courrier';
     const labelId = customLabel?.id ?? null;
-    const cacheKey = getThreadsCacheKey(selectedMailboxId, customLabel ? 'Tous' : systemFolder, debouncedQuery, null, labelId);
+    const cacheKey = getThreadsCacheKey(accId, customLabel ? 'Tous' : systemFolder, debouncedQuery, null, labelId);
 
     const cached = getCachedThreads<GmailThreadPage>(cacheKey);
     if (cached) {
-      const mapped = cached.threads.map(t => toMail(t, selectedMailboxId));
+      const mapped = cached.threads.map(t => toMail(t, accId));
       if (folder === 'Envoyés') setSentMails(mapped);
       else {
         setMails(mapped);
@@ -510,7 +510,7 @@ function App() {
     let reqPromise = inFlightThreads.get(cacheKey);
     if (!reqPromise) {
       reqPromise = invoke<GmailThreadPage>('gmail_list_threads', {
-        accountId: selectedMailboxId,
+        accountId: accId,
         folder: customLabel ? 'Tous' : systemFolder,
         query: debouncedQuery,
         pageToken: null,
@@ -525,7 +525,7 @@ function App() {
       .then(page => {
         if (!active) return;
         setCachedThreads(cacheKey, page);
-        const mapped = page.threads.map((t: GmailThread) => toMail(t, selectedMailboxId));
+        const mapped = page.threads.map((t: GmailThread) => toMail(t, accId));
         if (folder === 'Envoyés') setSentMails(mapped);
         else {
           setMails(mapped);
@@ -570,17 +570,17 @@ function App() {
         : 'Tout le courrier';
       const labelId = customLabel?.id ?? null;
       const page = await invoke<GmailThreadPage>('gmail_list_threads', {
-        accountId: selectedMailboxId,
+        accountId: accId,
         folder: customLabel ? 'Tous' : systemFolder,
         query: debouncedQuery,
         pageToken: reset ? null : nextMailPageToken,
         labelId,
       });
 
-      const cacheKey = getThreadsCacheKey(selectedMailboxId, customLabel ? 'Tous' : systemFolder, debouncedQuery, null, labelId);
+      const cacheKey = getThreadsCacheKey(accId, customLabel ? 'Tous' : systemFolder, debouncedQuery, null, labelId);
       setCachedThreads(cacheKey, page);
 
-      const mapped = page.threads.map((t: GmailThread) => toMail(t, selectedMailboxId));
+      const mapped = page.threads.map((t: GmailThread) => toMail(t, accId));
       if (folder === 'Envoyés') setSentMails(cur => (reset ? mapped : [...cur, ...mapped]));
       else setMails(cur => (reset ? mapped : [...cur, ...mapped]));
       setNextMailPageToken(page.nextPageToken);
@@ -888,7 +888,7 @@ function App() {
     setComposeSaving(true);
     setComposeError('');
     try {
-      await invoke('gmail_save_draft', { accountId: selectedMailboxId, to, subject, body });
+      await invoke('gmail_save_draft', { accountId: accId, to, subject, body });
       notify('Brouillon enregistré.');
       setShowCompose(false);
       await refreshDrafts();
@@ -908,11 +908,11 @@ function App() {
     setComposeSaving(true);
     setComposeError('');
     try {
-      await invoke('gmail_send_message', { accountId: selectedMailboxId, to, subject, body, inReplyTo: replyToMessageId, references: replyThreadId });
+      await invoke('gmail_send_message', { accountId: accId, to, subject, body, inReplyTo: replyToMessageId, references: replyThreadId });
       notify('Message envoyé avec succès !');
       setShowCompose(false);
       if (composeDraftId) {
-        try { await invoke('gmail_delete_draft', { accountId: selectedMailboxId, draftId: composeDraftId }); } catch {}
+        try { await invoke('gmail_delete_draft', { accountId: accId, draftId: composeDraftId }); } catch {}
       }
       await refreshDrafts();
     } catch (err) {
@@ -938,6 +938,7 @@ function App() {
   };
 
   const handleEmailChange = (email: string) => {
+    setGoogleAuthError('');
     setMailboxDraft(cur => ({ ...cur, email, username: cur.username || email }));
     const detected = detectPresetFromEmail(email);
     if (detected) {
@@ -996,7 +997,7 @@ function App() {
       invalidateThreadsCache();
       notify(`Boîte ${newBox.email} connectée avec succès !`);
       setShowAddAccountModal(false);
-      void syncMailbox(true);
+      void syncMailbox(true, newBox.id);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setGoogleAuthError(msg);
@@ -1131,6 +1132,7 @@ function App() {
         chooseProvider={chooseProvider}
         handlePresetSelect={handlePresetSelect}
         handleEmailChange={handleEmailChange}
+        setGoogleAuthError={setGoogleAuthError}
         saveCustomMailbox={saveCustomMailbox}
         finishOnboarding={finishOnboarding}
       />
@@ -1321,6 +1323,7 @@ function App() {
               chooseProvider={chooseProvider}
               handlePresetSelect={handlePresetSelect}
               handleEmailChange={handleEmailChange}
+              setGoogleAuthError={setGoogleAuthError}
               saveCustomMailbox={saveCustomMailbox}
               finishOnboarding={() => setShowAddAccountModal(false)}
             />
