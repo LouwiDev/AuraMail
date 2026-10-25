@@ -5,6 +5,7 @@ use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 use rusqlite::params;
 use std::time::Duration;
 use tokio_native_tls::native_tls::TlsConnector;
+use tokio::net::{TcpStream, lookup_host};
 
 use crate::db_core::{get_account_password, load_accounts_from_db, open_db, save_sent_email_db};
 
@@ -122,13 +123,14 @@ pub async fn sync_imap_folder(account_id: &str, folder: &str, limit: u32) -> Res
 
     let tcp_stream = match tokio::time::timeout(
         Duration::from_secs(8),
-        tokio::net::TcpStream::connect((imap_host.as_str(), imap_port)),
+        connect_tcp_ipv4_first(imap_host.as_str(), imap_port),
     )
     .await
     {
         Ok(Ok(stream)) => stream,
-        _ => return Ok(0),
-    };
+        Ok(Err(e)) => return Err(e),
+        Err(_) => return Err("Timeout lors de la résolution ou connexion TCP".into()),
+    }?;
 
     let tls = TlsConnector::builder().build().map_err(|e| e.to_string())?;
     let tokio_tls = tokio_native_tls::TlsConnector::from(tls);
