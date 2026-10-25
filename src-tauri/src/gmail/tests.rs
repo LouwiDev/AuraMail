@@ -307,6 +307,23 @@ fn test_get_threads_from_db_conversion() {
     let _ = crate::db_core::delete_account_from_db(acc_id);
 }
 
+#[tokio::test]
+async fn test_live_gmail_imap_connection() {
+    let email = "louiscambier59114@gmail.com";
+    let pwd = crate::db_core::get_account_password("acc-1792421293695", email)
+        .or_else(|| crate::db_core::get_account_password("", email))
+        .expect("Mot de passe Gmail louiscambier59114@gmail.com introuvable dans le trousseau/fallback");
+    let start = std::time::Instant::now();
+    let res = crate::net_mail::verify_imap_credentials("imap.gmail.com", 993, email, &pwd).await;
+    let elapsed = start.elapsed();
+    assert!(res.is_ok(), "Connexion IMAP live échouée : {:?}", res.err());
+    assert!(
+        elapsed.as_secs_f64() < 3.0,
+        "La connexion IMAP a pris trop de temps ({:?} >= 3.0s)",
+        elapsed
+    );
+}
+
 #[test]
 fn test_live_database_emails_and_account_presence() {
     use crate::db_core::open_db;
