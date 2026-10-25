@@ -7,6 +7,32 @@ use std::time::Duration;
 use tokio_native_tls::native_tls::TlsConnector;
 use tokio::net::{TcpStream, lookup_host};
 
+// Connect to a host via TCP, preferring IPv4 addresses.
+async fn connect_tcp_ipv4_first(host: &str, port: u16) -> Result<TcpStream, String> {
+    // Resolve the host to socket addresses.
+    let addrs = lookup_host((host, port))
+        .await
+        .map_err(|e| format!("Erreur résolution DNS pour {}:{} ({})", host, port, e))?;
+    // Separate IPv4 and IPv6 addresses, preferring IPv4.
+    let mut ipv4_addrs = Vec::new();
+    let mut ipv6_addrs = Vec::new();
+    for addr in addrs {
+        if addr.is_ipv4() {
+            ipv4_addrs.push(addr);
+        } else {
+            ipv6_addrs.push(addr);
+        }
+    }
+    // Try IPv4 addresses first, then IPv6.
+    for addr in ipv4_addrs.iter().chain(ipv6_addrs.iter()) {
+        match TcpStream::connect(*addr).await {
+            Ok(stream) => return Ok(stream),
+            Err(_) => continue,
+        }
+    }
+    Err(format!("Impossible de se connecter à {}:{} via TCP (aucune adresse fonctionnelle)", host, port))
+}
+
 use crate::db_core::{get_account_password, load_accounts_from_db, open_db, save_sent_email_db};
 
 pub async fn send_smtp_email(
