@@ -164,10 +164,12 @@ pub async fn sync_imap_folder(account_id: &str, folder: &str, limit: u32) -> Res
     };
 
     let client = async_imap::Client::new(tls_stream);
-    let mut session = match client.login(&email_addr, &password).await {
-        Ok(s) => s,
-        Err(_) => return Ok(0),
+    let mut session = match tokio::time::timeout(Duration::from_secs(8), client.login(&email_addr, &password)).await {
+        Ok(Ok(s)) => s,
+        Ok(Err((e, _))) => return Err(format!("Échec d'authentification IMAP auprès de {} : {}. Vérifiez votre identifiant et votre mot de passe.", imap_host, e)),
+        Err(_) => return Err("Timeout lors de la tentative de login IMAP".into()),
     };
+
 
     let imap_folder = match folder {
         "Envoyés" => "[Gmail]/Messages envoyés",
@@ -308,7 +310,7 @@ pub async fn verify_imap_credentials(
 
     let tcp_stream = match tokio::time::timeout(
         Duration::from_secs(8),
-        connect_tcp(host, port),
+        connect_tcp_ipv4_first(host, port),
     )
     .await
     {
