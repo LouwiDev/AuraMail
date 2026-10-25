@@ -9,28 +9,26 @@ use tokio::net::{TcpStream, lookup_host};
 
 // Connect to a host via TCP, preferring IPv4 addresses.
 async fn connect_tcp_ipv4_first(host: &str, port: u16) -> Result<TcpStream, String> {
-    // Resolve the host to socket addresses.
-    let addrs = lookup_host((host, port))
-        .await
-        .map_err(|e| format!("Erreur résolution DNS pour {}:{} ({})", host, port, e))?;
-    // Separate IPv4 and IPv6 addresses, preferring IPv4.
-    let mut ipv4_addrs = Vec::new();
-    let mut ipv6_addrs = Vec::new();
-    for addr in addrs {
-        if addr.is_ipv4() {
-            ipv4_addrs.push(addr);
-        } else {
-            ipv6_addrs.push(addr);
+    let lookup_res = tokio::time::timeout(Duration::from_secs(5), lookup_host((host, port))).await;
+    let addrs = match lookup_res {
+        Ok(Ok(iter)) => iter.collect::<Vec<_>>(),
+        Ok(Err(e)) => return Err(format!("Erreur résolution DNS pour {}:{} ({})", host, port, e)),
+        Err(_) => return Err(format!("Délai dépassé résolution DNS pour {}:{}", host, port)),
+    };
+    if addrs.is_empty() {
+        return Err(format!("Aucune adresse IP pour {}:{}", host, port));
+    }
+    let mut sorted_addrs = addrs;
+    sorted_addrs.sort_by_key(|a| if a.is_ipv4() { 0 } else { 1 });
+    let mut last_err = None;
+    for addr in sorted_addrs {
+        match tokio::time::timeout(Duration::from_secs(3), TcpStream::connect(addr)).await {
+            Ok(Ok(stream)) => return Ok(stream),
+            Ok(Err(e)) => last_err = Some(format!("Erreur connexion vers {} ({})", addr, e)),
+            Err(_) => last_err = Some(format!("Délai dépassé (3s) vers {}", addr)),
         }
     }
-    // Try IPv4 addresses first, then IPv6.
-    for addr in ipv4_addrs.iter().chain(ipv6_addrs.iter()) {
-        match TcpStream::connect(*addr).await {
-            Ok(stream) => return Ok(stream),
-            Err(_) => continue,
-        }
-    }
-    Err(format!("Impossible de se connecter à {}:{} via TCP (aucune adresse fonctionnelle)", host, port))
+    Err(last_err.unwrap_or_else(|| format!("Impossible de joindre {}:{}", host, port)))
 }
 
 use crate::db_core::{get_account_password, load_accounts_from_db, open_db, save_sent_email_db};
