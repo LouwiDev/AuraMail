@@ -12,7 +12,7 @@ s = s.replace(
 )
 
 s = s.replace(
-    "  const syncMailbox = async (reset = true) {\n    if (!isDesktopApp || !selectedMailboxId) {",
+    "  const syncMailbox = async (reset = true, overrideAccountId?: string) {\n    if (!isDesktopApp || !selectedMailboxId) {",
     "  const syncMailbox = async (reset = true, overrideAccountId?: string) {\n    const accId = overrideAccountId || selectedMailboxId;\n    if (!isDesktopApp || !accId) {"
 )
 
