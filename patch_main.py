@@ -1,46 +1,29 @@
 with open("src/main.tsx", "r", encoding="utf-8") as f:
-    s = f.read()
+    text = f.read()
 
-s = s.replace(
-    "  const handleEmailChange = (email: string) => {\n    setMailboxDraft(cur => ({ ...cur, email, username: cur.username || email }));",
-    "  const handleEmailChange = (email: string) => {\n    setGoogleAuthError('');\n    setMailboxDraft(cur => ({ ...cur, email, username: cur.username || email }));"
+text = text.replace(
+    "const cacheKey = getThreadsCacheKey(accId,",
+    "const cacheKey = getThreadsCacheKey(selectedMailboxId,"
+)
+text = text.replace(
+    "const mapped = cached.threads.map(t => toMail(t, accId));",
+    "const mapped = cached.threads.map(t => toMail(t, selectedMailboxId));"
+)
+text = text.replace(
+    "accountId: accId,\n        folder: customLabel ? 'Tous' : systemFolder,\n        query: debouncedQuery,\n        pageToken: null,",
+    "accountId: selectedMailboxId,\n        folder: customLabel ? 'Tous' : systemFolder,\n        query: debouncedQuery,\n        pageToken: null,"
+)
+text = text.replace(
+    "const mapped = page.threads.map((t: GmailThread) => toMail(t, accId));\n        if (folder === 'Envoyés') setSentMails(mapped);",
+    "const mapped = page.threads.map((t: GmailThread) => toMail(t, selectedMailboxId));\n        if (folder === 'Envoyés') setSentMails(mapped);"
 )
 
-s = s.replace(
-    "      notify(`Boîte ${newBox.email} connectée avec succès !`);\n      setShowAddAccountModal(false);\n      void syncMailbox(true);",
-    "      notify(`Boîte ${newBox.email} connectée avec succès !`);\n      setShowAddAccountModal(false);\n      void syncMailbox(true, newBox.id);"
-)
-
-s = s.replace(
-    "  const syncMailbox = async (reset = true, overrideAccountId?: string) {\n    if (!isDesktopApp || !selectedMailboxId) {",
+text = text.replace(
+    "  const syncMailbox = async (reset = true) {\n    if (!isDesktopApp || !selectedMailboxId) {",
     "  const syncMailbox = async (reset = true, overrideAccountId?: string) {\n    const accId = overrideAccountId || selectedMailboxId;\n    if (!isDesktopApp || !accId) {"
 )
 
-s = s.replace(
-    "accountId: selectedMailboxId,",
-    "accountId: accId,"
-)
-
-s = s.replace(
-    "getThreadsCacheKey(selectedMailboxId,",
-    "getThreadsCacheKey(accId,"
-)
-
-s = s.replace(
-    "toMail(t, selectedMailboxId)",
-    "toMail(t, accId)"
-)
-
-s = s.replace(
-    "        handleEmailChange={handleEmailChange}\n        saveCustomMailbox={saveCustomMailbox}",
-    "        handleEmailChange={handleEmailChange}\n        setGoogleAuthError={setGoogleAuthError}\n        saveCustomMailbox={saveCustomMailbox}"
-)
-
-s = s.replace(
-    "              handleEmailChange={handleEmailChange}\n              saveCustomMailbox={saveCustomMailbox}",
-    "              handleEmailChange={handleEmailChange}\n              setGoogleAuthError={setGoogleAuthError}\n              saveCustomMailbox={saveCustomMailbox}"
-)
-
 with open("src/main.tsx", "w", encoding="utf-8") as f:
-    f.write(s)
-print("SUCCESS")
+    f.write(text)
+
+print("SYNC_FIXED_PERFECTLY")

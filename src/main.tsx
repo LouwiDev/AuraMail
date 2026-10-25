@@ -491,11 +491,11 @@ function App() {
       ? folder
       : 'Tout le courrier';
     const labelId = customLabel?.id ?? null;
-    const cacheKey = getThreadsCacheKey(accId, customLabel ? 'Tous' : systemFolder, debouncedQuery, null, labelId);
+    const cacheKey = getThreadsCacheKey(selectedMailboxId, customLabel ? 'Tous' : systemFolder, debouncedQuery, null, labelId);
 
     const cached = getCachedThreads<GmailThreadPage>(cacheKey);
     if (cached) {
-      const mapped = cached.threads.map(t => toMail(t, accId));
+      const mapped = cached.threads.map(t => toMail(t, selectedMailboxId));
       if (folder === 'Envoyés') setSentMails(mapped);
       else {
         setMails(mapped);
@@ -510,7 +510,7 @@ function App() {
     let reqPromise = inFlightThreads.get(cacheKey);
     if (!reqPromise) {
       reqPromise = invoke<GmailThreadPage>('gmail_list_threads', {
-        accountId: accId,
+        accountId: selectedMailboxId,
         folder: customLabel ? 'Tous' : systemFolder,
         query: debouncedQuery,
         pageToken: null,
@@ -525,7 +525,7 @@ function App() {
       .then(page => {
         if (!active) return;
         setCachedThreads(cacheKey, page);
-        const mapped = page.threads.map((t: GmailThread) => toMail(t, accId));
+        const mapped = page.threads.map((t: GmailThread) => toMail(t, selectedMailboxId));
         if (folder === 'Envoyés') setSentMails(mapped);
         else {
           setMails(mapped);
@@ -577,7 +577,7 @@ function App() {
         labelId,
       });
 
-      const cacheKey = getThreadsCacheKey(accId, customLabel ? 'Tous' : systemFolder, debouncedQuery, null, labelId);
+      const cacheKey = getThreadsCacheKey(selectedMailboxId, customLabel ? 'Tous' : systemFolder, debouncedQuery, null, labelId);
       setCachedThreads(cacheKey, page);
 
       const mapped = page.threads.map((t: GmailThread) => toMail(t, accId));
