@@ -554,7 +554,9 @@ function App() {
 
 
   const syncMailbox = async (reset = true) => {
-    if (!isDesktopApp || !selectedMailboxId ) {
+    if (!isDesktopApp || !selectedMailboxId) {
+      // Ensure loading state is cleared when mailbox cannot be synced
+      setMailboxLoading(false);
       notify('Boîte synchronisée.');
       return;
     }
