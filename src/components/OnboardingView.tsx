@@ -20,10 +20,10 @@ export interface OnboardingViewProps {
   handleEmailChange: (email: string) => void;
   saveCustomMailbox: (e: React.FormEvent<HTMLFormElement>) => void;
   finishOnboarding: () => void;
-  googleAuthBusy?: boolean;
-  googleAuthReady?: boolean;
-  googleAuthError?: string;
-  setGoogleAuthError?: (error: string) => void;
+  authBusy?: boolean;
+  authReady?: boolean;
+  authError?: string;
+  setAuthError?: (error: string) => void;
   chooseProvider?: (provider: any) => void;
 }
 
@@ -40,10 +40,10 @@ export function OnboardingView({
   handleEmailChange,
   saveCustomMailbox,
   finishOnboarding,
-  googleAuthBusy: _googleAuthBusy,
-  googleAuthReady: _googleAuthReady,
-  googleAuthError,
-  setGoogleAuthError,
+  authBusy: _authBusy,
+  authReady: _authReady,
+  authError,
+  setAuthError,
   chooseProvider: _chooseProvider,
 }: OnboardingViewProps) {
   const [submitting, setSubmitting] = useState(false);
@@ -122,7 +122,7 @@ export function OnboardingView({
                 required
                 type="email"
                 value={mailboxDraft.email}
-                onChange={e => { handleEmailChange(e.target.value); setGoogleAuthError && setGoogleAuthError(''); }}
+                onChange={e => { handleEmailChange(e.target.value); setAuthError && setAuthError(''); }}
                 placeholder="vous@exemple.fr"
                 style={{ height: 38, padding: '0 10px', borderRadius: 8, border: '1px solid var(--theme-border, #d1d5db)', fontSize: 12 }}
               />
@@ -153,7 +153,7 @@ export function OnboardingView({
               type="password"
               autoComplete="current-password"
               value={mailboxDraft.password || ''}
-              onChange={e => { setMailboxDraft(c => ({ ...c, password: e.target.value })); setGoogleAuthError && setGoogleAuthError(''); }}
+              onChange={e => { setMailboxDraft(c => ({ ...c, password: e.target.value })); setAuthError && setAuthError(''); }}
               placeholder={isAppPasswordRequired ? 'xxxx xxxx xxxx xxxx' : '••••••••••••'}
               style={{ height: 38, padding: '0 10px', borderRadius: 8, border: '1px solid var(--theme-border, #d1d5db)', fontSize: 12, letterSpacing: isAppPasswordRequired ? 1 : 0 }}
             />
@@ -246,10 +246,10 @@ export function OnboardingView({
             </div>
           </details>
 
-          {googleAuthError && (
+          {authError && (
             <div className="google-auth-error" role="alert">
               <Icon name="close" size={15} />
-              <span>{googleAuthError}</span>
+              <span>{authError}</span>
             </div>
           )}
           <button

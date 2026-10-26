@@ -1,5 +1,4 @@
 #![allow(dead_code, unused_imports, unused_variables)]
-use super::client::{gmail_url, request_json};
 use super::types::{
     ApiDraft, ApiMessage, ApiPart, ApiThread, GmailAttachment, GmailDraft, GmailMessage,
     GmailThread,
@@ -8,7 +7,6 @@ use base64::{
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
     Engine as _,
 };
-use reqwest::{Client, Method};
 use std::collections::HashSet;
 
 pub fn query_for_folder(
@@ -274,37 +272,6 @@ pub fn build_raw_message(
         raw.push_str("\r\n");
     }
     Ok(URL_SAFE_NO_PAD.encode(raw.as_bytes()))
-}
-
-pub async fn raw_for_compose(
-    client: &Client,
-    token: &str,
-    to: &str,
-    subject: &str,
-    body: &str,
-    reply_to_message_id: Option<&str>,
-) -> Result<(String, Option<String>), String> {
-    let reply_headers = if let Some(message_id) = reply_to_message_id {
-        let url = gmail_url(&["messages", message_id])?;
-        let message = request_json(client, Method::GET, url, token, None).await?;
-        let api: ApiMessage = serde_json::from_value(message)
-            .map_err(|_| "Impossible de lire le message auquel vous répondez.".to_string())?;
-        let payload = api.payload.unwrap_or_default();
-        let original_id = header(&payload, "Message-ID");
-        if original_id.is_empty() {
-            return Err("Google n’a pas fourni l’identifiant RFC du message d’origine; le brouillon est conservé.".into());
-        }
-        Some((original_id, header(&payload, "References")))
-    } else {
-        None
-    };
-    let reply_header_refs = reply_headers
-        .as_ref()
-        .map(|(message_id, references)| (message_id.as_str(), references.as_str()));
-    Ok((
-        build_raw_message(to, subject, body, reply_header_refs)?,
-        reply_to_message_id.map(str::to_owned),
-    ))
 }
 
 pub fn draft_from_api(draft: ApiDraft) -> GmailDraft {

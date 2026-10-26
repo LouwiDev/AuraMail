@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
 import './style.css';
 import {
   type ThemeMode,
@@ -22,7 +21,6 @@ import {
   type View,
   type MailProvider,
   type ConnectedMailbox,
-  type GoogleAuthCompletion,
   type MailboxDraft,
   categoryNames,
   bentoCategories,
@@ -122,9 +120,9 @@ function useOllama() {
 
 function App() {
   const [isDesktopApp, setIsDesktopApp] = useState(false);
-  const [googleAuthBusy, setGoogleAuthBusy] = useState(false);
-  const [googleAuthReady, setGoogleAuthReady] = useState(false);
-  const [googleAuthError, setGoogleAuthError] = useState('');
+  const [authBusy] = useState(false);
+  const [authReady] = useState(false);
+  const [authError, setAuthError] = useState('');
   const [quotaExceeded, setQuotaExceeded] = useState(false);
 
   const [connectedMailboxes, setConnectedMailboxes] = useState<ConnectedMailbox[]>(() => {
@@ -310,74 +308,6 @@ function App() {
   useEffect(() => {
     if (!isDesktopApp) return;
     let active = true;
-    let unlisten: (() => void) | undefined;
-
-    void listen<GoogleAuthCompletion>('google-oauth-complete', event => {
-      if (!active) return;
-      setGoogleAuthBusy(false);
-      if (event.payload.ok && event.payload.mailbox) {
-        const mb = event.payload.mailbox;
-        setSelectedMailboxId(mb.id);
-        setConnectedMailboxes(cur => [
-          {
-            id: mb.id,
-            provider: mb.provider,
-            email: mb.email,
-            displayName: mb.displayName,
-            addedAt: new Date().toISOString(),
-          },
-          ...cur.filter(item => item.id !== mb.id),
-        ]);
-        setOnboardingStep('provider');
-        setGoogleAuthError('');
-        setOnboardingDismissed(true);
-        try {
-          localStorage.setItem('auramail-onboarding-dismissed', 'true');
-        } catch {}
-        setView('inbox');
-        notify(`Compte Google connecté · ${mb.email}`);
-      } else {
-        const err = event.payload.error || 'Impossible de terminer la connexion Google.';
-        setGoogleAuthError(err);
-        notify(err);
-      }
-    })
-      .then(stop => {
-        if (active) {
-          unlisten = stop;
-          setGoogleAuthReady(true);
-        } else stop();
-      })
-      .catch(() => {
-        if (active) {
-          setGoogleAuthReady(false);
-          setGoogleAuthBusy(false);
-          setGoogleAuthError('Impossible de préparer le retour OAuth local.');
-        }
-      });
-
-    void invoke<{ accounts: Omit<ConnectedMailbox, 'addedAt'>[] }>('get_google_accounts')
-      .then(result => {
-        if (active)
-          setConnectedMailboxes(cur => {
-            const saved = new Map(cur.filter(item => item.provider !== 'google').map(item => [item.id, item]));
-            for (const mb of result.accounts) {
-              saved.set(mb.id, { ...mb, addedAt: new Date().toISOString() });
-            }
-            const accounts = [...saved.values()];
-            setSelectedMailboxId(id => id || accounts.find(item => item.provider === 'google')?.id || accounts[0]?.id || '');
-            if (accounts.length > 0) {
-              setOnboardingDismissed(true);
-              try { localStorage.setItem('auramail-onboarding-dismissed', 'true'); } catch {}
-              setView(v => (v === 'onboarding' ? 'inbox' : v));
-              setQuotaExceeded(false);
-            }
-            return accounts;
-          });
-      })
-      .catch(error => {
-        if (active) console.warn('Comptes Google indisponibles:', error);
-      });
     void invoke<ConnectedMailbox[]>('get_custom_mailboxes')
       .then(customAccounts => {
         if (active && Array.isArray(customAccounts) && customAccounts.length > 0) {
@@ -406,7 +336,6 @@ function App() {
 
     return () => {
       active = false;
-      unlisten?.();
     };
   }, [isDesktopApp]);
 
@@ -939,7 +868,7 @@ function App() {
   };
 
   const handleEmailChange = (email: string) => {
-    setGoogleAuthError('');
+    setAuthError('');
     setMailboxDraft(cur => ({ ...cur, email, username: cur.username || email }));
     const detected = detectPresetFromEmail(email);
     if (detected) {
@@ -990,7 +919,7 @@ function App() {
       };
       setConnectedMailboxes(cur => [newBox, ...cur.filter(m => m.id !== newBox.id && m.email.toLowerCase() !== newBox.email.toLowerCase())]);
       setSelectedMailboxId(newBox.id);
-      setGoogleAuthError('');
+      setAuthError('');
       setOnboardingDismissed(true);
       try { localStorage.setItem('auramail-onboarding-dismissed', 'true'); } catch {}
       setView('inbox');
@@ -1001,7 +930,7 @@ function App() {
       void syncMailbox(true, newBox.id);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      setGoogleAuthError(msg);
+      setAuthError(msg);
       notify(msg);
       throw err;
     }
@@ -1028,9 +957,7 @@ function App() {
   };
 
   const onRemoveMailbox = (mb: ConnectedMailbox) => {
-    if (mb.provider === 'google') {
-      void invoke('remove_google_account', { accountId: mb.id }).catch(console.warn);
-    }
+    void invoke('remove_custom_mailbox', { id: mb.id }).catch(console.warn);
     setConnectedMailboxes(cur => cur.filter(m => m.id !== mb.id));
     if (selectedMailboxId === mb.id) {
       setSelectedMailboxId(connectedMailboxes.find(m => m.id !== mb.id)?.id || '');
@@ -1126,14 +1053,14 @@ function App() {
         mailboxDraft={mailboxDraft}
         setMailboxDraft={setMailboxDraft}
         selectedPresetId={selectedPresetId}
-        googleAuthBusy={googleAuthBusy}
-        googleAuthReady={googleAuthReady}
-        googleAuthError={googleAuthError}
+        authBusy={authBusy}
+        authReady={authReady}
+        authError={authError}
         isDesktopApp={isDesktopApp}
         chooseProvider={chooseProvider}
         handlePresetSelect={handlePresetSelect}
         handleEmailChange={handleEmailChange}
-        setGoogleAuthError={setGoogleAuthError}
+        setAuthError={setAuthError}
         saveCustomMailbox={saveCustomMailbox}
         finishOnboarding={finishOnboarding}
       />
@@ -1285,7 +1212,7 @@ function App() {
               connectedMailboxes={connectedMailboxes}
               selectedMailboxId={selectedMailboxId}
               onAddAccount={() => {
-                setGoogleAuthError('');
+                setAuthError('');
                 setOnboardingStep('provider');
                 setShowAddAccountModal(true);
               }}
@@ -1317,14 +1244,14 @@ function App() {
               mailboxDraft={mailboxDraft}
               setMailboxDraft={setMailboxDraft}
               selectedPresetId={selectedPresetId}
-              googleAuthBusy={googleAuthBusy}
-              googleAuthReady={googleAuthReady}
-              googleAuthError={googleAuthError}
+              authBusy={authBusy}
+              authReady={authReady}
+              authError={authError}
               isDesktopApp={isDesktopApp}
               chooseProvider={chooseProvider}
               handlePresetSelect={handlePresetSelect}
               handleEmailChange={handleEmailChange}
-              setGoogleAuthError={setGoogleAuthError}
+              setAuthError={setAuthError}
               saveCustomMailbox={saveCustomMailbox}
               finishOnboarding={() => setShowAddAccountModal(false)}
             />

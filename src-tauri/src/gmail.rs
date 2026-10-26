@@ -1,6 +1,5 @@
 #![allow(dead_code, unused_imports, unused_variables)]
 pub mod cache;
-pub mod client;
 pub mod commands;
 pub mod drafts;
 pub mod helpers;
