@@ -53,6 +53,7 @@ OSX-KVM/
 graphify-out/
 .goose/
 .geminiignore
+packaging/aur/out/
 
 # Temporary artifacts & replicas
 replica/

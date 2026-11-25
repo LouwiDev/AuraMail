@@ -31,7 +31,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "category": "Office",
+    "category": "Productivity",
     "shortDescription": "AuraMail — client mail intelligent, privé et apaisé",
     "longDescription": "Client de messagerie desktop moderne avec triage IA local, recherche rapide et prise en charge multi-comptes.",
     "icon": [
