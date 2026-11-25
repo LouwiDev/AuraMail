@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=AuraMail
+Comment=Intelligent, private, and calm desktop email client
+Comment[fr]=Client de messagerie intelligent, privé et apaisé
+Exec=auramail %U
+Icon=auramail
+Terminal=false
+Type=Application
+Categories=Network;Email;Office;
+MimeType=x-scheme-handler/mailto;
+StartupWMClass=auramail
+StartupNotify=true

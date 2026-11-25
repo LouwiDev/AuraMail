@@ -1,0 +1,983 @@
+#![allow(dead_code, unused_imports, unused_variables)]
+use crate::db_core::open_db;
+use rusqlite::params;
+use serde::{Deserialize, Serialize};
+use std::time::{Duration, Instant};
+
+fn default_triage_model() -> String {
+    "auradecision-v3".to_string()
+}
+
+fn is_generic_local_model(model: &str) -> bool {
+    let lower = model.trim().to_lowercase();
+    ["qwen", "llama", "mistral", "gemma", "phi", "deepseek"]
+        .iter()
+        .any(|prefix| lower.starts_with(prefix))
+}
+
+/// Ensures the triage model always resolves to `auradecision-v3` (or another explicit
+/// `auradecision-*` model other than `auradecision-v1` / `auradecision-v2`), preventing
+/// fallback to `qwen*`, `llama*`, `mistral*`, `gemma*`, `phi*`, or `deepseek*`.
+pub fn sanitize_triage_model(model: &str) -> String {
+    let trimmed = model.trim();
+    let lower = trimmed.to_lowercase();
+    if trimmed.is_empty()
+        || lower == "auradecision-v1"
+        || lower.starts_with("auradecision-v1:")
+        || lower == "auradecision-v2"
+        || lower.starts_with("auradecision-v2:")
+        || !lower.starts_with("auradecision")
+    {
+        default_triage_model()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// Migrates legacy `ai_settings.triage_model` entries (`auradecision-v1*`, `auradecision-v2*`,
+/// empty, or non-AuraDecision fallback models) to `auradecision-v3` on an open connection.
+pub fn migrate_triage_model_to_v3_on_conn(conn: &rusqlite::Connection) -> Result<usize, String> {
+    conn.execute(
+        "UPDATE ai_settings
+         SET triage_model = 'auradecision-v3'
+         WHERE triage_model IS NULL
+            OR trim(triage_model) = ''
+            OR lower(trim(triage_model)) LIKE 'auradecision-v2%'
+            OR lower(trim(triage_model)) LIKE 'auradecision-v1%'
+            OR lower(trim(triage_model)) NOT LIKE 'auradecision%'",
+        [],
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// Migrates legacy `ai_settings.triage_model` entries (`auradecision-v1*`, `auradecision-v2*`,
+/// empty, or non-AuraDecision fallback models) to `auradecision-v3`.
+pub fn migrate_triage_model_to_v3() -> Result<usize, String> {
+    let conn = open_db()?;
+    migrate_triage_model_to_v3_on_conn(&conn)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AiSettings {
+    pub id: String,
+    pub provider: String,
+    pub endpoint_url: String,
+    pub model_name: String,
+    #[serde(default = "default_triage_model")]
+    pub triage_model: String,
+    pub language: String,
+    pub api_key: String,
+    pub enabled: bool,
+    pub background_daemon: bool,
+}
+
+impl Default for AiSettings {
+    fn default() -> Self {
+        Self {
+            id: "default".to_string(),
+            provider: "ollama".to_string(),
+            endpoint_url: "http://localhost:11434".to_string(),
+            model_name: "auramate-v1".to_string(),
+            triage_model: default_triage_model(),
+            language: "fr".to_string(),
+            api_key: "".to_string(),
+            enabled: true,
+            background_daemon: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiConnectionStatus {
+    pub ok: bool,
+    pub provider: String,
+    pub endpoint_url: String,
+    pub model_name: String,
+    pub latency_ms: u64,
+    pub message: String,
+    pub available_models: Vec<String>,
+}
+
+pub fn get_ai_settings_from_db() -> Result<AiSettings, String> {
+    let conn = open_db()?;
+    let mut stmt = conn
+        .prepare("SELECT id, provider, endpoint_url, model_name, COALESCE(triage_model, 'auradecision-v3'), language, api_key, enabled, background_daemon FROM ai_settings WHERE id = 'default'")
+        .map_err(|e| e.to_string())?;
+
+    let mut row = stmt
+        .query_row([], |r| {
+            Ok(AiSettings {
+                id: r.get(0)?,
+                provider: r.get(1)?,
+                endpoint_url: r.get(2)?,
+                model_name: r.get(3)?,
+                triage_model: r.get(4)?,
+                language: r.get(5)?,
+                api_key: r.get(6)?,
+                enabled: r.get(7)?,
+                background_daemon: r.get(8)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+
+    let lower_provider = row.provider.trim().to_lowercase();
+    if (lower_provider == "ollama" || lower_provider == "auramate" || lower_provider.is_empty())
+        && (row.model_name.trim().is_empty() || is_generic_local_model(&row.model_name))
+    {
+        row.model_name = "auramate-v1".to_string();
+        let _ = conn.execute(
+            "UPDATE ai_settings SET model_name = 'auramate-v1' WHERE id = 'default'",
+            [],
+        );
+    }
+    let sanitized_triage = sanitize_triage_model(&row.triage_model);
+    if sanitized_triage != row.triage_model {
+        row.triage_model = sanitized_triage;
+        let _ = conn.execute(
+            "UPDATE ai_settings SET triage_model = ?1 WHERE id = 'default'",
+            params![row.triage_model],
+        );
+    }
+
+    // Unit tests assert the deterministic offline heuristics; they must never depend
+    // on (or send mail content to) a model that happens to run on the developer machine.
+    #[cfg(test)]
+    let row = {
+        let mut row = row;
+        row.provider = "rules_only".to_string();
+        row
+    };
+    Ok(row)
+}
+
+pub fn save_ai_settings_to_db(settings: &AiSettings) -> Result<(), String> {
+    let conn = open_db()?;
+    let lower_provider = settings.provider.trim().to_lowercase();
+    let effective_model_name = if (lower_provider == "ollama" || lower_provider == "auramate")
+        && (settings.model_name.trim().is_empty() || is_generic_local_model(&settings.model_name))
+    {
+        "auramate-v1".to_string()
+    } else {
+        settings.model_name.clone()
+    };
+    let effective_triage_model = sanitize_triage_model(&settings.triage_model);
+    conn.execute(
+        "INSERT INTO ai_settings (id, provider, endpoint_url, model_name, triage_model, language, api_key, enabled, background_daemon) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) ON CONFLICT(id) DO UPDATE SET provider=excluded.provider, endpoint_url=excluded.endpoint_url, model_name=excluded.model_name, triage_model=excluded.triage_model, language=excluded.language, api_key=excluded.api_key, enabled=excluded.enabled, background_daemon=excluded.background_daemon",
+        params![settings.id, settings.provider, settings.endpoint_url, effective_model_name, effective_triage_model, settings.language, settings.api_key, settings.enabled, settings.background_daemon],
+    ).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AuraDecisionResult {
+    pub tag: String,
+    #[serde(default)]
+    pub deadline: Option<String>,
+}
+
+/// Builds the deterministic Ollama `/api/chat` JSON payload for `auradecision-v3`.
+pub fn build_ollama_decision_payload(model: &str, email_content: &str) -> serde_json::Value {
+    let effective_model = sanitize_triage_model(model);
+    let truncated: String = email_content.chars().take(1200).collect();
+
+    serde_json::json!({
+        "model": effective_model,
+        "messages": [
+            { "role": "user", "content": truncated }
+        ],
+        "stream": false,
+        "format": "json",
+        "options": {
+            "num_ctx": 1024,
+            "num_predict": 48,
+            "temperature": 0.0,
+            "top_p": 0.1,
+            "repeat_penalty": 1.1,
+            "seed": 42
+        }
+    })
+}
+
+/// Calls the local Ollama `/api/chat` endpoint with `format: "json"` for `auradecision-v3`.
+pub async fn call_ollama_decision(
+    endpoint_url: &str,
+    model: &str,
+    email_content: &str,
+) -> Result<AuraDecisionResult, String> {
+    let base = endpoint_url.trim_end_matches('/');
+    let base = if base.is_empty() {
+        "http://localhost:11434"
+    } else {
+        base
+    };
+    let chat_url = format!("{}/api/chat", base);
+    let payload = build_ollama_decision_payload(model, email_content);
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(30))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let resp = client
+        .post(&chat_url)
+        .json(&payload)
+        .send()
+        .await
+        .map_err(|e| format!("Ollama decision request failed: {}", e))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("Ollama decision HTTP {}", resp.status()));
+    }
+
+    let json = resp
+        .json::<serde_json::Value>()
+        .await
+        .map_err(|e| format!("Invalid Ollama JSON wrapper: {}", e))?;
+
+    let content = json["message"]["content"]
+        .as_str()
+        .ok_or_else(|| "Missing message.content in Ollama response".to_string())?;
+
+    let mut parsed: AuraDecisionResult = serde_json::from_str(content)
+        .map_err(|e| format!("Failed to parse AuraDecisionResult: {}", e))?;
+
+    let normalized_tag = parsed.tag.trim().to_lowercase();
+    if !matches!(
+        normalized_tag.as_str(),
+        "newsletter" | "phishing" | "urgent" | "perso"
+    ) {
+        return Err(format!("Invalid auradecision tag: {}", parsed.tag));
+    }
+    parsed.tag = normalized_tag;
+
+    if parsed.tag != "urgent" {
+        parsed.deadline = None;
+    } else {
+        parsed.deadline = parsed
+            .deadline
+            .map(|d| d.trim().to_string())
+            .filter(|d| {
+                !d.is_empty()
+                    && !d.eq_ignore_ascii_case("null")
+                    && !d.eq_ignore_ascii_case("none")
+            });
+    }
+
+    Ok(parsed)
+}
+
+fn normalize_endpoint(endpoint: &str, provider: &str) -> String {
+    let ep = endpoint.trim().trim_end_matches('/');
+    if ep.is_empty() {
+        if provider == "ollama" || provider == "auramate" {
+            "http://localhost:11434".to_string()
+        } else {
+            "http://localhost:8080/v1".to_string()
+        }
+    } else {
+        ep.to_string()
+    }
+}
+
+pub async fn call_llm(
+    settings: &AiSettings,
+    system_prompt: &str,
+    user_prompt: &str,
+    temperature: Option<f32>,
+) -> Result<String, String> {
+    if !settings.enabled {
+        return Err("L'IA est désactivée dans les paramètres".to_string());
+    }
+
+    let provider = settings.provider.to_lowercase();
+    if provider == "rules_only" {
+        return Err("Mode règles strictes uniquement configuré".to_string());
+    }
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(25))
+        .build()
+        .map_err(|e| format!("Erreur initialisation client HTTP: {}", e))?;
+
+    let endpoint = normalize_endpoint(&settings.endpoint_url, &provider);
+    let temp = temperature.unwrap_or(0.2);
+
+    let model = if settings.model_name.trim().is_empty() {
+        "auramate-v1".to_string()
+    } else {
+        settings.model_name.trim().to_string()
+    };
+
+    let is_local_ollama = provider == "ollama"
+        || provider == "auramate"
+        || (provider == "local" && endpoint.contains("11434"));
+
+    if is_local_ollama {
+        // Seul le modèle local auramate-v1 est autorisé pour AuraMate (aucun repli vers qwen/llama/mistral)
+        let mut candidates: Vec<String> = Vec::new();
+        let tags_url = format!("{}/api/tags", endpoint);
+        let mut ollama_reachable = false;
+        if let Ok(tags_resp) = client.get(&tags_url).send().await {
+            if tags_resp.status().is_success() {
+                ollama_reachable = true;
+                if let Ok(tags_json) = tags_resp.json::<serde_json::Value>().await {
+                    if let Some(models) = tags_json["models"].as_array() {
+                        for m in models {
+                            if let Some(name) = m["name"].as_str() {
+                                if name.starts_with("auramate-v1") {
+                                    candidates.push(name.to_string());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if ollama_reachable && candidates.is_empty() {
+            return Err("Le modèle local AuraMate (auramate-v1) n'est pas installé dans Ollama. Installez-le depuis Paramètres → Aura IA ou sélectionnez un fournisseur externe.".to_string());
+        }
+        if candidates.is_empty() {
+            candidates.push("auramate-v1".to_string());
+        }
+
+        let bounded_system: String = system_prompt.chars().take(2000).collect();
+        let bounded_user: String = user_prompt.chars().take(4000).collect();
+
+        for candidate in candidates {
+            // Try Ollama native /api/chat
+            let chat_url = format!("{}/api/chat", endpoint);
+            let payload = serde_json::json!({
+                "model": candidate,
+                "messages": [
+                    { "role": "system", "content": bounded_system },
+                    { "role": "user", "content": bounded_user }
+                ],
+                "stream": false,
+                "options": {
+                    "num_ctx": 2048,
+                    "num_predict": 384,
+                    "temperature": temp
+                }
+            });
+
+            if let Ok(resp) = client.post(&chat_url).json(&payload).send().await {
+                if resp.status().is_success() {
+                    if let Ok(json) = resp.json::<serde_json::Value>().await {
+                        if let Some(content) = json["message"]["content"].as_str() {
+                            return Ok(content.to_string());
+                        }
+                    }
+                }
+            }
+
+            // Fallback to /api/generate on auramate-v1 only
+            let gen_url = format!("{}/api/generate", endpoint);
+            let gen_payload = serde_json::json!({
+                "model": candidate,
+                "prompt": format!("{}\n\n{}", bounded_system, bounded_user),
+                "stream": false,
+                "options": {
+                    "num_ctx": 2048,
+                    "num_predict": 384,
+                    "temperature": temp
+                }
+            });
+
+            if let Ok(resp) = client.post(&gen_url).json(&gen_payload).send().await {
+                if resp.status().is_success() {
+                    if let Ok(json) = resp.json::<serde_json::Value>().await {
+                        if let Some(response) = json["response"].as_str() {
+                            return Ok(response.to_string());
+                        }
+                    }
+                }
+            }
+        }
+
+        return Err("Impossible de joindre AuraMate (auramate-v1) sur Ollama. Vérifiez qu'Ollama est démarré ou configurez un fournisseur externe.".to_string());
+    }
+
+    // OpenAI compatible endpoint (/v1/chat/completions or /chat/completions)
+    let completions_url = if endpoint.ends_with("/v1") {
+        format!("{}/chat/completions", endpoint)
+    } else if endpoint.ends_with("/chat/completions") {
+        endpoint.clone()
+    } else {
+        format!("{}/v1/chat/completions", endpoint)
+    };
+
+    let mut req = client.post(&completions_url).json(&serde_json::json!({
+        "model": model,
+        "messages": [
+            { "role": "system", "content": system_prompt },
+            { "role": "user", "content": user_prompt }
+        ],
+        "temperature": temp,
+        "stream": false
+    }));
+
+    if !settings.api_key.trim().is_empty() {
+        req = req.header(
+            "Authorization",
+            format!("Bearer {}", settings.api_key.trim()),
+        );
+    }
+
+    let resp = req.send().await.map_err(|e| {
+        format!(
+            "Erreur connexion fournisseur IA ({}): {}",
+            completions_url, e
+        )
+    })?;
+
+    if !resp.status().is_success() {
+        let err_text = resp.text().await.unwrap_or_default();
+        return Err(format!("Le serveur IA a retourné une erreur: {}", err_text));
+    }
+
+    let json: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+    if let Some(content) = json["choices"][0]["message"]["content"].as_str() {
+        return Ok(content.to_string());
+    }
+
+    Err("Réponse du modèle IA invalide ou vide".to_string())
+}
+
+pub async fn test_ai_connection(
+    settings_opt: Option<AiSettings>,
+) -> Result<AiConnectionStatus, String> {
+    let settings = match settings_opt {
+        Some(s) => s,
+        None => get_ai_settings_from_db().unwrap_or_default(),
+    };
+
+    let provider = settings.provider.to_lowercase();
+    let endpoint = normalize_endpoint(&settings.endpoint_url, &provider);
+    let start = Instant::now();
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(6))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let mut available_models = Vec::new();
+
+    if provider == "ollama" {
+        let tags_url = format!("{}/api/tags", endpoint);
+        match client.get(&tags_url).send().await {
+            Ok(resp) => {
+                if resp.status().is_success() {
+                    if let Ok(json) = resp.json::<serde_json::Value>().await {
+                        if let Some(models) = json["models"].as_array() {
+                            for m in models {
+                                if let Some(name) = m["name"].as_str() {
+                                    available_models.push(name.to_string());
+                                }
+                            }
+                        }
+                    }
+                    let latency = start.elapsed().as_millis() as u64;
+                    return Ok(AiConnectionStatus {
+                        ok: true,
+                        provider: settings.provider,
+                        endpoint_url: endpoint,
+                        model_name: settings.model_name,
+                        latency_ms: latency,
+                        message: format!(
+                            "Connecté à Ollama ({} modèle(s) détecté(s))",
+                            available_models.len()
+                        ),
+                        available_models,
+                    });
+                }
+            }
+            Err(e) => {
+                return Ok(AiConnectionStatus {
+                    ok: false,
+                    provider: settings.provider,
+                    endpoint_url: endpoint,
+                    model_name: settings.model_name,
+                    latency_ms: start.elapsed().as_millis() as u64,
+                    message: format!("Impossible de joindre Ollama: {}", e),
+                    available_models: vec![],
+                });
+            }
+        }
+    }
+
+    // Generic OpenAI-compatible test
+    let models_url = if endpoint.ends_with("/v1") {
+        format!("{}/models", endpoint)
+    } else {
+        format!("{}/v1/models", endpoint)
+    };
+
+    let mut req = client.get(&models_url);
+    if !settings.api_key.trim().is_empty() {
+        req = req.header(
+            "Authorization",
+            format!("Bearer {}", settings.api_key.trim()),
+        );
+    }
+
+    match req.send().await {
+        Ok(resp) => {
+            let latency = start.elapsed().as_millis() as u64;
+            if resp.status().is_success() {
+                if let Ok(json) = resp.json::<serde_json::Value>().await {
+                    if let Some(data) = json["data"].as_array() {
+                        for m in data {
+                            if let Some(id) = m["id"].as_str() {
+                                available_models.push(id.to_string());
+                            }
+                        }
+                    }
+                }
+                Ok(AiConnectionStatus {
+                    ok: true,
+                    provider: settings.provider,
+                    endpoint_url: endpoint,
+                    model_name: settings.model_name,
+                    latency_ms: latency,
+                    message: "Fournisseur IA joignable avec succès".to_string(),
+                    available_models,
+                })
+            } else {
+                Ok(AiConnectionStatus {
+                    ok: false,
+                    provider: settings.provider,
+                    endpoint_url: endpoint,
+                    model_name: settings.model_name,
+                    latency_ms: latency,
+                    message: format!("Erreur HTTP {}", resp.status()),
+                    available_models: vec![],
+                })
+            }
+        }
+        Err(e) => Ok(AiConnectionStatus {
+            ok: false,
+            provider: settings.provider,
+            endpoint_url: endpoint,
+            model_name: settings.model_name,
+            latency_ms: start.elapsed().as_millis() as u64,
+            message: format!("Serveur inaccessible : {}", e),
+            available_models: vec![],
+        }),
+    }
+}
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::Emitter;
+
+static AURAMATE_CANCEL_FLAG: AtomicBool = AtomicBool::new(false);
+
+const DEFAULT_AURAMATE_GGUF_URL: &str =
+    "https://huggingface.co/Owsil/auramate-v1-gguf/resolve/main/auramate-v1-Q4_K_M.gguf";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuraMateStatus {
+    pub installed: bool,
+    pub ollama_available: bool,
+    pub model_name: String,
+    pub gguf_path: Option<String>,
+    pub gguf_size_bytes: Option<u64>,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuraMateProgressPayload {
+    pub percent: f64,
+    pub downloaded_mb: f64,
+    pub total_mb: f64,
+    pub status: String,
+}
+
+fn auramate_models_dir() -> std::path::PathBuf {
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".local/share")))
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+    base.join("auramail").join("models")
+}
+
+#[tauri::command]
+pub async fn check_auramate_status() -> Result<AuraMateStatus, String> {
+    let dir = auramate_models_dir();
+    let gguf_path = dir.join("auramate-v1-Q4_K_M.gguf");
+    let gguf_exists = gguf_path.exists();
+    let gguf_size = std::fs::metadata(&gguf_path).ok().map(|m| m.len());
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(3))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let mut ollama_available = false;
+    let mut ollama_has_model = false;
+    if let Ok(resp) = client.get("http://localhost:11434/api/tags").send().await {
+        if resp.status().is_success() {
+            ollama_available = true;
+            if let Ok(json) = resp.json::<serde_json::Value>().await {
+                if let Some(models) = json.get("models").and_then(|m| m.as_array()) {
+                    ollama_has_model = models.iter().any(|m| {
+                        m.get("name")
+                            .and_then(|n| n.as_str())
+                            .map(|s| s.starts_with("auramate-v1"))
+                            .unwrap_or(false)
+                    });
+                }
+            }
+        }
+    }
+
+    let installed = ollama_has_model || gguf_exists;
+    let message = if ollama_has_model {
+        "AuraMate (auramate-v1) prêt dans Ollama.".to_string()
+    } else if gguf_exists {
+        "Fichier GGUF présent localement (en attente d'import Ollama).".to_string()
+    } else if !ollama_available {
+        "Ollama non détecté sur localhost:11434. Téléchargement optionnel disponible.".to_string()
+    } else {
+        "AuraMate non installé (optionnel · ~1,1 Go).".to_string()
+    };
+
+    Ok(AuraMateStatus {
+        installed,
+        ollama_available,
+        model_name: "auramate-v1".to_string(),
+        gguf_path: if gguf_exists {
+            Some(gguf_path.to_string_lossy().to_string())
+        } else {
+            None
+        },
+        gguf_size_bytes: gguf_size,
+        message,
+    })
+}
+
+#[tauri::command]
+pub async fn cancel_auramate_install() -> Result<(), String> {
+    AURAMATE_CANCEL_FLAG.store(true, Ordering::SeqCst);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn install_auramate_model(
+    app: tauri::AppHandle,
+    url: Option<String>,
+) -> Result<AuraMateStatus, String> {
+    use tokio::io::AsyncWriteExt;
+
+    AURAMATE_CANCEL_FLAG.store(false, Ordering::SeqCst);
+    let download_url = url
+        .as_deref()
+        .map(|u| u.trim().to_string())
+        .filter(|u| !u.is_empty())
+        .unwrap_or_else(|| DEFAULT_AURAMATE_GGUF_URL.to_string());
+
+    let dir = auramate_models_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Création dossier modèles impossible: {e}"))?;
+    let gguf_path = dir.join("auramate-v1-Q4_K_M.gguf");
+    let tmp_path = dir.join("auramate-v1-Q4_K_M.gguf.part");
+
+    // Si aucun URL explicite n'est fourni et que le GGUF entraîné est déjà présent localement, l'utiliser directement.
+    let local_dist_gguf = std::path::PathBuf::from("ml/auramate/dist/auramate-v1-Q4_K_M.gguf");
+    let parent_dist_gguf = std::path::PathBuf::from("../ml/auramate/dist/auramate-v1-Q4_K_M.gguf");
+    let has_custom_url = url.as_deref().map(|u| !u.trim().is_empty()).unwrap_or(false);
+
+    if !has_custom_url && !gguf_path.exists() {
+        let source = if local_dist_gguf.exists() {
+            Some(local_dist_gguf)
+        } else if parent_dist_gguf.exists() {
+            Some(parent_dist_gguf)
+        } else {
+            None
+        };
+        if let Some(src) = source {
+            let _ = app.emit(
+                "auramate-download-progress",
+                AuraMateProgressPayload {
+                    percent: 50.0,
+                    downloaded_mb: 470.0,
+                    total_mb: 941.0,
+                    status: "Copie du modèle local AuraMate…".to_string(),
+                },
+            );
+            tokio::fs::copy(&src, &gguf_path)
+                .await
+                .map_err(|e| format!("Copie du GGUF local impossible: {e}"))?;
+        }
+    }
+
+    if !gguf_path.exists() {
+        let _ = app.emit(
+            "auramate-download-progress",
+            AuraMateProgressPayload {
+                percent: 0.0,
+                downloaded_mb: 0.0,
+                total_mb: 941.0,
+                status: "Connexion au serveur de téléchargement…".to_string(),
+            },
+        );
+
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(3600))
+            .build()
+            .map_err(|e| e.to_string())?;
+
+        let mut resp = client
+            .get(&download_url)
+            .send()
+            .await
+            .map_err(|e| format!("Erreur réseau: {e}"))?;
+
+        if !resp.status().is_success() {
+            return Err(format!(
+                "Téléchargement impossible (HTTP {}): {}",
+                resp.status(),
+                download_url
+            ));
+        }
+
+        let total_bytes = resp.content_length().unwrap_or(986_000_000);
+        let total_mb = total_bytes as f64 / (1024.0 * 1024.0);
+        let mut downloaded: u64 = 0;
+
+        let mut file = tokio::fs::File::create(&tmp_path)
+            .await
+            .map_err(|e| format!("Impossible de créer le fichier temporaire: {e}"))?;
+
+        let mut last_emit = Instant::now();
+        while let Some(chunk) = resp.chunk().await.map_err(|e| format!("Erreur lecture flux: {e}"))? {
+            if AURAMATE_CANCEL_FLAG.load(Ordering::SeqCst) {
+                let _ = tokio::fs::remove_file(&tmp_path).await;
+                let _ = app.emit(
+                    "auramate-download-progress",
+                    AuraMateProgressPayload {
+                        percent: 0.0,
+                        downloaded_mb: 0.0,
+                        total_mb,
+                        status: "Téléchargement annulé.".to_string(),
+                    },
+                );
+                return Err("Téléchargement annulé par l'utilisateur.".to_string());
+            }
+            file.write_all(&chunk)
+                .await
+                .map_err(|e| format!("Erreur écriture disque: {e}"))?;
+            downloaded += chunk.len() as u64;
+
+            if last_emit.elapsed() >= Duration::from_millis(250) {
+                let pct = ((downloaded as f64 / total_bytes as f64) * 100.0).min(99.5);
+                let _ = app.emit(
+                    "auramate-download-progress",
+                    AuraMateProgressPayload {
+                        percent: pct,
+                        downloaded_mb: downloaded as f64 / (1024.0 * 1024.0),
+                        total_mb,
+                        status: format!("Téléchargement d'AuraMate… {:.1}%", pct),
+                    },
+                );
+                last_emit = Instant::now();
+            }
+        }
+
+        file.flush().await.map_err(|e| e.to_string())?;
+        drop(file);
+        tokio::fs::rename(&tmp_path, &gguf_path)
+            .await
+            .map_err(|e| format!("Impossible de finaliser le fichier GGUF: {e}"))?;
+    }
+
+    let final_mb = std::fs::metadata(&gguf_path)
+        .map(|m| m.len() as f64 / (1024.0 * 1024.0))
+        .unwrap_or(941.0);
+
+    let _ = app.emit(
+        "auramate-download-progress",
+        AuraMateProgressPayload {
+            percent: 99.5,
+            downloaded_mb: final_mb,
+            total_mb: final_mb,
+            status: "Création du modèle auramate-v1 dans Ollama…".to_string(),
+        },
+    );
+
+    let modelfile_path = dir.join("Modelfile");
+    let modelfile_content = format!(
+        "FROM {}\nPARAMETER num_ctx 2048\nPARAMETER temperature 0.3\nPARAMETER top_p 0.9\nSYSTEM \"Tu es AuraMate, l'assistant IA local d'AuraMail.\"\n",
+        gguf_path.to_string_lossy()
+    );
+    std::fs::write(&modelfile_path, modelfile_content)
+        .map_err(|e| format!("Erreur écriture Modelfile: {e}"))?;
+
+    let output = std::process::Command::new("ollama")
+        .args(["create", "auramate-v1", "-f"])
+        .arg(&modelfile_path)
+        .output();
+
+    if let Ok(out) = output {
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            return Err(format!("Échec `ollama create auramate-v1`: {stderr}"));
+        }
+    }
+
+    let mut active_settings = get_ai_settings_from_db().unwrap_or_default();
+    active_settings.provider = "ollama".to_string();
+    active_settings.endpoint_url = "http://localhost:11434".to_string();
+    active_settings.model_name = "auramate-v1".to_string();
+    active_settings.enabled = true;
+    let _ = save_ai_settings_to_db(&active_settings);
+
+    let _ = app.emit(
+        "auramate-download-progress",
+        AuraMateProgressPayload {
+            percent: 100.0,
+            downloaded_mb: final_mb,
+            total_mb: final_mb,
+            status: "AuraMate installé et prêt !".to_string(),
+        },
+    );
+
+    check_auramate_status().await
+}
+
+#[tauri::command]
+pub async fn remove_auramate_model() -> Result<AuraMateStatus, String> {
+    let _ = std::process::Command::new("ollama")
+        .args(["rm", "auramate-v1"])
+        .output();
+
+    let dir = auramate_models_dir();
+    let _ = std::fs::remove_file(dir.join("auramate-v1-Q4_K_M.gguf"));
+    let _ = std::fs::remove_file(dir.join("auramate-v1-Q4_K_M.gguf.part"));
+    let _ = std::fs::remove_file(dir.join("Modelfile"));
+
+    check_auramate_status().await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_ai_settings_default_and_serialization() {
+        let default_settings = AiSettings::default();
+        assert_eq!(default_settings.provider, "ollama");
+        assert_eq!(default_settings.endpoint_url, "http://localhost:11434");
+        assert_eq!(default_settings.triage_model, "auradecision-v3");
+        assert!(default_settings.enabled);
+
+        let json = serde_json::to_string(&default_settings).unwrap();
+        let deserialized: AiSettings = serde_json::from_str(&json).unwrap();
+        assert_eq!(deserialized, default_settings);
+    }
+
+    #[test]
+    fn test_sanitize_triage_model() {
+        assert_eq!(sanitize_triage_model(""), "auradecision-v3");
+        assert_eq!(sanitize_triage_model("auradecision-v1"), "auradecision-v3");
+        assert_eq!(
+            sanitize_triage_model("auradecision-v1:latest"),
+            "auradecision-v3"
+        );
+        assert_eq!(sanitize_triage_model("auradecision-v2"), "auradecision-v3");
+        assert_eq!(
+            sanitize_triage_model("auradecision-v2:latest"),
+            "auradecision-v3"
+        );
+        assert_eq!(sanitize_triage_model("qwen2.5:3b"), "auradecision-v3");
+        assert_eq!(sanitize_triage_model("llama3.2"), "auradecision-v3");
+        assert_eq!(sanitize_triage_model("mistral"), "auradecision-v3");
+        assert_eq!(sanitize_triage_model("gemma2"), "auradecision-v3");
+        assert_eq!(sanitize_triage_model("auradecision-v3"), "auradecision-v3");
+    }
+
+    #[test]
+    fn test_build_ollama_decision_payload_options() {
+        let payload = build_ollama_decision_payload("auradecision-v2", "Date du jour : 2026-11-21");
+        assert_eq!(payload["model"], "auradecision-v3");
+        assert_eq!(payload["stream"], false);
+        assert_eq!(payload["format"], "json");
+        assert_eq!(payload["options"]["num_ctx"], 1024);
+        assert_eq!(payload["options"]["num_predict"], 48);
+        assert_eq!(payload["options"]["temperature"], 0.0);
+        assert_eq!(payload["options"]["top_p"], 0.1);
+        assert_eq!(payload["options"]["repeat_penalty"], 1.1);
+        assert_eq!(payload["options"]["seed"], 42);
+
+        let fallback_payload = build_ollama_decision_payload("qwen2.5:3b", "Test");
+        assert_eq!(fallback_payload["model"], "auradecision-v3");
+    }
+
+    #[test]
+    fn test_migrate_triage_model_to_v3_on_conn() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            r#"
+            CREATE TABLE ai_settings (
+                id TEXT PRIMARY KEY,
+                triage_model TEXT
+            );
+            INSERT INTO ai_settings (id, triage_model) VALUES
+                ('r1', 'auradecision-v2'),
+                ('r2', 'auradecision-v2:latest'),
+                ('r3', 'qwen2.5:3b'),
+                ('r4', 'llama3.2'),
+                ('r5', ''),
+                ('r6', NULL),
+                ('r7', 'auradecision-v3');
+            "#,
+        )
+        .unwrap();
+
+        let updated = migrate_triage_model_to_v3_on_conn(&conn).unwrap();
+        assert_eq!(updated, 6);
+
+        let mut stmt = conn
+            .prepare("SELECT id, triage_model FROM ai_settings ORDER BY id")
+            .unwrap();
+        let rows: Vec<(String, String)> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        for (id, model) in rows {
+            assert_eq!(model, "auradecision-v3", "Row {id} was not migrated");
+        }
+    }
+
+    #[test]
+    fn test_normalize_endpoint() {
+        assert_eq!(normalize_endpoint("", "ollama"), "http://localhost:11434");
+        assert_eq!(
+            normalize_endpoint("http://localhost:11434/", "ollama"),
+            "http://localhost:11434"
+        );
+        assert_eq!(
+            normalize_endpoint("http://example.com/v1/", "openai_compatible"),
+            "http://example.com/v1"
+        );
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn test_auradecision_live() {
+        let email = "Date du jour : 2026-11-20\nDate de réception : 2026-11-20\nExpéditeur : direction@entreprise.fr\nObjet : URGENT : Validation du budget Q4 avant vendredi\nContenu : Bonjour, merci de valider impérativement le budget Q4 avant le 2026-11-20 à 17h00. C'est bloquant pour la clôture.";
+        let res = call_ollama_decision("http://localhost:11434", "auradecision-v3", email)
+            .await
+            .expect("call_ollama_decision failed");
+        println!("AuraDecisionResult: {:?}", res);
+        assert!(
+            ["newsletter", "phishing", "urgent", "perso"].contains(&res.tag.as_str()),
+            "Unexpected tag: {}",
+            res.tag
+        );
+    }
+}

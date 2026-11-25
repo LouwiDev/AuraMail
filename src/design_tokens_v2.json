@@ -1,0 +1,115 @@
+{
+  "theme": "AuraMail Light Zen (Figma Make Refonte)",
+  "colors": {
+    "bg_window": "#EBECEF",
+    "bg_sidebar": "#F3F4F6",
+    "bg_main": "#FAFAFB",
+    "bg_card": "#FFFFFF",
+    "border": "#E5E7EB",
+    "primary": "#635BFF",
+    "primary_hover": "#5046E5",
+    "primary_gradient": "linear-gradient(135deg, #635BFF 0%, #7C3AED 100%)",
+    "text_primary": "#111827",
+    "text_secondary": "#6B7280",
+    "text_muted": "#9CA3AF",
+    "badge_bg": "#EDE9FE",
+    "badge_text": "#6D28D9",
+    "status_online": "#10B981"
+  },
+  "tags": {
+    "aura_studio": {
+      "color": "#6366F1",
+      "label": "Aura Studio"
+    },
+    "personnel": {
+      "color": "#F59E0B",
+      "label": "Personnel"
+    },
+    "newsletters": {
+      "color": "#10B981",
+      "label": "Newsletters"
+    }
+  },
+  "typography": {
+    "fontFamily": "Inter, -apple-system, BlinkMacSystemFont, sans-serif",
+    "hero_heading": {
+      "size": "32px",
+      "weight": "700"
+    },
+    "title": {
+      "size": "18px",
+      "weight": "600"
+    },
+    "body": {
+      "size": "14px",
+      "weight": "400"
+    },
+    "caption": {
+      "size": "12px",
+      "weight": "400"
+    }
+  },
+  "components": {
+    "sidebar": {
+      "width": 260,
+      "profile_header": {
+        "user": "No\u00e9 Bernard",
+        "email": "noe@aurastudio.fr"
+      },
+      "btn_compose": {
+        "label": "Nouveau message",
+        "shortcut": "\u2318 N",
+        "bg": "#5B50E5"
+      },
+      "nav_items": [
+        "Accueil",
+        "Bo\u00eete de r\u00e9ception",
+        "\u00c9ch\u00e9ances",
+        "Calendrier",
+        "Triage IA",
+        "Favoris",
+        "En attente",
+        "Envoy\u00e9s",
+        "Brouillons",
+        "Corbeille"
+      ],
+      "storage_bar": {
+        "used": "3.2 Go",
+        "total": "15 Go",
+        "ratio": 0.213
+      },
+      "bottom_actions": [
+        "Param\u00e8tres",
+        "Contacts"
+      ]
+    },
+    "topbar": {
+      "search_placeholder": "Rechercher dans vos messages",
+      "search_shortcut": "\u2318 K",
+      "toggle_ai": {
+        "label": "Aura IA",
+        "active": true
+      },
+      "status": {
+        "text": "Synchronis\u00e9",
+        "indicator": "green"
+      }
+    },
+    "hero_welcome": {
+      "heading": "vous avez re\u00e7u 12 nouveaux mails.",
+      "btn_primary": {
+        "label": "Me faire le topo",
+        "icon": "sparkles"
+      },
+      "btn_secondary": {
+        "label": "Ouvrir la bo\u00eete",
+        "icon": "chevron_right"
+      },
+      "insight_card": {
+        "title": "AURA A ANALYS\u00c9 VOS NOUVEAUX MESSAGES",
+        "subtitle": "Parmi ces mails, 3 semblent avoir une \u00e9ch\u00e9ance.",
+        "action": "Voir les mails"
+      }
+    }
+  }
+}

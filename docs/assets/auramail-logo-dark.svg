@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="256" height="256">
+  <!-- Fond arrondi -->
+  <rect width="1000" height="1000" rx="195" fill="#202124" />
+
+  <!-- Icône blanche -->
+  <g fill="#FFFFFF">
+    <!-- Jambe gauche du A -->
+    <polygon points="376,200 210,864 420,864 470,594" />
+
+    <!-- Jambe supérieure droite du A -->
+    <polygon points="412,134 625,134 732,606 522,606" />
+
+    <!-- Rabat supérieur de l'enveloppe -->
+    <polygon points="520,658 734,658 621,716" />
+
+    <!-- Corps de l'enveloppe -->
+    <polygon points="505,664 621,731 745,664 779,812 479,812" />
+
+    <!-- Barre inférieure droite -->
+    <polygon points="577,839 785,839 791,864 582,864" />
+  </g>
+</svg>

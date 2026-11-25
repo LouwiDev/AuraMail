@@ -1,0 +1,65 @@
+# Node & Vite
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Google OAuth Desktop client configuration stays local and is never committed.
+/client_secret_*.apps.googleusercontent.com.json
+
+# Rust & Tauri
+src-tauri/target/
+src-tauri/gen/
+src-tauri/.auramail_data/
+src-tauri/.auramail_data_test/
+/target/
+/icons/
+/scripts/
+*.db
+*.db-journal
+*.db-wal
+
+# Logs & OS
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# Previews, tests probes & temporary design artifacts
+.preview-*.png
+.audit-*.png
+.artboard-*.png
+tmp_probe.py
+patch_*.py
+/exports_page2/
+/figcraft_batches/
+Animation.pdf
+/.vite/
+*.tsbuildinfo
+.remember/
+.freebuff/
+.superpowers/
+
+# Protections
+!public/icons/
+!src-tauri/src/gmail.rs
+!/scripts/build-aur.sh
+
+# Local VM & internal agent/planning artifacts
+OSX-KVM/
+.agents/
+.planning/
+graphify-out/
+.goose/
+.geminiignore
+
+# Temporary artifacts & replicas
+replica/
+brag-output/
+
+
+# ML local (venv & modèles exportés)
+ml/**/.venv/
+ml/**/dist/
+*.gguf

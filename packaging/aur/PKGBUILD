@@ -1,0 +1,52 @@
+# Maintainer: LouwiDev <https://github.com/LouwiDev/AuraMail>
+pkgname=auramail
+pkgver=0.2.0
+pkgrel=1
+pkgdesc="Intelligent, private, and calm desktop email client built with Tauri and React"
+arch=('x86_64')
+url="https://github.com/LouwiDev/AuraMail"
+license=('MIT')
+depends=(
+  'webkit2gtk-4.1'
+  'gtk3'
+  'libayatana-appindicator'
+  'openssl'
+  'libsecret'
+)
+makedepends=(
+  'rust'
+  'cargo'
+  'nodejs'
+  'npm'
+  'pkgconf'
+)
+options=('!lto')
+source=(
+  "${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz"
+  "auramail.desktop"
+)
+sha256sums=(
+  'SKIP'
+  'SKIP'
+)
+
+prepare() {
+  cd "${srcdir}/AuraMail-${pkgver}"
+  npm ci
+  cargo fetch --locked --manifest-path src-tauri/Cargo.toml
+}
+
+build() {
+  cd "${srcdir}/AuraMail-${pkgver}"
+  npm run build
+  cargo build --release --locked --manifest-path src-tauri/Cargo.toml --bin auramail
+}
+
+package() {
+  cd "${srcdir}/AuraMail-${pkgver}"
+  install -Dm755 "src-tauri/target/release/auramail" "${pkgdir}/usr/bin/auramail"
+  install -Dm644 "${srcdir}/auramail.desktop" "${pkgdir}/usr/share/applications/auramail.desktop"
+  install -Dm644 "src-tauri/icons/light/32x32.png" "${pkgdir}/usr/share/icons/hicolor/32x32/apps/auramail.png"
+  install -Dm644 "src-tauri/icons/light/128x128.png" "${pkgdir}/usr/share/icons/hicolor/128x128/apps/auramail.png"
+  install -Dm644 "src-tauri/icons/light/128x128@2x.png" "${pkgdir}/usr/share/icons/hicolor/256x256/apps/auramail.png"
+}

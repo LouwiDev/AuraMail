@@ -1,0 +1,2 @@
+# Google OAuth desktop credentials are local build input only.
+/client_secret_*.apps.googleusercontent.com.json

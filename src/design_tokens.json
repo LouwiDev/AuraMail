@@ -1,0 +1,57 @@
+{
+  "palette": {
+    "zen-bg": "#F8FAFC",
+    "zen-surface": "#FFFFFF",
+    "zen-secondary": "#F1F5F9",
+    "zen-border": "#E2E8F0",
+    "zen-muted": "#64748B",
+    "zen-text": "#0F172A",
+    "aurora-purple": "#8B5CF6",
+    "aurora-violet": "#A855F7",
+    "aurora-indigo": "#6366F1",
+    "aurora-cyan": "#0EA5E9",
+    "aurora-rose": "#EC4899",
+    "aurora-orange": "#F97316"
+  },
+  "typography": {
+    "fontFamily": "Inter, system-ui, sans-serif",
+    "display": {
+      "size": "28px",
+      "weight": "bold"
+    },
+    "h2": {
+      "size": "20px",
+      "weight": "600"
+    },
+    "h3": {
+      "size": "16px",
+      "weight": "500"
+    },
+    "body": {
+      "size": "14px",
+      "weight": "400"
+    },
+    "caption": {
+      "size": "12px",
+      "weight": "400"
+    },
+    "mono": {
+      "size": "12px",
+      "fontFamily": "monospace"
+    }
+  },
+  "layout": {
+    "totalWidth": 1440,
+    "totalHeight": 900,
+    "sidebarWidth": 240,
+    "mailListWidth": 420,
+    "readerWidth": 780
+  },
+  "badges": {
+    "urgent": "#EC4899",
+    "factures": "#0EA5E9",
+    "newsletters": "#8B5CF6",
+    "dev": "#6366F1",
+    "personnel": "#F97316"
+  }
+}

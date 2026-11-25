@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Politique de confidentialité — AuraMail</title>
+  <meta name="description" content="Politique de confidentialité d'AuraMail : stockage 100 % local, conformité Google API Services User Data Policy (Limited Use) et Microsoft Entra ID." />
+  <link rel="icon" type="image/png" href="assets/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Manrope:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a href="index.html" class="brand">
+        <img src="assets/auramail-logo.svg" alt="Logo AuraMail" width="30" height="30" />
+        <span>AuraMail</span>
+      </a>
+      <nav class="nav-links" aria-label="Navigation principale">
+        <a href="index.html#fonctionnalites">Fonctionnalités</a>
+        <a href="index.html#confidentialite">Confidentialité locale</a>
+        <a href="index.html#telecharger">Télécharger</a>
+      </nav>
+      <a class="nav-cta" href="https://github.com/LouwiDev/AuraMail" target="_blank" rel="noopener noreferrer">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+        </svg>
+        <span>Voir sur GitHub</span>
+      </a>
+    </div>
+  </header>
+
+  <main class="legal-wrap">
+    <div class="container">
+      <article class="legal-card">
+        <header class="legal-header">
+          <span class="eyebrow">Confidentialité &amp; OAuth</span>
+          <h1>Politique de confidentialité</h1>
+          <p class="legal-meta">Dernière mise à jour : 22 novembre 2026 · Application de bureau AuraMail</p>
+        </header>
+
+        <nav class="legal-toc" aria-label="Sommaire">
+          <strong>Sommaire</strong>
+          <ol>
+            <li><a href="#principe">Principe 100 % local</a></li>
+            <li><a href="#donnees">Données accédées &amp; scopes</a></li>
+            <li><a href="#usage">Finalité et traitement local</a></li>
+            <li><a href="#google-limited-use">Google API — Limited Use</a></li>
+            <li><a href="#microsoft">Microsoft Entra ID &amp; Graph</a></li>
+            <li><a href="#securite">Sécurité &amp; anti-tracking</a></li>
+            <li><a href="#conservation">Conservation &amp; révocation</a></li>
+            <li><a href="#contact">Droits &amp; contact</a></li>
+          </ol>
+        </nav>
+
+        <div class="legal-body">
+          <h2 id="principe">1. Éditeur et principe 100 % local</h2>
+          <p>
+            <strong>AuraMail</strong> est une application de bureau open-source développée par Louwi (LouwiDev)
+            (<a href="https://github.com/LouwiDev/AuraMail" target="_blank" rel="noopener noreferrer">dépôt GitHub</a>).
+            AuraMail fonctionne exclusivement sur votre ordinateur : l'application communique directement avec vos fournisseurs de messagerie
+            (Google Gmail, Microsoft Outlook / Microsoft 365 ou serveurs IMAP/SMTP), sans aucun serveur intermédiaire exploité par AuraMail.
+          </p>
+          <p>
+            Nous ne collectons, ne stockons sur aucun serveur distant, ne vendons ni ne partageons aucune donnée personnelle ou contenu de messagerie.
+          </p>
+
+          <h2 id="donnees">2. Données accédées et autorisations (scopes)</h2>
+          <p>
+            Selon les comptes que vous connectez et les fonctionnalités que vous activez, AuraMail accède localement aux éléments suivants :
+          </p>
+          <ul>
+            <li><strong>Informations de profil :</strong> adresse e-mail et nom d'affichage (ex. scopes <code>openid</code>, <code>email</code>, <code>profile</code> ou <code>User.Read</code>).</li>
+            <li><strong>Messages et pièces jointes :</strong> e-mails, en-têtes, dossiers/libellés, contacts associés et pièces jointes nécessaires à la lecture, la recherche, l'organisation et l'envoi (ex. scopes Gmail lecture/modification/envoi ou Microsoft Graph <code>Mail.ReadWrite</code>, <code>Mail.Send</code>, <code>offline_access</code>).</li>
+            <li><strong>Échéances et calendrier :</strong> dates et rappels extraits localement de vos messages lorsque la fonctionnalité est utilisée.</li>
+            <li><strong>Jetons OAuth2 :</strong> jetons d'accès et de rafraîchissement stockés exclusivement sur votre appareil (trousseau système ou stockage local de l'application).</li>
+          </ul>
+
+          <h2 id="usage">3. Finalité et traitement strictement local</h2>
+          <p>
+            Les données récupérées auprès de votre fournisseur servent uniquement à vous afficher vos e-mails, assurer l'indexation plein texte locale
+            (base SQLite / FTS5 sur votre disque), exécuter les règles de triage et envoyer les messages que vous rédigez.
+          </p>
+          <p>
+            Le triage intelligent optionnel (incluant le modèle local <code>auradecision-v3</code>) s'exécute intégralement sur votre machine.
+            Vos e-mails ne sont jamais utilisés pour entraîner des modèles d'intelligence artificielle ni transmis à des tiers à des fins publicitaires ou analytiques.
+          </p>
+
+          <h2 id="google-limited-use">4. Google API Services User Data Policy — Limited Use</h2>
+          <div class="legal-callout">
+            L'utilisation et le transfert vers toute autre application des informations reçues des API Google par AuraMail respecteront la
+            <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>,
+            y compris les exigences d'utilisation limitée (<em>Limited Use</em>).
+          </div>
+          <p>En particulier, concernant les données issues des API Google :</p>
+          <ul>
+            <li>AuraMail n'utilise ces données que pour fournir ou améliorer les fonctionnalités visibles par l'utilisateur dans l'application locale.</li>
+            <li>AuraMail ne transfère ces données à aucun tiers (aucun serveur AuraMail n'existe), sauf si cela est strictement nécessaire pour fournir la fonctionnalité demandée par l'utilisateur, pour des raisons de sécurité ou pour se conformer à la loi.</li>
+            <li>AuraMail n'utilise pas les données Gmail à des fins de publicité ciblée ou de courtage de données.</li>
+            <li>Aucun être humain n'a accès à vos e-mails via AuraMail, l'application étant exécutée localement sous votre seul contrôle.</li>
+          </ul>
+
+          <h2 id="microsoft">5. Microsoft Entra ID &amp; Microsoft Graph</h2>
+          <p>
+            Lorsque vous connectez un compte Microsoft personnel ou professionnel (Outlook / Microsoft 365), AuraMail applique les mêmes principes stricts :
+            les jetons et e-mails demeurent sur votre appareil, ne transitent par aucun serveur AuraMail et ne sont jamais revendus, partagés ou utilisés à des fins publicitaires.
+            L'authentification s'appuie sur les services Microsoft soumis à la
+            <a href="https://privacy.microsoft.com/privacystatement" target="_blank" rel="noopener noreferrer">Déclaration de confidentialité Microsoft</a>.
+          </p>
+
+          <h2 id="securite">6. Sécurité et protection anti-tracking</h2>
+          <ul>
+            <li>Toutes les communications réseau entre AuraMail et votre fournisseur de messagerie utilisent des connexions chiffrées (TLS/HTTPS, IMAPS/SMTPS).</li>
+            <li>Par défaut, AuraMail bloque le chargement automatique des images distantes et des pixels de suivi afin de protéger votre adresse IP et vos habitudes de lecture.</li>
+          </ul>
+
+          <h2 id="conservation">7. Conservation, suppression et révocation des accès</h2>
+          <p>
+            Vos données restent sur votre ordinateur tant que vous conservez l'application et vos comptes configurés.
+            La suppression d'un compte dans AuraMail ou la suppression du dossier de données local efface les messages et jetons stockés sur votre appareil.
+          </p>
+          <p>Vous pouvez révoquer l'accès OAuth d'AuraMail à tout moment directement auprès de votre fournisseur :</p>
+          <ul>
+            <li><strong>Compte Google :</strong> <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">myaccount.google.com/permissions</a></li>
+            <li><strong>Compte Microsoft personnel :</strong> <a href="https://account.live.com/consent/Manage" target="_blank" rel="noopener noreferrer">account.live.com/consent/Manage</a></li>
+            <li><strong>Compte Microsoft professionnel (Entra ID) :</strong> <a href="https://myapps.microsoft.com" target="_blank" rel="noopener noreferrer">myapps.microsoft.com</a></li>
+          </ul>
+
+          <h2 id="contact">8. Mineurs, droits RGPD et contact</h2>
+          <p>
+            AuraMail ne s'adresse pas spécifiquement aux enfants de moins de 13 ans (ou l'âge minimal requis dans votre juridiction) et ne collecte aucune donnée sur serveur.
+            Conformément au RGPD, vous conservez un contrôle direct sur l'ensemble de vos données stockées localement (accès, export, suppression).
+          </p>
+          <p>
+            Cette politique peut être mise à jour lors d'évolutions fonctionnelles ; la date en haut de page reflète la version en vigueur.
+            Pour toute question, ouvrez un ticket sur <a href="https://github.com/LouwiDev/AuraMail/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>.
+          </p>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="index.html" class="brand">
+            <img src="assets/auramail-logo.svg" alt="Logo AuraMail" width="28" height="28" />
+            <span>AuraMail</span>
+          </a>
+          <p>Client mail de bureau open-source, 100 % local et respectueux de votre vie privée.</p>
+        </div>
+
+        <div class="footer-col">
+          <h4>Produit</h4>
+          <ul>
+            <li><a href="index.html#fonctionnalites">Fonctionnalités</a></li>
+            <li><a href="index.html#confidentialite">Confidentialité locale</a></li>
+            <li><a href="index.html#telecharger">Télécharger</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h4>Légal</h4>
+          <ul>
+            <li><a href="privacy.html">Politique de confidentialité</a></li>
+            <li><a href="terms.html">Conditions d'utilisation</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h4>Projet</h4>
+          <ul>
+            <li><a href="https://github.com/LouwiDev/AuraMail" target="_blank" rel="noopener noreferrer">Dépôt GitHub</a></li>
+            <li><a href="https://github.com/LouwiDev/AuraMail/releases" target="_blank" rel="noopener noreferrer">Releases</a></li>
+            <li><a href="https://github.com/LouwiDev/AuraMail/issues" target="_blank" rel="noopener noreferrer">Signaler un bug</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>© 2026 AuraMail · Projet Open-Source</span>
+        <span>Construit avec Rust, Tauri &amp; React</span>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

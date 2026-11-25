@@ -1,0 +1,79 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "AuraMail",
+  "version": "0.2.0",
+  "identifier": "fr.auramail.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:5173",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "AuraMail",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 1120,
+        "minHeight": 700,
+        "decorations": false,
+        "center": true,
+        "transparent": true,
+        "shadow": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Office",
+    "shortDescription": "AuraMail — client mail intelligent, privé et apaisé",
+    "longDescription": "Client de messagerie desktop moderne avec triage IA local, recherche rapide et prise en charge multi-comptes.",
+    "icon": [
+      "icons/light/32x32.png",
+      "icons/light/128x128.png",
+      "icons/light/128x128@2x.png",
+      "icons/light/icon.icns",
+      "icons/light/icon.ico"
+    ],
+    "linux": {
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.1-0",
+          "libayatana-appindicator3-1"
+        ]
+      },
+      "rpm": {
+        "depends": [
+          "webkit2gtk4.1",
+          "libayatana-appindicator-gtk3"
+        ]
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "English",
+          "French",
+          "Spanish",
+          "Portuguese",
+          "Russian",
+          "SimpChinese",
+          "Arabic"
+        ]
+      }
+    }
+  }
+}
