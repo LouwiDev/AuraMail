@@ -10128,3 +10128,17 @@ button.layout-mode-badge:hover {
 [dir="rtl"] .reader-actions button svg[data-icon="arrowLeft"] {
   transform: scaleX(-1);
 }
+
+.beta-badge {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border-radius: 999px;
+  vertical-align: middle;
+  background: color-mix(in srgb, var(--appearance-accent, #6e5fca) 14%, transparent);
+  color: var(--appearance-accent, #6e5fca);
+}

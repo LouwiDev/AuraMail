@@ -32,8 +32,8 @@
     "active": true,
     "targets": "all",
     "category": "Productivity",
-    "shortDescription": "AuraMail — client mail intelligent, privé et apaisé",
-    "longDescription": "Client de messagerie desktop moderne avec triage IA local, recherche rapide et prise en charge multi-comptes.",
+    "shortDescription": "AuraMail (Beta) — client mail intelligent, privé et apaisé",
+    "longDescription": "Client de messagerie desktop en bêta publique avec triage IA local, recherche rapide et prise en charge multi-comptes.",
     "icon": [
       "icons/light/32x32.png",
       "icons/light/128x128.png",

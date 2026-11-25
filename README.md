@@ -1,5 +1,9 @@
 # AuraMail
 
+> **Public Beta** — AuraMail is currently in active **beta**!
+> - **We need beta testers** across **Linux**, **macOS** (Apple Silicon & Intel), and **Windows** to test real-world setups and help us improve stability, UI/UX, and compatibility.
+> - **Open to contributions**: Pull Requests (PRs) and Merge Requests (MRs) are warmly welcomed! See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 **AuraMail** is an intelligent, private, and calm desktop email client built with **Tauri v2**, **Rust**, and **React**.
 
 ---
@@ -77,6 +81,16 @@ npm run tauri:build:windows  # nsis, msi
 ./scripts/build-aur.sh
 ./scripts/build-aur.sh --local
 ```
+
+---
+
+## Beta Testing & Contributing
+
+AuraMail is in **public beta** and relies on community feedback and testing across multiple operating systems to grow:
+
+- **Test on your platform**: Download the latest `v0.2.0` beta binary for **Linux** (`.deb`, `.rpm`, `.AppImage`, AUR), **macOS** (Apple Silicon & Intel `.dmg`), or **Windows** (`.exe` / `.msi`) from [GitHub Releases](https://github.com/LouwiDev/AuraMail/releases).
+- **Report bugs & share feedback**: Open an [Issue](https://github.com/LouwiDev/AuraMail/issues) with your OS/version, steps to reproduce, and any helpful logs or screenshots.
+- **Submit PRs / MRs**: Bug fixes, performance improvements, i18n refinements (across our 10 languages), and packaging improvements are all welcome! Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
 
 ---
 

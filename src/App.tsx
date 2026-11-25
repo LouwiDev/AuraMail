@@ -5241,7 +5241,9 @@ function Dashboard({
         <div className="dashboard-brand">
           <img src={auraMailLight} alt="AuraMail" />
           <span>
-            <b>AuraMail</b>
+            <b>
+              AuraMail <span className="beta-badge">Beta</span>
+            </b>
             <small>Votre boîte, en un coup d’œil</small>
           </span>
         </div>
