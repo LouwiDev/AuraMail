@@ -1373,6 +1373,14 @@ section[id] {
   cursor: pointer;
 }
 
+.cta-platform-note {
+  max-width: 660px;
+  margin: 16px auto 0;
+  font-size: 0.88rem;
+  color: var(--text-soft);
+  line-height: 1.5;
+}
+
 @media (max-width: 560px) {
   .launch-card {
     padding: 22px 18px;

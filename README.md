@@ -37,8 +37,9 @@
 </div>
 
 > **Public Beta** — AuraMail is currently in active **beta**!
-> - **We need beta testers** across **Linux**, **macOS** (Apple Silicon & Intel), and **Windows** to test real-world setups and help us improve stability, UI/UX, and compatibility.
-> - **Open to contributions**: Pull Requests (PRs) and Merge Requests (MRs) are warmly welcomed! See [CONTRIBUTING.md](CONTRIBUTING.md).
+> - **Linux-first**: AuraMail is designed and developed primarily on **Linux**, which is currently the **most complete and tested** version.
+> - **Experimental macOS & Windows**: The **macOS** (Apple Silicon & Intel) and **Windows** releases are **experimental** and actively open to fixes, feedback, and testing.
+> - **Open to any changes**: Pull Requests (PRs) and Merge Requests (MRs) are warmly welcomed — this project is open to all improvements! See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
@@ -73,13 +74,15 @@
 
 Pre-built binaries for all supported platforms are published on the [GitHub Releases](https://github.com/LouwiDev/AuraMail/releases) page:
 
-- **Linux (Debian / Ubuntu)**: download the `.deb` package and install with `sudo apt install ./AuraMail_*.deb`
-- **Linux (Fedora / RHEL / openSUSE)**: download the `.rpm` package and install with `sudo dnf install ./AuraMail-*.rpm`
-- **Linux (Universal)**: download the `.AppImage`, mark it executable (`chmod +x AuraMail_*.AppImage`), and run it
-- **Arch Linux / CachyOS (AUR)**:
+> **Platform status:** AuraMail is built and daily-driven on **Linux** (most complete release). **macOS** and **Windows** builds are **experimental** and open to bug reports, fixes, and PRs/MRs.
+
+- **Linux (Debian / Ubuntu)** *(Primary — most complete)*: download the `.deb` package and install with `sudo apt install ./AuraMail_*.deb`
+- **Linux (Fedora / RHEL / openSUSE)** *(Primary — most complete)*: download the `.rpm` package and install with `sudo dnf install ./AuraMail-*.rpm`
+- **Linux (Universal)** *(Primary — most complete)*: download the `.AppImage`, mark it executable (`chmod +x AuraMail_*.AppImage`), and run it
+- **Arch Linux / CachyOS (AUR)** *(Primary — most complete)*:
   - Build locally from the repository using `./scripts/build-aur.sh --local`, or use the `PKGBUILD` in [`packaging/aur/`](packaging/aur/)
-- **macOS (Apple Silicon & Intel)**: download the `.dmg` (`aarch64` for Apple Silicon, `x86_64` for Intel) and drag **AuraMail.app** to Applications
-- **Windows (x64)**: download and run the NSIS `.exe` installer or `.msi` package
+- **macOS (Apple Silicon & Intel)** *(Experimental — fixes & feedback welcome)*: download the `.dmg` (`aarch64` for Apple Silicon, `x86_64` for Intel) and drag **AuraMail.app** to Applications
+- **Windows (x64)** *(Experimental — fixes & feedback welcome)*: download and run the NSIS `.exe` installer or `.msi` package
 
 ---
 
