@@ -21,7 +21,8 @@
         "decorations": false,
         "center": true,
         "transparent": true,
-        "shadow": false
+        "shadow": false,
+        "dragDropEnabled": false
       }
     ],
     "security": {
@@ -32,8 +33,8 @@
     "active": true,
     "targets": "all",
     "category": "Productivity",
-    "shortDescription": "AuraMail (Beta) — client mail intelligent, privé et apaisé",
-    "longDescription": "Client de messagerie desktop en bêta publique avec triage IA local, recherche rapide et prise en charge multi-comptes.",
+    "shortDescription": "AuraMail (Beta) — intelligent, private, and calm desktop email client",
+    "longDescription": "Open-source desktop email client in public beta with local AI triage, fast FTS5 search, and multi-account support.",
     "icon": [
       "icons/light/32x32.png",
       "icons/light/128x128.png",

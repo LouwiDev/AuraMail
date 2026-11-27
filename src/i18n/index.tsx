@@ -97,7 +97,7 @@ export function detectSystemLocale(): LocaleCode {
 }
 
 function readStoredPreference(): LocalePreference {
-  if (typeof window === "undefined") return "auto";
+  if (typeof window === "undefined") return "en";
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
     if (saved === "auto" || isSupportedLocale(saved)) {
@@ -106,7 +106,7 @@ function readStoredPreference(): LocalePreference {
   } catch {
     // ignore storage access errors
   }
-  return "auto";
+  return "en";
 }
 
 export function getLocaleMeta(code: LocaleCode): LocaleMeta {

@@ -289,7 +289,7 @@ pub fn open_db() -> Result<Connection, String> {
             UNIQUE(account_id, message_id)
         );
         CREATE INDEX IF NOT EXISTS idx_triaged_emails ON triaged_email_records(account_id, message_id);
-        INSERT OR IGNORE INTO ai_settings (id, provider, endpoint_url, model_name, language, api_key, enabled, background_daemon) VALUES ('default', 'ollama', 'http://localhost:11434', 'auramate-v1', 'fr', '', 1, 0);
+        INSERT OR IGNORE INTO ai_settings (id, provider, endpoint_url, model_name, language, api_key, enabled, background_daemon) VALUES ('default', 'ollama', 'http://localhost:11434', 'auramate-v1', 'en', '', 1, 0);
         INSERT OR IGNORE INTO custom_categories (id, name, color, description, strict_senders, strict_keywords, priority, suggested_action, is_system) VALUES
             ('cat-urgent', 'Urgent', '#ef4444', 'Courriels nécessitant une attention ou réponse immédiate', '', 'urgent,asap,immédiat,action requise', 5, 'pin', 1),
             ('cat-factures', 'Factures', '#10b981', 'Factures, reçus, quittances et avis de paiement', '', 'facture,invoice,reçu,receipt,paiement,prestation,prélèvement', 4, 'archive', 1),

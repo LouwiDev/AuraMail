@@ -80,7 +80,7 @@ impl Default for AiSettings {
             endpoint_url: "http://localhost:11434".to_string(),
             model_name: "auramate-v1".to_string(),
             triage_model: default_triage_model(),
-            language: "fr".to_string(),
+            language: "en".to_string(),
             api_key: "".to_string(),
             enabled: true,
             background_daemon: false,

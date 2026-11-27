@@ -2010,6 +2010,18 @@ export default function App() {
     [notify],
   );
 
+  useEffect(() => {
+    const preventWindowDropNav = (e: DragEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener("dragover", preventWindowDropNav);
+    window.addEventListener("drop", preventWindowDropNav);
+    return () => {
+      window.removeEventListener("dragover", preventWindowDropNav);
+      window.removeEventListener("drop", preventWindowDropNav);
+    };
+  }, []);
+
   const openComposeDraft = useCallback((draftEmail: Email) => {
     setComposeTo(draftEmail.to || draftEmail.emailAddress || "");
     setComposeCc(draftEmail.cc || "");
@@ -4090,19 +4102,39 @@ export default function App() {
             className={`compose-modal${composeDragOver ? " drag-over" : ""}`}
             onSubmit={(e) => void sendMessage(e)}
             onMouseDown={(e) => e.stopPropagation()}
+            onDragEnter={(e) => {
+              e.preventDefault();
+              setComposeDragOver(true);
+            }}
             onDragOver={(e) => {
               e.preventDefault();
+              if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
               if (!composeDragOver) setComposeDragOver(true);
             }}
             onDragLeave={(e) => {
               e.preventDefault();
-              if (e.currentTarget === e.target) setComposeDragOver(false);
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                setComposeDragOver(false);
+              }
             }}
             onDrop={(e) => {
               e.preventDefault();
+              e.stopPropagation();
               setComposeDragOver(false);
-              if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
-                void addFilesToCompose(e.dataTransfer.files);
+              const dtFiles = e.dataTransfer?.files;
+              if (dtFiles && dtFiles.length > 0) {
+                void addFilesToCompose(dtFiles);
+                return;
+              }
+              const items = e.dataTransfer?.items;
+              if (items && items.length > 0) {
+                const dropped = Array.from(items)
+                  .filter((item) => item.kind === "file")
+                  .map((item) => item.getAsFile())
+                  .filter((file): file is File => file !== null);
+                if (dropped.length > 0) {
+                  void addFilesToCompose(dropped);
+                }
               }
             }}
           >
