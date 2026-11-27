@@ -1352,6 +1352,27 @@ section[id] {
   color: var(--text-soft);
 }
 
+.cta-lock-note {
+  display: inline-block;
+  margin-top: 14px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.cta-lock-note[hidden] {
+  display: none;
+}
+
+.btn.is-locked {
+  opacity: 0.72;
+  border-style: dashed;
+  cursor: pointer;
+}
+
 @media (max-width: 560px) {
   .launch-card {
     padding: 22px 18px;

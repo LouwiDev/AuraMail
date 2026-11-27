@@ -57,13 +57,14 @@
         </p>
 
         <div class="hero-actions reveal delay-3">
-          <a class="btn btn-primary" href="https://github.com/LouwiDev/AuraMail/releases" target="_blank" rel="noopener noreferrer">
+          <a class="btn btn-primary" id="hero-download-btn" href="#lancement" data-launch-href="https://github.com/LouwiDev/AuraMail/releases">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" y1="15" x2="12" y2="3" />
+              <rect x="3" y="4" width="18" height="18" rx="2" />
+              <line x1="16" y1="2" x2="16" y2="6" />
+              <line x1="8" y1="2" x2="8" y2="6" />
+              <line x1="3" y1="10" x2="21" y2="10" />
             </svg>
-            <span>Télécharger AuraMail</span>
+            <span id="hero-download-label">Disponible le 1er décembre · Me prévenir</span>
           </a>
           <a class="btn btn-secondary" href="#fonctionnalites">Découvrir les fonctionnalités</a>
         </div>
@@ -482,10 +483,13 @@
           <p>
             Téléchargez AuraMail gratuitement pour votre système d'exploitation ou inspectez le code source sur GitHub.
           </p>
+          <p class="cta-lock-note" id="cta-lock-note">
+            🔒 Les téléchargements ouvriront automatiquement le 1er décembre 2026 à 00:00 (heure de Paris).
+          </p>
           <div class="cta-platforms">
-            <a class="btn btn-primary" href="https://github.com/LouwiDev/AuraMail/releases" target="_blank" rel="noopener noreferrer">Linux (.AppImage / .deb)</a>
-            <a class="btn btn-secondary" href="https://github.com/LouwiDev/AuraMail/releases" target="_blank" rel="noopener noreferrer">macOS (.dmg)</a>
-            <a class="btn btn-secondary" href="https://github.com/LouwiDev/AuraMail/releases" target="_blank" rel="noopener noreferrer">Windows (.msi / .exe)</a>
+            <a class="btn btn-secondary is-locked" href="#lancement" data-launch-href="https://github.com/LouwiDev/AuraMail/releases" data-launch-label="Linux (.AppImage / .deb)" aria-disabled="true">Linux (.AppImage / .deb) — 1er déc.</a>
+            <a class="btn btn-secondary is-locked" href="#lancement" data-launch-href="https://github.com/LouwiDev/AuraMail/releases" data-launch-label="macOS (.dmg)" aria-disabled="true">macOS (.dmg) — 1er déc.</a>
+            <a class="btn btn-secondary is-locked" href="#lancement" data-launch-href="https://github.com/LouwiDev/AuraMail/releases" data-launch-label="Windows (.msi / .exe)" aria-disabled="true">Windows (.msi / .exe) — 1er déc.</a>
           </div>
           <p class="cta-meta">
             Code source auditable sur <a href="https://github.com/LouwiDev/AuraMail" target="_blank" rel="noopener noreferrer">github.com/LouwiDev/AuraMail</a>
@@ -572,6 +576,43 @@
       const pad = (value) => String(Math.max(0, value)).padStart(2, '0');
       let timerId = 0;
 
+      const unlockDownloads = () => {
+        const heroBtn = document.getElementById('hero-download-btn');
+        const heroLabel = document.getElementById('hero-download-label');
+        if (heroBtn) {
+          const url = heroBtn.getAttribute('data-launch-href');
+          if (url) {
+            heroBtn.setAttribute('href', url);
+            heroBtn.setAttribute('target', '_blank');
+            heroBtn.setAttribute('rel', 'noopener noreferrer');
+          }
+        }
+        if (heroLabel) {
+          heroLabel.textContent = 'Télécharger AuraMail';
+        }
+
+        const lockNote = document.getElementById('cta-lock-note');
+        if (lockNote) lockNote.hidden = true;
+
+        const platformBtns = document.querySelectorAll('.cta-platforms [data-launch-href]');
+        platformBtns.forEach((btn, idx) => {
+          const url = btn.getAttribute('data-launch-href');
+          const label = btn.getAttribute('data-launch-label');
+          if (url) {
+            btn.setAttribute('href', url);
+            btn.setAttribute('target', '_blank');
+            btn.setAttribute('rel', 'noopener noreferrer');
+          }
+          if (label) btn.textContent = label;
+          btn.classList.remove('is-locked');
+          btn.removeAttribute('aria-disabled');
+          if (idx === 0) {
+            btn.classList.remove('btn-secondary');
+            btn.classList.add('btn-primary');
+          }
+        });
+      };
+
       const updateCountdown = () => {
         const now = Temporal.Now.zonedDateTimeISO('Europe/Paris');
         const remaining = now.until(launchParis, {
@@ -586,6 +627,7 @@
           if (secondsEl) secondsEl.textContent = '00';
           if (liveBannerEl) liveBannerEl.hidden = false;
           if (isoEl) isoEl.setAttribute('datetime', 'PT0S');
+          unlockDownloads();
           if (timerId) clearInterval(timerId);
           return;
         }

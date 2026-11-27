@@ -59,6 +59,8 @@ packaging/aur/out/
 replica/
 brag-output/
 promo-video/
+.cdesktop-attachments/
+.cloud-attachments/
 
 
 # ML local (venv & modèles exportés)
