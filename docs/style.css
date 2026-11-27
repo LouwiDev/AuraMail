@@ -1209,3 +1209,162 @@ section[id] {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* --- Launch Countdown & Universal Reminder Card --- */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.launch-card {
+  max-width: 820px;
+  margin: 36px auto 0;
+  padding: 28px 30px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--accent);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  text-align: center;
+}
+
+.launch-card-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.launch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.launch-card h2 {
+  font-size: clamp(1.25rem, 2.2vw, 1.55rem);
+  margin-top: 4px;
+}
+
+.launch-local-time {
+  font-size: 0.92rem;
+  color: var(--text-soft);
+}
+
+.countdown-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 22px 0;
+}
+
+.countdown-unit {
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 16px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.countdown-value {
+  font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: clamp(1.85rem, 4vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.countdown-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-soft);
+}
+
+.launch-live-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--ok-bg);
+  color: var(--ok-text);
+  font-size: 0.95rem;
+}
+
+.launch-live-banner[hidden] {
+  display: none;
+}
+
+.launch-live-banner a {
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.reminder-block {
+  border-top: 1px solid var(--border);
+  padding-top: 20px;
+}
+
+.reminder-title {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-dark);
+  margin-bottom: 14px;
+}
+
+.reminder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.reminder-btn {
+  font-size: 0.9rem;
+  padding: 10px 16px;
+}
+
+.reminder-note {
+  margin-top: 12px;
+  font-size: 0.84rem;
+  color: var(--text-soft);
+}
+
+@media (max-width: 560px) {
+  .launch-card {
+    padding: 22px 18px;
+  }
+  .countdown-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .reminder-actions {
+    flex-direction: column;
+  }
+  .reminder-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}

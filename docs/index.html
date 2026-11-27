@@ -43,7 +43,7 @@
       <div class="container">
         <div class="hero-badge reveal">
           <span class="dot" aria-hidden="true"></span>
-          <span>Bêta publique · Open-Source · 100 % Local · Linux, macOS &amp; Windows</span>
+          <span>Lancement public le 1er décembre 2026 · Open-Source · 100 % Local</span>
         </div>
 
         <h1 class="reveal delay-1">
@@ -67,6 +67,70 @@
           </a>
           <a class="btn btn-secondary" href="#fonctionnalites">Découvrir les fonctionnalités</a>
         </div>
+
+        <section class="launch-card reveal delay-3" id="lancement" aria-labelledby="launch-title">
+          <div class="launch-card-head">
+            <span class="launch-pill">
+              <span class="live-dot" aria-hidden="true"></span>
+              <span>Lancement public du dépôt · 1er décembre 2026</span>
+            </span>
+            <h2 id="launch-title">Compte à rebours avant la mise en disponibilité</h2>
+            <p class="launch-local-time" id="launch-local-time">
+              1er décembre 2026 à 00:00 (heure de Paris)
+            </p>
+          </div>
+
+          <div class="countdown-grid" id="countdown-grid" role="timer" aria-live="off" aria-label="Compte à rebours avant le lancement d'AuraMail">
+            <div class="countdown-unit">
+              <span class="countdown-value" id="cd-days">--</span>
+              <span class="countdown-label">Jours</span>
+            </div>
+            <div class="countdown-unit">
+              <span class="countdown-value" id="cd-hours">--</span>
+              <span class="countdown-label">Heures</span>
+            </div>
+            <div class="countdown-unit">
+              <span class="countdown-value" id="cd-minutes">--</span>
+              <span class="countdown-label">Minutes</span>
+            </div>
+            <div class="countdown-unit">
+              <span class="countdown-value" id="cd-seconds">--</span>
+              <span class="countdown-label">Secondes</span>
+            </div>
+          </div>
+
+          <time id="launch-duration-iso" class="sr-only" datetime="P0D"></time>
+
+          <div class="launch-live-banner" id="launch-live-banner" hidden>
+            <strong>🎉 AuraMail est maintenant disponible sur GitHub !</strong>
+            <a href="https://github.com/LouwiDev/AuraMail/releases" target="_blank" rel="noopener noreferrer">Accéder aux téléchargements →</a>
+          </div>
+
+          <div class="reminder-block">
+            <p class="reminder-title">Recevoir un rappel sur votre appareil le jour J :</p>
+            <div class="reminder-actions">
+              <a class="btn btn-primary reminder-btn" href="auramail-launch.ics" download="auramail-launch.ics">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="18" rx="2" />
+                  <line x1="16" y1="2" x2="16" y2="6" />
+                  <line x1="8" y1="2" x2="8" y2="6" />
+                  <line x1="3" y1="10" x2="21" y2="10" />
+                </svg>
+                <span>Apple / iOS / Mac / Outlook / Linux (.ics)</span>
+              </a>
+              <a class="btn btn-secondary reminder-btn" href="https://calendar.google.com/calendar/render?action=TEMPLATE&amp;text=Lancement+public+d%27AuraMail+(Open-Source)&amp;dates=20261130T230000Z/20261201T000000Z&amp;details=AuraMail+est+disponible+!+T%C3%A9l%C3%A9chargez+la+b%C3%AAta+publique+%3A+https%3A%2F%2Fgithub.com%2FLouwiDev%2FAuraMail&amp;location=https%3A%2F%2Fgithub.com%2FLouwiDev%2FAuraMail" target="_blank" rel="noopener noreferrer">
+                <span>Google Agenda</span>
+              </a>
+              <a class="btn btn-secondary reminder-btn" href="https://outlook.live.com/calendar/0/deeplink/compose?path=%2Fcalendar%2Faction%2Fcompose&amp;rru=addevent&amp;subject=Lancement+public+d%27AuraMail+(Open-Source)&amp;startdt=2026-11-30T23%3A00%3A00Z&amp;enddt=2026-12-01T00%3A00%3A00Z&amp;body=AuraMail+est+disponible+!+https%3A%2F%2Fgithub.com%2FLouwiDev%2FAuraMail&amp;location=https%3A%2F%2Fgithub.com%2FLouwiDev%2FAuraMail" target="_blank" rel="noopener noreferrer">
+                <span>Outlook.com</span>
+              </a>
+              <a class="btn btn-secondary reminder-btn" href="https://calendar.yahoo.com/?v=60&amp;title=Lancement+public+d%27AuraMail+(Open-Source)&amp;st=20261130T230000Z&amp;et=20261201T000000Z&amp;desc=AuraMail+est+disponible+!+https%3A%2F%2Fgithub.com%2FLouwiDev%2FAuraMail&amp;in_loc=https%3A%2F%2Fgithub.com%2FLouwiDev%2FAuraMail" target="_blank" rel="noopener noreferrer">
+                <span>Yahoo Agenda</span>
+              </a>
+            </div>
+            <p class="reminder-note">Fonctionne sur iPhone, Android, Mac, Windows et Linux — aucun e-mail requis.</p>
+          </div>
+        </section>
 
         <div class="mockup-wrap reveal delay-4" role="img" aria-label="Aperçu de l'interface d'AuraMail avec dossiers, badges de triage, échéance détectée et blocage des images distantes">
           <div class="mockup-window">
@@ -413,7 +477,7 @@
     <section id="telecharger" class="section">
       <div class="container">
         <div class="cta-card">
-          <span class="eyebrow">Open-Source · v0.1.0</span>
+          <span class="eyebrow">Open-Source · v0.2.0-beta · 1er décembre 2026</span>
           <h2>Reprenez le contrôle de votre boîte mail</h2>
           <p>
             Téléchargez AuraMail gratuitement pour votre système d'exploitation ou inspectez le code source sur GitHub.
@@ -475,5 +539,78 @@
       </div>
     </div>
   </footer>
+
+  <script type="module">
+    (async () => {
+      if (typeof Temporal === 'undefined') {
+        const module = await import('https://esm.sh/temporal-polyfill');
+        globalThis.Temporal = module.Temporal;
+      }
+
+      const launchParis = Temporal.ZonedDateTime.from('2026-12-01T00:00:00[Europe/Paris]', {
+        disambiguation: 'compatible',
+      });
+
+      const localTimeEl = document.getElementById('launch-local-time');
+      const gridEl = document.getElementById('countdown-grid');
+      const liveBannerEl = document.getElementById('launch-live-banner');
+      const isoEl = document.getElementById('launch-duration-iso');
+      const daysEl = document.getElementById('cd-days');
+      const hoursEl = document.getElementById('cd-hours');
+      const minutesEl = document.getElementById('cd-minutes');
+      const secondsEl = document.getElementById('cd-seconds');
+
+      if (localTimeEl) {
+        const visitorTz = Temporal.Now.timeZoneId();
+        const localLaunch = launchParis.withTimeZone(visitorTz);
+        localTimeEl.textContent = `Ouverture dans votre fuseau horaire : ${localLaunch.toLocaleString('fr-FR', {
+          dateStyle: 'full',
+          timeStyle: 'short',
+        })}`;
+      }
+
+      const pad = (value) => String(Math.max(0, value)).padStart(2, '0');
+      let timerId = 0;
+
+      const updateCountdown = () => {
+        const now = Temporal.Now.zonedDateTimeISO('Europe/Paris');
+        const remaining = now.until(launchParis, {
+          largestUnit: 'day',
+          smallestUnit: 'second',
+        });
+
+        if (remaining.sign <= 0) {
+          if (daysEl) daysEl.textContent = '0';
+          if (hoursEl) hoursEl.textContent = '00';
+          if (minutesEl) minutesEl.textContent = '00';
+          if (secondsEl) secondsEl.textContent = '00';
+          if (liveBannerEl) liveBannerEl.hidden = false;
+          if (isoEl) isoEl.setAttribute('datetime', 'PT0S');
+          if (timerId) clearInterval(timerId);
+          return;
+        }
+
+        if (daysEl) daysEl.textContent = String(remaining.days);
+        if (hoursEl) hoursEl.textContent = pad(remaining.hours);
+        if (minutesEl) minutesEl.textContent = pad(remaining.minutes);
+        if (secondsEl) secondsEl.textContent = pad(remaining.seconds);
+        if (isoEl) isoEl.setAttribute('datetime', remaining.toString());
+
+        if (gridEl) {
+          try {
+            gridEl.setAttribute(
+              'aria-label',
+              `Temps restant : ${remaining.toLocaleString('fr-FR', { style: 'long' })}`,
+            );
+          } catch {
+            // Ignore if Intl.DurationFormat is unavailable in older runtimes
+          }
+        }
+      };
+
+      updateCountdown();
+      timerId = window.setInterval(updateCountdown, 1000);
+    })();
+  </script>
 </body>
 </html>
