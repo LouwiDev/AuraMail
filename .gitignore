@@ -58,6 +58,7 @@ packaging/aur/out/
 # Temporary artifacts & replicas
 replica/
 brag-output/
+promo-video/
 
 
 # ML local (venv & modèles exportés)

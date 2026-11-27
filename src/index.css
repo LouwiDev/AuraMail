@@ -8103,6 +8103,65 @@ button.layout-mode-badge:hover {
   border-color: var(--appearance-border);
   background: var(--appearance-surface-soft);
 }
+.app-shell.theme-dark .ai-panel {
+  background: var(--appearance-surface-soft);
+  border-left-color: var(--appearance-border);
+  color: var(--appearance-text);
+}
+.app-shell.theme-dark .ai-panel :is(strong, b, h3, h4) {
+  color: var(--appearance-text);
+}
+.app-shell.theme-dark .ai-panel-head b {
+  background: rgba(52, 211, 153, 0.14);
+  color: #6ee7b7;
+}
+.app-shell.theme-dark .ai-panel :is(p, small) {
+  color: var(--appearance-text-soft);
+}
+.app-shell.theme-dark .ai-summary {
+  background: linear-gradient(120deg, rgba(117, 101, 220, 0.18), rgba(56, 189, 248, 0.08));
+  border-color: var(--appearance-border);
+}
+.app-shell.theme-dark .ai-summary strong {
+  color: var(--appearance-text);
+}
+.app-shell.theme-dark .ai-summary p {
+  color: var(--appearance-text-soft);
+}
+.app-shell.theme-dark .ai-summary button {
+  color: #a5b4fc;
+}
+.app-shell.theme-dark .smart-reply button {
+  background: var(--appearance-surface-muted);
+  border-color: var(--appearance-border);
+  color: var(--appearance-text);
+}
+.app-shell.theme-dark .smart-reply button:hover {
+  border-color: #818cf8;
+  color: #ffffff;
+}
+.app-shell.theme-dark .ask-aura {
+  background: rgba(117, 101, 220, 0.16);
+  border-color: rgba(129, 140, 248, 0.35);
+  color: #c4b5fd;
+}
+.app-shell.theme-dark .ai-toggle,
+.app-shell.theme-dark .filter-button,
+.app-shell.theme-dark .layout-toggle-chip,
+.app-shell.theme-dark .attachment button {
+  background: var(--appearance-surface-muted);
+  border-color: var(--appearance-border);
+  color: var(--appearance-text);
+}
+.app-shell.theme-dark .message-row.selected :is(strong, h3),
+.app-shell.theme-dark .message-row.unread :is(strong, h3) {
+  color: var(--appearance-text);
+}
+.app-shell.theme-dark .settings-nav button.active {
+  background: rgba(129, 140, 248, 0.18);
+  color: #e2e8f0;
+  border-color: rgba(129, 140, 248, 0.35);
+}
 @media (prefers-color-scheme: dark) {
   .app-shell.theme-system .aura-quick-summary-box {
     border-color: var(--appearance-border);
@@ -8118,6 +8177,65 @@ button.layout-mode-badge:hover {
   .app-shell.theme-system .deadline-modal > footer {
     border-color: var(--appearance-border);
     background: var(--appearance-surface-soft);
+  }
+  .app-shell.theme-system .ai-panel {
+    background: var(--appearance-surface-soft);
+    border-left-color: var(--appearance-border);
+    color: var(--appearance-text);
+  }
+  .app-shell.theme-system .ai-panel :is(strong, b, h3, h4) {
+    color: var(--appearance-text);
+  }
+  .app-shell.theme-system .ai-panel-head b {
+    background: rgba(52, 211, 153, 0.14);
+    color: #6ee7b7;
+  }
+  .app-shell.theme-system .ai-panel :is(p, small) {
+    color: var(--appearance-text-soft);
+  }
+  .app-shell.theme-system .ai-summary {
+    background: linear-gradient(120deg, rgba(117, 101, 220, 0.18), rgba(56, 189, 248, 0.08));
+    border-color: var(--appearance-border);
+  }
+  .app-shell.theme-system .ai-summary strong {
+    color: var(--appearance-text);
+  }
+  .app-shell.theme-system .ai-summary p {
+    color: var(--appearance-text-soft);
+  }
+  .app-shell.theme-system .ai-summary button {
+    color: #a5b4fc;
+  }
+  .app-shell.theme-system .smart-reply button {
+    background: var(--appearance-surface-muted);
+    border-color: var(--appearance-border);
+    color: var(--appearance-text);
+  }
+  .app-shell.theme-system .smart-reply button:hover {
+    border-color: #818cf8;
+    color: #ffffff;
+  }
+  .app-shell.theme-system .ask-aura {
+    background: rgba(117, 101, 220, 0.16);
+    border-color: rgba(129, 140, 248, 0.35);
+    color: #c4b5fd;
+  }
+  .app-shell.theme-system .ai-toggle,
+  .app-shell.theme-system .filter-button,
+  .app-shell.theme-system .layout-toggle-chip,
+  .app-shell.theme-system .attachment button {
+    background: var(--appearance-surface-muted);
+    border-color: var(--appearance-border);
+    color: var(--appearance-text);
+  }
+  .app-shell.theme-system .message-row.selected :is(strong, h3),
+  .app-shell.theme-system .message-row.unread :is(strong, h3) {
+    color: var(--appearance-text);
+  }
+  .app-shell.theme-system .settings-nav button.active {
+    background: rgba(129, 140, 248, 0.18);
+    color: #e2e8f0;
+    border-color: rgba(129, 140, 248, 0.35);
   }
 }
 .density-compact .toolbar {

@@ -7,6 +7,14 @@ import auraMailLight from "./assets/auramail-light.svg";
 import { sanitizeEmailHtml, hasRemoteImagesInHtml } from "./sanitize";
 import { getSectionLabel, useI18n } from "./i18n";
 import {
+  DEMO_ACCOUNT,
+  DEMO_COMPOSE_DRAFT,
+  DEMO_CONTACTS,
+  DEMO_EMAILS,
+  DEMO_FOLDER_COUNTS,
+  DEMO_SUMMARIES,
+} from "./demoData";
+import {
   type AIProvider,
   type AuraDateFormat,
   type BackendGmailThreadPage,
@@ -169,31 +177,46 @@ const MessageRow = memo(function MessageRow({
 
 export default function App() {
   const initialParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+  const isDemoMode = initialParams?.get("demo") === "1";
   const [section, setSection] = useState(() => initialParams?.get("section") || "Accueil");
-  const [accounts, setAccounts] = useState<ConnectedAccount[]>([]);
-  const [selectedAccountId, setSelectedAccountId] = useState<string>("");
+  const [accounts, setAccounts] = useState<ConnectedAccount[]>(() => (isDemoMode ? [DEMO_ACCOUNT] : []));
+  const [selectedAccountId, setSelectedAccountId] = useState<string>(() => (isDemoMode ? DEMO_ACCOUNT.id : ""));
   const [showOnboardingModal, setShowOnboardingModal] = useState(false);
-  const [emails, setEmails] = useState<Email[]>([]);
+  const [emails, setEmails] = useState<Email[]>(() => (isDemoMode ? DEMO_EMAILS : []));
   const [userTags, setUserTags] = useState<UserTagItem[]>(DEFAULT_USER_TAGS);
   const { t } = useI18n();
   const [folderEmails, setFolderEmails] = useState<Email[]>([]);
-  const [folderCounts, setFolderCounts] = useState<Record<string, number>>({});
+  const [folderCounts, setFolderCounts] = useState<Record<string, number>>(() =>
+    isDemoMode ? DEMO_FOLDER_COUNTS : {},
+  );
   const [isSyncing, setIsSyncing] = useState(false);
-  const [selected, setSelected] = useState<number>(0);
+  const [selected, setSelected] = useState<number>(() => (isDemoMode ? (DEMO_EMAILS[0]?.id ?? 0) : 0));
   const [search, setSearch] = useState("");
-  const [starred, setStarred] = useState<number[]>([]);
+  const [starred, setStarred] = useState<number[]>(() =>
+    isDemoMode ? DEMO_EMAILS.filter((m) => m.starred).map((m) => m.id) : [],
+  );
   const [compose, setCompose] = useState(() => initialParams?.get("modal") === "compose");
-  const [composeTo, setComposeTo] = useState("");
+  const [composeTo, setComposeTo] = useState(() =>
+    isDemoMode && initialParams?.get("modal") === "compose" ? DEMO_COMPOSE_DRAFT.to : "",
+  );
   const [composeCc, setComposeCc] = useState("");
   const [composeBcc, setComposeBcc] = useState("");
   const [showCcBcc, setShowCcBcc] = useState(false);
   const [composeDraftId, setComposeDraftId] = useState<string | null>(null);
   const [composeReplyToMessageId, setComposeReplyToMessageId] = useState<string | null>(null);
-  const [composeSubject, setComposeSubject] = useState("");
-  const [composeBody, setComposeBody] = useState("");
-  const [composeAttachments, setComposeAttachments] = useState<OutgoingAttachmentItem[]>([]);
+  const [composeSubject, setComposeSubject] = useState(() =>
+    isDemoMode && initialParams?.get("modal") === "compose" ? DEMO_COMPOSE_DRAFT.subject : "",
+  );
+  const [composeBody, setComposeBody] = useState(() =>
+    isDemoMode && initialParams?.get("modal") === "compose" ? DEMO_COMPOSE_DRAFT.body : "",
+  );
+  const [composeAttachments, setComposeAttachments] = useState<OutgoingAttachmentItem[]>(() =>
+    isDemoMode && initialParams?.get("modal") === "compose" ? DEMO_COMPOSE_DRAFT.attachments : [],
+  );
   const [composeDragOver, setComposeDragOver] = useState(false);
-  const [knownContacts, setKnownContacts] = useState<ContactSuggestion[]>([]);
+  const [knownContacts, setKnownContacts] = useState<ContactSuggestion[]>(() =>
+    isDemoMode ? DEMO_CONTACTS : [],
+  );
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const attachInputRef = useRef<HTMLInputElement>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -222,9 +245,13 @@ export default function App() {
   const [inboxLayout, setInboxLayout] = useState<"list" | "bento">(() =>
     localStorage.getItem("auramail-inbox-layout") === "bento" ? "bento" : "list",
   );
-  const [theme, setTheme] = useState<"light" | "dark" | "system">(
-    () => (localStorage.getItem("auramail-theme") as "light" | "dark" | "system") || "light",
-  );
+  const [theme, setTheme] = useState<"light" | "dark" | "system">(() => {
+    const demoTheme = isDemoMode ? initialParams?.get("theme") : null;
+    if (demoTheme === "light" || demoTheme === "dark" || demoTheme === "system") {
+      return demoTheme;
+    }
+    return (localStorage.getItem("auramail-theme") as "light" | "dark" | "system") || "light";
+  });
   const [density, setDensity] = useState<"compact" | "comfortable" | "spacious">(
     () =>
       (localStorage.getItem("auramail-density") as "compact" | "comfortable" | "spacious") ||
@@ -403,6 +430,7 @@ export default function App() {
 
   const loadInbox = useCallback(
     async (accountId: string, syncRemote: boolean) => {
+      if (isDemoMode) return;
       if (!accountId) return;
       try {
         const page = await invoke<BackendGmailThreadPage>("gmail_list_threads", {
@@ -564,6 +592,7 @@ export default function App() {
       searchQuery: string,
       forceSync = false,
     ) => {
+      if (isDemoMode) return;
       if (!accountId) {
         setFolderEmails([]);
         return;
@@ -691,6 +720,23 @@ export default function App() {
 
   const loadAccounts = useCallback(
     async (explicitlyConnected = false, targetAccountId?: string) => {
+      if (isDemoMode) {
+        setAccounts([DEMO_ACCOUNT]);
+        setSelectedAccountId(DEMO_ACCOUNT.id);
+        setShowOnboardingModal(false);
+        setEmails(DEMO_EMAILS);
+        setStarred(DEMO_EMAILS.filter((m) => m.starred).map((m) => m.id));
+        setSelected(DEMO_EMAILS[0]?.id ?? 0);
+        setFolderCounts(DEMO_FOLDER_COUNTS);
+        setKnownContacts(DEMO_CONTACTS);
+        if (initialParams?.get("modal") === "compose") {
+          setComposeTo(DEMO_COMPOSE_DRAFT.to);
+          setComposeSubject(DEMO_COMPOSE_DRAFT.subject);
+          setComposeBody(DEMO_COMPOSE_DRAFT.body);
+          setComposeAttachments(DEMO_COMPOSE_DRAFT.attachments);
+        }
+        return;
+      }
       try {
         const list = await invoke<ConnectedAccount[]>("get_custom_mailboxes");
         const valid = Array.isArray(list) ? list : [];
@@ -4361,6 +4407,16 @@ const EmailAiSummaryBox = memo(function EmailAiSummaryBox({ email }: { email: Em
 
   useEffect(() => {
     let cancelled = false;
+    const isDemo =
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("demo") === "1";
+    const demoSummary = isDemo ? DEMO_SUMMARIES[email.id] : undefined;
+    if (demoSummary) {
+      setSummaryData(demoSummary);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     setSummaryData(null);
 
