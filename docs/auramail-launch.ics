@@ -1,6 +1,6 @@
 BEGIN:VCALENDAR
 VERSION:2.0
-PRODID:-//AuraMail//Launch Reminder//FR
+PRODID:-//AuraMail//Launch Reminder//EN
 CALSCALE:GREGORIAN
 METHOD:PUBLISH
 BEGIN:VEVENT
@@ -8,18 +8,18 @@ UID:auramail-public-launch-20261201@louwidev.github.io
 DTSTAMP:20261127T150000Z
 DTSTART:20261130T230000Z
 DTEND:20261201T000000Z
-SUMMARY:Lancement public d'AuraMail (Open-Source)
-DESCRIPTION:AuraMail est disponible ! Téléchargez la bêta publique (Linux\, macOS\, Windows) et découvrez le dépôt GitHub : https://github.com/LouwiDev/AuraMail
+SUMMARY:AuraMail Public Open-Source Launch
+DESCRIPTION:AuraMail is now live! Download the public beta (Linux\, macOS\, Windows) and explore the GitHub repository: https://github.com/LouwiDev/AuraMail
 URL:https://github.com/LouwiDev/AuraMail
 LOCATION:https://github.com/LouwiDev/AuraMail
 BEGIN:VALARM
 ACTION:DISPLAY
-DESCRIPTION:AuraMail sort demain sur GitHub !
+DESCRIPTION:AuraMail launches tomorrow on GitHub!
 TRIGGER:-P1D
 END:VALARM
 BEGIN:VALARM
 ACTION:DISPLAY
-DESCRIPTION:AuraMail est disponible dans 15 minutes !
+DESCRIPTION:AuraMail goes live in 15 minutes!
 TRIGGER:-PT15M
 END:VALARM
 END:VEVENT
