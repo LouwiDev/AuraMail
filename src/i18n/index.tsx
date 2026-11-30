@@ -22,14 +22,14 @@ import {
   type LocaleCode,
   type LocaleMeta,
   type LocalePreference,
+  type PartialTranslationDict,
   type TextDirection,
-  type TranslationDict,
   type TranslationKey,
 } from "./types";
 
 const STORAGE_KEY = "auramail-locale";
 
-const DICTIONARIES: Record<LocaleCode, TranslationDict> = {
+const DICTIONARIES: Record<LocaleCode, PartialTranslationDict> = {
   en,
   "zh-CN": zhCN,
   hi,
@@ -118,6 +118,22 @@ export type TranslateFn = (
   params?: Record<string, string | number>,
 ) => string;
 
+export function translateForLocale(
+  locale: LocaleCode,
+  key: TranslationKey,
+  params?: Record<string, string | number>,
+): string {
+  const template =
+    DICTIONARIES[locale]?.[key] ??
+    DICTIONARIES.en[key] ??
+    DICTIONARIES.fr[key] ??
+    key;
+  if (!params) return template;
+  return template.replace(/\{(\w+)\}/g, (_, token: string) =>
+    params[token] !== undefined ? String(params[token]) : `{${token}}`,
+  );
+}
+
 interface I18nContextValue {
   locale: LocaleCode;
   preference: LocalePreference;
@@ -154,17 +170,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   }, [locale, dir]);
 
   const t: TranslateFn = useCallback(
-    (key, params) => {
-      const template =
-        DICTIONARIES[locale]?.[key] ??
-        DICTIONARIES.en[key] ??
-        DICTIONARIES.fr[key] ??
-        key;
-      if (!params) return template;
-      return template.replace(/\{(\w+)\}/g, (_, token: string) =>
-        params[token] !== undefined ? String(params[token]) : `{${token}}`,
-      );
-    },
+    (key, params) => translateForLocale(locale, key, params),
     [locale],
   );
 

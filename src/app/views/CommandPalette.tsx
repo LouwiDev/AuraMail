@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { useI18n } from "../../i18n";
 import {
   type BackendGmailThreadPage,
   type Email,
@@ -25,6 +26,7 @@ export default function CommandPalette({
   onCompose: () => void;
   onAura: () => void;
 }) {
+  const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const [dbResults, setDbResults] = useState<Email[]>([]);
@@ -61,56 +63,56 @@ export default function CommandPalette({
 
   const commands = [
     {
-      label: "Nouveau message",
-      detail: "Composer un e-mail",
+      label: t("views.cmd.compose"),
+      detail: t("views.cmd.composeDetail"),
       icon: "compose" as IconName,
       run: onCompose,
     },
     {
-      label: "Demander à Aura",
-      detail: "Ouvrir l’assistant",
+      label: t("views.cmd.askAura"),
+      detail: t("views.cmd.askAuraDetail"),
       icon: "sparkles" as IconName,
       run: onAura,
     },
     {
-      label: "Boîte de réception",
-      detail: "Voir les nouveaux messages",
+      label: t("views.cmd.inbox"),
+      detail: t("views.cmd.inboxDetail"),
       icon: "inbox" as IconName,
       run: () => onNavigate("Boîte de réception"),
     },
     {
-      label: "Archives",
-      detail: "Voir les messages archivés",
+      label: t("views.cmd.archive"),
+      detail: t("views.cmd.archiveDetail"),
       icon: "archive" as IconName,
       run: () => onNavigate("Archives"),
     },
     {
-      label: "Corbeille",
-      detail: "Voir les messages supprimés",
+      label: t("views.cmd.trash"),
+      detail: t("views.cmd.trashDetail"),
       icon: "trash" as IconName,
       run: () => onNavigate("Corbeille"),
     },
     {
-      label: "Échéances",
-      detail: "Voir les actions attendues",
+      label: t("views.cmd.deadlines"),
+      detail: t("views.cmd.deadlinesDetail"),
       icon: "clock" as IconName,
       run: () => onNavigate("Échéances"),
     },
     {
-      label: "Calendrier",
-      detail: "Ouvrir le calendrier",
+      label: t("views.cmd.calendar"),
+      detail: t("views.cmd.calendarDetail"),
       icon: "calendar" as IconName,
       run: () => onNavigate("Calendrier"),
     },
     {
-      label: "Contacts",
-      detail: "Ouvrir le carnet d’adresses",
+      label: t("views.cmd.contacts"),
+      detail: t("views.cmd.contactsDetail"),
       icon: "users" as IconName,
       run: () => onNavigate("Contacts"),
     },
     {
-      label: "Paramètres",
-      detail: "Personnaliser AuraMail",
+      label: t("views.cmd.settings"),
+      detail: t("views.cmd.settingsDetail"),
       icon: "settings" as IconName,
       run: () => onNavigate("Paramètres"),
     },
@@ -181,12 +183,14 @@ export default function CommandPalette({
                 allItems[activeIndex].run();
               }
             }}
-            placeholder="Rechercher un message, un expéditeur ou une commande…"
+            placeholder={t("views.cmd.placeholder")}
           />
           <kbd>esc</kbd>
         </div>
         <div className="command-results">
-          <span>{matchingEmails.length > 0 ? "Commandes & Messages trouvés" : "Actions rapides"}</span>
+          <span>
+            {matchingEmails.length > 0 ? t("views.cmd.resultsFound") : t("views.cmd.quickActions")}
+          </span>
           {allItems.map((item, index) => (
             <button
               key={item.key}
@@ -204,17 +208,17 @@ export default function CommandPalette({
               <kbd>↵</kbd>
             </button>
           ))}
-          {allItems.length === 0 && <p>Aucun résultat trouvé</p>}
+          {allItems.length === 0 && <p>{t("views.cmd.noResults")}</p>}
         </div>
         <footer>
           <span>
             <kbd>↑</kbd>
             <kbd>↓</kbd>
-            naviguer
+            {t("views.cmd.navigateHint")}
           </span>
           <span>
             <kbd>↵</kbd>
-            ouvrir
+            {t("views.cmd.openHint")}
           </span>
         </footer>
       </section>

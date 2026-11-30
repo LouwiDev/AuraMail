@@ -21,12 +21,12 @@ pub fn query_for_folder(
         "Envoyés" => Ok((Some("SENT"), None)),
         "Corbeille" => Ok((Some("TRASH"), None)),
         "Tous" => Ok((None, None)),
-        _ => Err("Dossier Gmail inconnu.".into()),
+        _ => Err("Unknown Gmail folder.".into()),
     }
 }
 
 pub fn valid_label_id(label_id: Option<&str>) -> Result<String, String> {
-    let label_id = label_id.ok_or_else(|| "Libellé Gmail manquant.".to_string())?;
+    let label_id = label_id.ok_or_else(|| "Missing Gmail label.".to_string())?;
     if label_id.is_empty()
         || label_id.len() > 225
         || label_id.contains(['/', '\\', '?', '#'])
@@ -38,7 +38,7 @@ pub fn valid_label_id(label_id: Option<&str>) -> Result<String, String> {
         || label_id.eq_ignore_ascii_case("UNREAD")
         || label_id.eq_ignore_ascii_case("IMPORTANT")
     {
-        return Err("Identifiant de libellé Gmail invalide.".into());
+        return Err("Invalid Gmail label ID.".into());
     }
     Ok(label_id.to_owned())
 }
@@ -59,7 +59,7 @@ pub fn labels_for_action(
         "unread" => (vec!["UNREAD".to_owned()], vec![]),
         "star" => (vec!["STARRED".to_owned()], vec![]),
         "unstar" => (vec![], vec!["STARRED".to_owned()]),
-        _ => return Err("Action de message inconnue.".into()),
+        _ => return Err("Unknown message action.".into()),
     })
 }
 
@@ -87,7 +87,7 @@ pub fn decode_body_to_base64(data: &str) -> Result<String, String> {
     let bytes = URL_SAFE_NO_PAD
         .decode(data)
         .or_else(|_| base64::engine::general_purpose::URL_SAFE.decode(data))
-        .map_err(|_| "Pièce jointe inline invalide.".to_string())?;
+        .map_err(|_| "Invalid inline attachment.".to_string())?;
     Ok(STANDARD.encode(bytes))
 }
 
@@ -251,10 +251,10 @@ pub fn build_raw_message(
     reply_headers: Option<(&str, &str)>,
 ) -> Result<String, String> {
     if to.len() > 8192 || to.contains(['\r', '\n']) {
-        return Err("Adresse du destinataire invalide.".into());
+        return Err("Invalid recipient address.".into());
     }
     if subject.len() > 998 || subject.contains(['\r', '\n']) {
-        return Err("L’objet ne peut pas contenir de saut de ligne.".into());
+        return Err("Subject cannot contain line breaks.".into());
     }
     let mut raw = String::new();
     if !to.trim().is_empty() {

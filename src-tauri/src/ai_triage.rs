@@ -165,7 +165,7 @@ pub fn evaluate_strict_rules(
                     category: cat.name.clone(),
                     priority: cat.priority,
                     suggested_action: cat.suggested_action.clone(),
-                    summary: format!("Correspondance règle stricte expéditeur : {}", cat.name),
+                    summary: format!("Strict sender rule match: {}", cat.name),
                     confidence: 1.0,
                 });
             }
@@ -182,7 +182,7 @@ pub fn evaluate_strict_rules(
                     category: cat.name.clone(),
                     priority: cat.priority,
                     suggested_action: cat.suggested_action.clone(),
-                    summary: format!("Correspondance règle stricte mot-clé : {}", cat.name),
+                    summary: format!("Strict keyword rule match: {}", cat.name),
                     confidence: 1.0,
                 });
             }
@@ -466,8 +466,8 @@ pub async fn triage_email(
                     _ => (2, "inbox".to_string()),
                 };
                 let summary = match &filtered_deadline {
-                    Some(dl) => format!("Classé '{}' (échéance : {})", decision.tag, dl),
-                    None => format!("Classé '{}' par {}", decision.tag, effective_model),
+                    Some(dl) => format!("Categorized as '{}' (deadline: {})", decision.tag, dl),
+                    None => format!("Categorized as '{}' by {}", decision.tag, effective_model),
                 };
                 return Ok(TriageDecision {
                     category: decision.tag,
@@ -492,7 +492,7 @@ pub async fn triage_email(
                             {
                                 let conf = val["confidence"].as_f64().unwrap_or(0.85);
                                 let sum =
-                                    val["summary"].as_str().unwrap_or("Classé par IA AuraMail");
+                                    val["summary"].as_str().unwrap_or("Categorized by AuraMail AI");
                                 return Ok(TriageDecision {
                                     category: cat.name.clone(),
                                     priority: cat.priority,
@@ -520,7 +520,7 @@ pub async fn triage_email(
             category: cat.name.clone(),
             priority: cat.priority,
             suggested_action: cat.suggested_action.clone(),
-            summary: format!("Tri automatique heuristique : {}", cat.name),
+            summary: format!("Heuristic auto-triage: {}", cat.name),
             confidence: 0.75,
         });
     }
@@ -530,7 +530,7 @@ pub async fn triage_email(
             category: personnel.name.clone(),
             priority: personnel.priority,
             suggested_action: personnel.suggested_action.clone(),
-            summary: "Catégorie par défaut : Personnel".to_string(),
+            summary: "Default category: Personal".to_string(),
             confidence: 0.5,
         });
     }
@@ -539,7 +539,7 @@ pub async fn triage_email(
         category: "Personnel".to_string(),
         priority: 2,
         suggested_action: "inbox".to_string(),
-        summary: "Tri par défaut".to_string(),
+        summary: "Default triage".to_string(),
         confidence: 0.5,
     })
 }
@@ -728,7 +728,7 @@ pub fn laya_compute_score(
             top_category: "Personnel".to_string(),
             second_category: None,
             margin: 0.0,
-            reason: "Aucune catégorie configurée".to_string(),
+            reason: "No category configured".to_string(),
         };
     }
 
@@ -969,7 +969,7 @@ pub fn laya_compute_score(
                 kw_matched = true;
             }
             if kw_matched {
-                reasons.push(format!("mot-clé '{}'", kw));
+                reasons.push(format!("keyword '{}'", kw));
             }
         }
 
@@ -986,7 +986,7 @@ pub fn laya_compute_score(
             let snd_lower = snd.to_lowercase();
             if sender_lower.contains(&snd_lower) {
                 score += 4.0;
-                reasons.push(format!("domaine/expéditeur '{}'", snd));
+                reasons.push(format!("domain/sender '{}'", snd));
             }
         }
 
@@ -995,7 +995,7 @@ pub fn laya_compute_score(
             for kw in invoice_keywords {
                 if subject_lower.contains(kw) {
                     score += 3.0;
-                    reasons.push(format!("objet finance '{}'", kw));
+                    reasons.push(format!("finance subject '{}'", kw));
                 }
                 if snippet_lower.contains(kw) {
                     score += 1.0;
@@ -1007,14 +1007,14 @@ pub fn laya_compute_score(
             for d in invoice_domains {
                 if sender_lower.contains(d) {
                     score += 3.5;
-                    reasons.push(format!("émetteur finance '{}'", d));
+                    reasons.push(format!("finance sender '{}'", d));
                 }
             }
         } else if cat_name_lower.contains("urgent") {
             for kw in urgent_keywords {
                 if subject_lower.contains(kw) {
                     score += 3.0;
-                    reasons.push(format!("urgence objet '{}'", kw));
+                    reasons.push(format!("urgent subject '{}'", kw));
                 }
                 if snippet_lower.contains(kw) {
                     score += 1.0;
@@ -1027,7 +1027,7 @@ pub fn laya_compute_score(
             for kw in dev_keywords {
                 if subject_lower.contains(kw) {
                     score += 3.0;
-                    reasons.push(format!("terme tech '{}'", kw));
+                    reasons.push(format!("tech term '{}'", kw));
                 }
                 if snippet_lower.contains(kw) {
                     score += 1.0;
@@ -1039,14 +1039,14 @@ pub fn laya_compute_score(
             for d in dev_domains {
                 if sender_lower.contains(d) {
                     score += 3.5;
-                    reasons.push(format!("service dev '{}'", d));
+                    reasons.push(format!("dev service '{}'", d));
                 }
             }
         } else if cat_name_lower.contains("news") || cat_name_lower.contains("newsletter") {
             for kw in newsletter_keywords {
                 if subject_lower.contains(kw) {
                     score += 3.0;
-                    reasons.push(format!("signal newsletter '{}'", kw));
+                    reasons.push(format!("newsletter signal '{}'", kw));
                 }
                 if snippet_lower.contains(kw) {
                     score += 1.0;
@@ -1058,7 +1058,7 @@ pub fn laya_compute_score(
             for d in &newsletter_domains {
                 if sender_lower.contains(d) {
                     score += 3.5;
-                    reasons.push(format!("émetteur newsletter/service '{}'", d));
+                    reasons.push(format!("newsletter/service sender '{}'", d));
                 }
             }
             if sender_lower.contains("no-reply")
@@ -1068,7 +1068,7 @@ pub fn laya_compute_score(
                 || sender_lower.contains("news@")
             {
                 score += 2.5;
-                reasons.push("expéditeur no-reply/marketing".to_string());
+                reasons.push("no-reply/marketing sender".to_string());
             }
         } else if cat_name_lower.contains("personnel") || cat_name_lower.contains("personal") {
             // Catégorie par défaut ou base de contact direct
@@ -1078,14 +1078,14 @@ pub fn laya_compute_score(
                 || sender_lower.contains("mailer-daemon");
             if !is_automated {
                 score += 2.0;
-                reasons.push("contact direct / non automatisé".to_string());
+                reasons.push("direct / non-automated contact".to_string());
             }
             if subject_lower.starts_with("re:")
                 || subject_lower.starts_with("fwd:")
                 || subject_lower.starts_with("tr:")
             {
                 score += 2.5;
-                reasons.push("conversation suivie".to_string());
+                reasons.push("active thread".to_string());
             }
         }
 
@@ -1126,9 +1126,9 @@ pub fn laya_compute_score(
         max_score >= 2.5 && second_score >= 2.5 && (max_score - second_score).abs() <= 0.40;
 
     let reason = if !top.2.is_empty() {
-        format!("Score Laya: {}", top.2.join(", "))
+        format!("Laya score: {}", top.2.join(", "))
     } else {
-        format!("Catégorisation par défaut : {}", top.0.name)
+        format!("Default categorization: {}", top.0.name)
     };
 
     LayaScoreResult {
@@ -1228,16 +1228,16 @@ fn parse_laya_response(
     resp: &serde_json::Value,
 ) -> Result<LayaScoreResult, String> {
     if resp.get("ok").and_then(|v| v.as_bool()) == Some(false) {
-        return Err("Laya a répondu ok=false".to_string());
+        return Err("Laya returned ok=false".to_string());
     }
     let ans = resp
         .get("answers")
         .and_then(|a| a.get("category"))
-        .ok_or_else(|| "Réponse Laya invalide : answers.category manquant".to_string())?;
+        .ok_or_else(|| "Invalid Laya response: missing answers.category".to_string())?;
     let choice = ans
         .get("choice")
         .and_then(|c| c.as_str())
-        .ok_or_else(|| "Réponse Laya invalide : choice manquant".to_string())?
+        .ok_or_else(|| "Invalid Laya response: missing choice".to_string())?
         .to_string();
 
     let mut probs: Vec<(String, f64)> = ans
@@ -1291,7 +1291,7 @@ fn parse_laya_response(
                 .unwrap_or_else(|| k.clone())
         }),
         margin: (margin * 100.0).round() / 100.0,
-        reason: "Inférence neuronale Laya (ModernBERT ONNX INT8)".to_string(),
+        reason: "Laya neural inference (ModernBERT ONNX INT8)".to_string(),
     })
 }
 
@@ -1310,14 +1310,14 @@ async fn query_laya_onnx(
         .json(&payload)
         .send()
         .await
-        .map_err(|e| format!("Laya injoignable : {}", e))?;
+        .map_err(|e| format!("Laya unreachable: {}", e))?;
     if !resp.status().is_success() {
         return Err(format!("Laya HTTP {}", resp.status()));
     }
     let json: serde_json::Value = resp
         .json()
         .await
-        .map_err(|e| format!("Réponse Laya illisible : {}", e))?;
+        .map_err(|e| format!("Unreadable Laya response: {}", e))?;
     parse_laya_response(categories, input, &json)
 }
 
@@ -2065,7 +2065,7 @@ pub fn evaluate_learned_rules(
             _ => false,
         };
         if matched {
-            let reason = format!("Règle locale ({}) : {}", source, raw_pattern.trim());
+            let reason = format!("Local rule ({}) : {}", source, raw_pattern.trim());
             return Some(LearnedRuleMatch {
                 rule_id,
                 rule_type,
@@ -2119,7 +2119,7 @@ fn upsert_learned_rule_with_confirmations_on_conn(
 ) -> Result<LearnedTriageRule, String> {
     let rule_type = input.rule_type.trim().to_lowercase();
     if !matches!(rule_type.as_str(), "sender" | "domain" | "keyword") {
-        return Err(format!("Type de règle invalide : {}", input.rule_type));
+        return Err(format!("Invalid rule type: {}", input.rule_type));
     }
 
     let mut pattern = input.pattern.trim().to_lowercase();
@@ -2129,12 +2129,12 @@ fn upsert_learned_rule_with_confirmations_on_conn(
         pattern = extract_clean_email(&pattern);
     }
     if pattern.is_empty() {
-        return Err("Le motif de règle ne peut pas être vide".to_string());
+        return Err("Rule pattern cannot be empty".to_string());
     }
 
     let target_category = normalize_rule_category(&input.target_category);
     if target_category.is_empty() {
-        return Err("La catégorie cible ne peut pas être vide".to_string());
+        return Err("Target category cannot be empty".to_string());
     }
 
     let source = input
@@ -2144,7 +2144,7 @@ fn upsert_learned_rule_with_confirmations_on_conn(
         .trim()
         .to_lowercase();
     if !matches!(source.as_str(), "user" | "auto_learned" | "seed") {
-        return Err(format!("Source de règle invalide : {source}"));
+        return Err(format!("Invalid rule source: {source}"));
     }
 
     let account_id = input.account_id.as_deref().unwrap_or("").trim().to_string();
@@ -2504,14 +2504,14 @@ pub async fn get_learned_triage_rules(
     let rules_hits_total: i64 = rules.iter().map(|r| r.hit_count).sum();
     let local_triaged_count: i64 = if let Some(ref acc) = acc_filter {
         conn.query_row(
-            "SELECT COUNT(*) FROM triaged_email_records WHERE account_id = ?1 AND triage_reason LIKE 'Règle locale%'",
+            "SELECT COUNT(*) FROM triaged_email_records WHERE account_id = ?1 AND (triage_reason LIKE 'Local rule%' OR triage_reason LIKE 'Règle locale%')",
             params![acc],
             |r| r.get(0),
         )
         .unwrap_or(0)
     } else {
         conn.query_row(
-            "SELECT COUNT(*) FROM triaged_email_records WHERE triage_reason LIKE 'Règle locale%'",
+            "SELECT COUNT(*) FROM triaged_email_records WHERE (triage_reason LIKE 'Local rule%' OR triage_reason LIKE 'Règle locale%')",
             [],
             |r| r.get(0),
         )
@@ -2543,7 +2543,7 @@ pub async fn toggle_learned_triage_rule(id: String, enabled: bool) -> Result<(),
         )
         .map_err(|e| e.to_string())?;
     if affected == 0 {
-        return Err("Règle de triage introuvable".to_string());
+        return Err("Triage rule not found".to_string());
     }
     Ok(())
 }
@@ -3164,7 +3164,7 @@ pub async fn harness_teach_rule(
             params![category_id],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
-        .map_err(|e| format!("Catégorie '{}' introuvable : {}", category_id, e))?;
+        .map_err(|e| format!("Category '{}' not found: {}", category_id, e))?;
 
     if let Some(snd) = sender {
         let clean = snd.trim();
@@ -3450,7 +3450,7 @@ pub async fn reclassify_email_and_learn(
                     existing.push(pat.clone());
                     strict_senders = existing.join(",");
                 }
-                descriptions.push(format!("l'expéditeur '{}'", pat));
+                descriptions.push(format!("sender '{}'", pat));
 
                 // Nettoyer l'ancienne catégorie si elle contenait ce pattern pour éviter les conflits
                 if let Some(ref old_cat_name) = input.old_category {
@@ -3490,7 +3490,7 @@ pub async fn reclassify_email_and_learn(
                     existing.push(clean_kw.to_string());
                     strict_keywords = existing.join(",");
                 }
-                descriptions.push(format!("le mot-clé '{}'", clean_kw));
+                descriptions.push(format!("keyword '{}'", clean_kw));
             }
 
             // Sauvegarder dans custom_categories
@@ -3524,7 +3524,7 @@ pub async fn reclassify_email_and_learn(
                         enabled: Some(true),
                     },
                 );
-                let reason = format!("Règle locale ({learned_type} : {pat})");
+                let reason = format!("Local rule ({learned_type} : {pat})");
                 let _ = conn.execute(
                     "UPDATE triaged_email_records SET triage_reason = ?1 WHERE message_id = ?2 OR message_id = ?3",
                     params![reason, db_id, rfc_id],
@@ -3550,8 +3550,8 @@ pub async fn reclassify_email_and_learn(
 
             if !descriptions.is_empty() {
                 learned_rule = Some(format!(
-                    "Règle apprise pour Laya IA : {} classera automatiquement en '{}'",
-                    descriptions.join(" et "),
+                    "Learned rule for Laya AI: {} will automatically categorize as '{}'",
+                    descriptions.join(" and "),
                     input.new_category
                 ));
             }
@@ -4813,7 +4813,7 @@ mod tests {
         assert!(res.success);
         let rule_msg = res.learned_rule.unwrap();
         // Ne doit PAS avoir appris "gmail.com" pour ne pas bloquer les autres utilisateurs de Gmail
-        assert!(!rule_msg.contains("l'expéditeur 'gmail.com'"));
+        assert!(!rule_msg.contains("sender 'gmail.com'"));
         assert!(rule_msg.contains("ami.particulier@gmail.com"));
 
         let categories = list_triage_categories().await.unwrap();
@@ -5281,7 +5281,7 @@ mod tests {
         .expect("Expected seed unsubscribe rule to match");
         assert_eq!(matched.target_category, "newsletter");
         assert_eq!(matched.source, "seed");
-        assert_eq!(matched.reason, "Règle locale (seed) : unsubscribe");
+        assert_eq!(matched.reason, "Local rule (seed) : unsubscribe");
 
         let hits: i64 = conn
             .query_row(

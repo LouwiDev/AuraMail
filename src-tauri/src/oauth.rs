@@ -74,7 +74,7 @@ pub fn auramail_config_dir() -> PathBuf {
 fn write_private_config_file(path: &Path, content: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         crate::db_core::ensure_private_data_dir(parent)
-            .map_err(|e| format!("Impossible de créer le dossier de configuration : {}", e))?;
+            .map_err(|e| format!("Failed to create configuration directory: {}", e))?;
     }
     let mut options = fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
@@ -85,9 +85,9 @@ fn write_private_config_file(path: &Path, content: &str) -> Result<(), String> {
     }
     let mut file = options
         .open(path)
-        .map_err(|e| format!("Impossible d'écrire la configuration OAuth : {}", e))?;
+        .map_err(|e| format!("Failed to write OAuth configuration: {}", e))?;
     file.write_all(content.as_bytes())
-        .map_err(|e| format!("Impossible d'écrire la configuration OAuth : {}", e))?;
+        .map_err(|e| format!("Failed to write OAuth configuration: {}", e))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -102,7 +102,7 @@ fn write_private_config_file(path: &Path, content: &str) -> Result<(), String> {
 /// Parses Google OAuth2 credentials from JSON supporting `installed`, `web`, or flat formats.
 pub fn parse_google_client_secret_str(raw: &str) -> Result<(String, String), String> {
     let container: GoogleClientSecretContainer = serde_json::from_str(raw)
-        .map_err(|e| format!("Erreur de parsing du JSON de secret Google: {}", e))?;
+        .map_err(|e| format!("Failed to parse Google client secret JSON: {}", e))?;
 
     let (raw_id, raw_secret) = if let Some(installed) = container.installed {
         (installed.client_id, installed.client_secret)
@@ -115,12 +115,12 @@ pub fn parse_google_client_secret_str(raw: &str) -> Result<(String, String), Str
     let client_id = raw_id
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
-        .ok_or_else(|| "Le champ client_id est manquant ou vide dans le JSON Google.".to_string())?;
+        .ok_or_else(|| "Missing or empty client_id field in Google JSON.".to_string())?;
     let client_secret = raw_secret
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .ok_or_else(|| {
-            "Le champ client_secret est manquant ou vide dans le JSON Google.".to_string()
+            "Missing or empty client_secret field in Google JSON.".to_string()
         })?;
 
     Ok((client_id, client_secret))
@@ -130,7 +130,7 @@ pub fn parse_google_client_secret_str(raw: &str) -> Result<(String, String), Str
 pub fn load_google_client_secret(path: impl AsRef<Path>) -> Result<(String, String), String> {
     let path = path.as_ref();
     let content = fs::read_to_string(path)
-        .map_err(|e| format!("Impossible de lire le fichier de secret: {}", e))?;
+        .map_err(|e| format!("Unable to read secret file: {}", e))?;
     parse_google_client_secret_str(&content)
 }
 
@@ -633,65 +633,65 @@ impl OAuthFlowError {
         };
         let (message, hint) = match self {
             OAuthFlowError::AccessDenied => (
-                format!("Connexion annulée : l'accès à AuraMail a été refusé sur la page {p}."),
-                Some("Relancez la connexion et acceptez les autorisations demandées.".to_string()),
+                format!("Sign-in cancelled: access to AuraMail was denied on {p}."),
+                Some("Restart sign-in and accept the requested permissions.".to_string()),
             ),
-            OAuthFlowError::Cancelled => ("Connexion annulée.".to_string(), None),
+            OAuthFlowError::Cancelled => ("Sign-in cancelled.".to_string(), None),
             OAuthFlowError::Timeout { secs } => {
                 let mins = (*secs).div_ceil(60).max(1);
                 (
-                    format!("Délai dépassé : aucune réponse de {p} après {mins} minutes."),
-                    Some("Relancez la connexion et terminez-la dans l'onglet du navigateur.".to_string()),
+                    format!("Timed out: no response from {p} after {mins} minutes."),
+                    Some("Restart sign-in and complete it in your browser tab.".to_string()),
                 )
             }
             OAuthFlowError::StateMismatch => (
-                "Redirection OAuth rejetée pour des raisons de sécurité (paramètre state invalide)."
+                "OAuth redirect rejected for security reasons (invalid state parameter)."
                     .to_string(),
                 Some(
-                    "Fermez les anciens onglets de connexion et recommencez depuis AuraMail."
+                    "Close any old sign-in tabs and try again from AuraMail."
                         .to_string(),
                 ),
             ),
             OAuthFlowError::Loopback(d) => (
-                format!("Impossible d'ouvrir le port local de connexion ({d})."),
-                Some("Vérifiez qu'aucun pare-feu ne bloque 127.0.0.1 puis réessayez.".to_string()),
+                format!("Unable to open local sign-in port ({d})."),
+                Some("Check that no firewall is blocking 127.0.0.1 and try again.".to_string()),
             ),
             OAuthFlowError::Network(d) => (
-                format!("Impossible de joindre {p} ({d})."),
-                Some("Vérifiez votre connexion Internet puis réessayez.".to_string()),
+                format!("Unable to reach {p} ({d})."),
+                Some("Check your Internet connection and try again.".to_string()),
             ),
             OAuthFlowError::MissingClientSecret => (
-                format!("{p} exige un Client Secret pour ce client OAuth."),
+                format!("{p} requires a Client Secret for this OAuth client."),
                 Some(
-                    "Importez votre fichier client_secret_*.json via « Utiliser mon propre client »."
+                    "Import your client_secret_*.json file via \"Use my own client\"."
                         .to_string(),
                 ),
             ),
             OAuthFlowError::InvalidClient(d) => (
-                format!("Le client OAuth AuraMail a été refusé par {p} ({d})."),
-                Some("Vérifiez le Client ID configuré ou réinitialisez-le par défaut.".to_string()),
+                format!("AuraMail's OAuth client was rejected by {p} ({d})."),
+                Some("Check the configured Client ID or reset it to default.".to_string()),
             ),
             OAuthFlowError::InvalidGrant => (
-                "Le code ou le jeton de connexion a expiré ou a été révoqué.".to_string(),
-                Some("Relancez la connexion pour réautoriser AuraMail.".to_string()),
+                "The sign-in code or token has expired or been revoked.".to_string(),
+                Some("Restart sign-in to re-authorize AuraMail.".to_string()),
             ),
             OAuthFlowError::Provider { code, description } => {
                 let detail = description.as_deref().unwrap_or(code.as_str());
                 (
-                    format!("{p} a refusé la connexion : {detail}."),
+                    format!("{p} refused sign-in: {detail}."),
                     Some(
-                        "Réessayez ; si le problème persiste, vérifiez les autorisations du compte."
+                        "Try again; if the problem persists, check the account permissions."
                             .to_string(),
                     ),
                 )
             }
             OAuthFlowError::Token { status, detail } => (
-                format!("Échec de l'échange du jeton avec {p} (HTTP {status}) : {detail}"),
-                Some("Réessayez dans quelques instants.".to_string()),
+                format!("Token exchange failed with {p} (HTTP {status}): {detail}"),
+                Some("Try again in a few moments.".to_string()),
             ),
             OAuthFlowError::Profile(d) => (
-                format!("Connecté, mais impossible de lire le profil du compte ({d})."),
-                Some("Réessayez la connexion.".to_string()),
+                format!("Signed in, but unable to read the account profile ({d})."),
+                Some("Try signing in again.".to_string()),
             ),
         };
         OAuthErrorPayload {
@@ -705,30 +705,30 @@ impl OAuthFlowError {
 impl std::fmt::Display for OAuthFlowError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            OAuthFlowError::AccessDenied => write!(f, "Accès refusé par l'utilisateur (access_denied)"),
-            OAuthFlowError::Cancelled => write!(f, "Connexion OAuth annulée"),
+            OAuthFlowError::AccessDenied => write!(f, "Access denied by user (access_denied)"),
+            OAuthFlowError::Cancelled => write!(f, "OAuth sign-in cancelled"),
             OAuthFlowError::Timeout { secs } => {
-                write!(f, "Délai d'attente OAuth dépassé ({secs} s)")
+                write!(f, "OAuth timeout exceeded ({secs} s)")
             }
             OAuthFlowError::StateMismatch => {
-                write!(f, "Paramètre state OAuth invalide")
+                write!(f, "Invalid OAuth state parameter")
             }
-            OAuthFlowError::Loopback(d) => write!(f, "Erreur loopback OAuth: {d}"),
-            OAuthFlowError::Network(d) => write!(f, "Erreur réseau OAuth: {d}"),
-            OAuthFlowError::MissingClientSecret => write!(f, "Client Secret OAuth manquant"),
-            OAuthFlowError::InvalidClient(d) => write!(f, "Client OAuth invalide: {d}"),
-            OAuthFlowError::InvalidGrant => write!(f, "Jeton ou code OAuth expiré/révoqué (invalid_grant)"),
+            OAuthFlowError::Loopback(d) => write!(f, "OAuth loopback error: {d}"),
+            OAuthFlowError::Network(d) => write!(f, "OAuth network error: {d}"),
+            OAuthFlowError::MissingClientSecret => write!(f, "Missing OAuth Client Secret"),
+            OAuthFlowError::InvalidClient(d) => write!(f, "Invalid OAuth client: {d}"),
+            OAuthFlowError::InvalidGrant => write!(f, "Expired or revoked OAuth token/code (invalid_grant)"),
             OAuthFlowError::Provider { code, description } => {
                 if let Some(desc) = description {
-                    write!(f, "Erreur fournisseur OAuth ({code}): {desc}")
+                    write!(f, "OAuth provider error ({code}): {desc}")
                 } else {
-                    write!(f, "Erreur fournisseur OAuth: {code}")
+                    write!(f, "OAuth provider error: {code}")
                 }
             }
             OAuthFlowError::Token { status, detail } => {
-                write!(f, "Erreur jeton OAuth (HTTP {status}): {detail}")
+                write!(f, "OAuth token error (HTTP {status}): {detail}")
             }
-            OAuthFlowError::Profile(d) => write!(f, "Erreur profil OAuth: {d}"),
+            OAuthFlowError::Profile(d) => write!(f, "OAuth profile error: {d}"),
         }
     }
 }
@@ -830,7 +830,7 @@ pub fn classify_token_error(status: u16, body: &str) -> OAuthFlowError {
     OAuthFlowError::Token {
         status,
         detail: if truncated.is_empty() {
-            "réponse vide".to_string()
+            "empty response".to_string()
         } else {
             truncated
         },
@@ -839,7 +839,7 @@ pub fn classify_token_error(status: u16, body: &str) -> OAuthFlowError {
 
 pub fn classify_reqwest_error(e: &reqwest::Error) -> OAuthFlowError {
     if e.is_timeout() {
-        OAuthFlowError::Network("délai réseau dépassé".to_string())
+        OAuthFlowError::Network("network timeout".to_string())
     } else {
         OAuthFlowError::Network(e.to_string())
     }
@@ -855,11 +855,11 @@ pub struct OAuthRedirect {
 
 /// Parses the query string of the loopback redirect without trusting its contents.
 pub fn parse_oauth_redirect(raw_request: &str) -> Result<OAuthRedirect, String> {
-    let first_line = raw_request.lines().next().ok_or("Requête HTTP vide")?;
+    let first_line = raw_request.lines().next().ok_or("Empty HTTP request")?;
     let path_with_query = first_line
         .split_whitespace()
         .nth(1)
-        .ok_or("Ligne de requête HTTP invalide")?;
+        .ok_or("Invalid HTTP request line")?;
 
     let mut redirect = OAuthRedirect::default();
     let Some((_path, query_str)) = path_with_query.split_once('?') else {
@@ -892,7 +892,7 @@ pub fn extract_code_from_http_request(raw_request: &str) -> Result<String, Strin
     }
     redirect
         .code
-        .ok_or_else(|| "Code d'autorisation introuvable dans la redirection".to_string())
+        .ok_or_else(|| "Authorization code not found in redirect".to_string())
 }
 
 fn urlencoding_decode(s: &str) -> Result<String, String> {
@@ -900,8 +900,8 @@ fn urlencoding_decode(s: &str) -> Result<String, String> {
     let mut chars = s.bytes();
     while let Some(b) = chars.next() {
         if b == b'%' {
-            let h1 = chars.next().ok_or("Encodage URL incomplet")?;
-            let h2 = chars.next().ok_or("Encodage URL incomplet")?;
+            let h1 = chars.next().ok_or("Incomplete URL encoding")?;
+            let h2 = chars.next().ok_or("Incomplete URL encoding")?;
             let hex_slice = [h1, h2];
             let hex_str = std::str::from_utf8(&hex_slice).map_err(|e| e.to_string())?;
             let byte = u8::from_str_radix(hex_str, 16).map_err(|e| e.to_string())?;
@@ -925,7 +925,7 @@ impl OAuthLoopbackServer {
     pub async fn bind() -> Result<Self, String> {
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
-            .map_err(|e| format!("Impossible d'ouvrir le port loopback OAuth: {}", e))?;
+            .map_err(|e| format!("Unable to open OAuth loopback port: {}", e))?;
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
         Ok(Self { listener, port })
     }
@@ -971,10 +971,10 @@ impl OAuthLoopbackServer {
     ) -> Result<String, OAuthFlowError> {
         let deadline = Instant::now() + Duration::from_secs(timeout_secs);
         let success_page = r#"<!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
     <meta charset="utf-8">
-    <title>AuraMail · Authentification réussie</title>
+    <title>AuraMail · Authentication Successful</title>
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; background: #fafaf9; color: #1c1917; }
         .card { background: white; padding: 32px 40px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.06); text-align: center; max-width: 420px; }
@@ -984,8 +984,8 @@ impl OAuthLoopbackServer {
 </head>
 <body>
     <div class="card">
-        <h1>Connexion réussie à AuraMail</h1>
-        <p>Votre compte a été authentifié avec succès via OAuth 2.0 (SASL XOAUTH2). Vous pouvez fermer cet onglet et revenir à l'application.</p>
+        <h1>Signed in to AuraMail</h1>
+        <p>Your account was authenticated successfully via OAuth 2.0 (SASL XOAUTH2). You can close this tab and return to the application.</p>
     </div>
 </body>
 </html>"#;
@@ -1010,7 +1010,7 @@ impl OAuthLoopbackServer {
             {
                 Ok(Ok(read)) => read,
                 _ => {
-                    write_http_response(&mut socket, "400 Bad Request", "<p>Requête invalide.</p>")
+                    write_http_response(&mut socket, "400 Bad Request", "<p>Invalid request.</p>")
                         .await;
                     continue;
                 }
@@ -1023,7 +1023,7 @@ impl OAuthLoopbackServer {
             let redirect = match parse_oauth_redirect(&request_str) {
                 Ok(redirect) => redirect,
                 Err(_) => {
-                    write_http_response(&mut socket, "400 Bad Request", "<p>Requête invalide.</p>")
+                    write_http_response(&mut socket, "400 Bad Request", "<p>Invalid request.</p>")
                         .await;
                     continue;
                 }
@@ -1033,7 +1033,7 @@ impl OAuthLoopbackServer {
                 write_http_response(
                     &mut socket,
                     "400 Bad Request",
-                    "<p>Autorisation refusée. Retournez dans AuraMail pour réessayer.</p>",
+                    "<p>Authorization denied. Return to AuraMail to try again.</p>",
                 )
                 .await;
                 return Err(classify_redirect_error(
@@ -1044,7 +1044,7 @@ impl OAuthLoopbackServer {
 
             let Some(code) = redirect.code else {
                 // Favicon or unrelated probe: keep waiting for the real redirect.
-                write_http_response(&mut socket, "404 Not Found", "<p>Page introuvable.</p>").await;
+                write_http_response(&mut socket, "404 Not Found", "<p>Page not found.</p>").await;
                 continue;
             };
 
@@ -1052,7 +1052,7 @@ impl OAuthLoopbackServer {
                 write_http_response(
                     &mut socket,
                     "400 Bad Request",
-                    "<p>État de sécurité OAuth invalide. Recommencez la connexion depuis AuraMail.</p>",
+                    "<p>Invalid OAuth security state. Restart sign-in from AuraMail.</p>",
                 )
                 .await;
                 return Err(OAuthFlowError::StateMismatch);
@@ -1141,7 +1141,7 @@ pub async fn exchange_oauth_code(
         .await
         .map_err(|e| OAuthFlowError::Token {
             status: 200,
-            detail: format!("réponse illisible: {e}"),
+            detail: format!("unreadable response: {e}"),
         })
 }
 
@@ -1185,7 +1185,7 @@ pub async fn refresh_oauth_token(
         .await
         .map_err(|e| OAuthFlowError::Token {
             status: 200,
-            detail: format!("réponse illisible: {e}"),
+            detail: format!("unreadable response: {e}"),
         })
 }
 
@@ -1200,12 +1200,12 @@ pub async fn fetch_user_profile(
         .bearer_auth(access_token)
         .send()
         .await
-        .map_err(|e| format!("Erreur requête profil utilisateur: {}", e))?;
+        .map_err(|e| format!("User profile request error: {}", e))?;
 
     if !res.status().is_success() {
         let err_text = res.text().await.unwrap_or_default();
         return Err(format!(
-            "Échec récupération profil utilisateur: {}",
+            "Failed to fetch user profile: {}",
             err_text
         ));
     }
@@ -1213,14 +1213,14 @@ pub async fn fetch_user_profile(
     let v: serde_json::Value = res
         .json()
         .await
-        .map_err(|e| format!("Erreur décodage JSON profil: {}", e))?;
+        .map_err(|e| format!("Failed to decode profile JSON: {}", e))?;
 
     let email = v
         .get("email")
         .or_else(|| v.get("mail"))
         .or_else(|| v.get("userPrincipalName"))
         .and_then(|v| v.as_str())
-        .ok_or("Adresse email non trouvée dans le profil OAuth")?
+        .ok_or("Email address not found in OAuth profile")?
         .to_string();
 
     let name = v

@@ -36,7 +36,7 @@ pub fn inspect_pgp_content(body: &str) -> PgpInspectionResult {
             is_encrypted: true,
             has_public_key: false,
             message: Some(
-                "Message chiffré OpenPGP détecté — le déchiffrement n’est pas pris en charge par AuraMail."
+                "OpenPGP encrypted message detected — decryption is not supported by AuraMail."
                     .to_string(),
             ),
         };
@@ -61,7 +61,7 @@ pub fn inspect_pgp_content(body: &str) -> PgpInspectionResult {
                 is_encrypted: false,
                 has_public_key: false,
                 message: Some(format!(
-                    "Message signé OpenPGP détecté — signature non vérifiée (aucune clé publique configurée). Contenu en clair : {}",
+                    "OpenPGP signed message detected — signature unverified (no public key configured). Plaintext content: {}",
                     signed_text.chars().take(140).collect::<String>()
                 )),
             };
@@ -74,7 +74,7 @@ pub fn inspect_pgp_content(body: &str) -> PgpInspectionResult {
             is_signed: false,
             is_encrypted: false,
             has_public_key: true,
-            message: Some("Bloc de clé publique OpenPGP détecté.".to_string()),
+            message: Some("OpenPGP public key block detected.".to_string()),
         };
     }
 
@@ -103,7 +103,7 @@ iQEcBAEBCAAGBQJZxxxxxx==
         assert!(res.is_signed);
         assert!(!res.is_encrypted);
         let message = res.message.unwrap_or_default();
-        assert!(message.contains("non vérifiée"));
+        assert!(message.contains("unverified"));
     }
 
     #[test]

@@ -13,6 +13,8 @@ mod custom_accounts;
 pub mod db_core;
 pub mod db_queries;
 mod gmail;
+#[cfg(target_os = "linux")]
+mod linux_dnd;
 pub mod net_mail;
 pub mod oauth;
 pub mod pgp;
@@ -39,6 +41,8 @@ pub fn run() {
             }
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
+                #[cfg(target_os = "linux")]
+                linux_dnd::install_linux_drag_drop(&window);
             }
             Ok(())
         })
@@ -122,6 +126,8 @@ pub fn run() {
             ai_triage::triage_unprocessed_inbox,
             ai_triage::start_full_mailbox_triage,
             ai_triage::stop_full_mailbox_triage,
+            calendar::calendar_fetch_ics_url,
+            calendar::calendar_parse_ics_feed,
         ])
         .run(tauri::generate_context!())
         .expect("AuraMail desktop runtime failed");

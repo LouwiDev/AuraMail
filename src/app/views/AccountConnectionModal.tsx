@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { useI18n } from "../../i18n";
 import {
   type ConnectedAccount,
   GoogleLogo,
@@ -50,6 +51,7 @@ export default function AccountConnectionModal({
   onClose: () => void;
   onConnected: (connectedAccountId?: string) => void;
 }) {
+  const { t } = useI18n();
   const [provider, setProvider] = useState<"google" | "microsoft" | "imap" | null>(null);
   const [status, setStatus] = useState<"form" | "connecting" | "success">("form");
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -129,7 +131,7 @@ export default function AccountConnectionModal({
       if (updated.googleClientId) setGoogleClientIdInput(updated.googleClientId);
       setGoogleClientSecretInput("");
       setOauthPanelOpen(false);
-      setOauthConfigMsg("Fichier client_secret.json importé et enregistré.");
+      setOauthConfigMsg(t("views.account.jsonSaved"));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
@@ -142,7 +144,7 @@ export default function AccountConnectionModal({
     setOauthConfigMsg("");
     setErrorMsg("");
     if (!googleClientIdInput.trim() || !googleClientSecretInput.trim()) {
-      setErrorMsg("Veuillez renseigner le Client ID et le Client Secret Google.");
+      setErrorMsg(t("views.account.googleMissingCreds"));
       return;
     }
     try {
@@ -154,7 +156,7 @@ export default function AccountConnectionModal({
       });
       setOauthStatus(updated);
       setOauthPanelOpen(false);
-      setOauthConfigMsg("Identifiants OAuth Google enregistrés.");
+      setOauthConfigMsg(t("views.account.googleSaved"));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
@@ -174,8 +176,8 @@ export default function AccountConnectionModal({
       setMsClientIdInput(updated.microsoftClientId);
       setOauthConfigMsg(
         updated.microsoftCustomConfigured
-          ? "Client ID Azure personnalisé enregistré."
-          : "Client ID Azure réinitialisé par défaut.",
+          ? t("views.account.azureSaved")
+          : t("views.account.azureReset"),
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
@@ -243,7 +245,7 @@ export default function AccountConnectionModal({
 
           const resolvedEmail = (res.email || email).trim();
           if (!resolvedEmail) {
-            throw new Error("Impossible de déterminer l’adresse e-mail du compte connecté.");
+            throw new Error(t("views.account.emailResolveError"));
           }
 
           const isGmail = provider === "google";
@@ -289,7 +291,7 @@ export default function AccountConnectionModal({
       setStatus("form");
       if (e.kind === "cancelled" || cancelledRef.current) {
         setErrorMsg("");
-        setOauthConfigMsg("Connexion annulée.");
+        setOauthConfigMsg(t("views.account.cancelled"));
       } else {
         setErrorMsg(e.message);
         setErrorHint(e.hint ?? "");
@@ -307,13 +309,13 @@ export default function AccountConnectionModal({
           <div>
             <img src={auraMailDark} alt="" />
             <span>
-              <b>Connecter une boîte mail</b>
+              <b>{t("views.account.title")}</b>
               <small>
-                {provider ? "Configuration du nouveau compte" : "Ajoutez un compte à AuraMail"}
+                {provider ? t("views.account.subtitleSetup") : t("views.account.subtitleAdd")}
               </small>
             </span>
           </div>
-          <button onClick={handleClose} aria-label="Fermer">
+          <button onClick={handleClose} aria-label={t("views.account.closeAria")}>
             <Icon name="close" size={18} />
           </button>
         </header>
@@ -334,26 +336,28 @@ export default function AccountConnectionModal({
             </div>
             <h2>
               {connectingOAuth
-                ? "Finalisez la connexion dans votre navigateur…"
-                : "Connexion sécurisée en cours…"}
+                ? t("views.account.connectingBrowser")
+                : t("views.account.connectingSecure")}
             </h2>
             <p>
               {connectingOAuth
-                ? `Un onglet ${provider === "google" ? "Google" : "Microsoft"} s'est ouvert. Autorisez AuraMail puis revenez ici. Délai maximal : 5 minutes.`
-                : "Vérification du compte et synchronisation des dossiers."}
+                ? t("views.account.connectingBrowserDesc", {
+                    provider: provider === "google" ? "Google" : "Microsoft",
+                  })
+                : t("views.account.connectingVerifyDesc")}
             </p>
             <div className="connection-steps">
               <span className="done">
                 <Icon name="check" size={12} />
-                {connectingOAuth ? "Ouverture de la page de connexion" : "Identifiants vérifiés"}
+                {connectingOAuth ? t("views.account.stepOpening") : t("views.account.stepVerified")}
               </span>
               <span>
                 <i />
-                {connectingOAuth ? "Autorisation dans le navigateur" : "Connexion au serveur"}
+                {connectingOAuth ? t("views.account.stepAuth") : t("views.account.stepServer")}
               </span>
               <span>
                 <i />
-                Préparation de la boîte
+                {t("views.account.stepPreparing")}
               </span>
             </div>
             {connectingOAuth && (
@@ -364,10 +368,10 @@ export default function AccountConnectionModal({
                   onClick={() => void cancelOAuth()}
                   style={{ marginTop: 16 }}
                 >
-                  Annuler la connexion
+                  {t("views.account.cancelConnection")}
                 </button>
                 <small style={{ display: "block", marginTop: 8, fontSize: 11, color: "#6b6475" }}>
-                  Onglet fermé par erreur ? Annulez puis relancez la connexion.
+                  {t("views.account.tabClosedHint")}
                 </small>
               </>
             )}
@@ -377,20 +381,17 @@ export default function AccountConnectionModal({
             <span>
               <Icon name="check" size={26} />
             </span>
-            <h2>Votre compte est connecté</h2>
-            <p>
-              AuraMail commence à synchroniser vos messages, contacts et calendriers en
-              arrière-plan.
-            </p>
+            <h2>{t("views.account.successTitle")}</h2>
+            <p>{t("views.account.successDesc")}</p>
             <div className="connected-summary">
               <Icon name="mail" size={17} />
               <div>
-                <b>Nouveau compte</b>
-                <small>Synchronisation initiale en cours</small>
+                <b>{t("views.account.newAccount")}</b>
+                <small>{t("views.account.initialSync")}</small>
               </div>
               <i />
             </div>
-            <button onClick={() => onConnected()}>Accéder à ma boîte</button>
+            <button onClick={() => onConnected()}>{t("views.account.openMailbox")}</button>
           </div>
         ) : !provider ? (
           <div className="provider-selection">
@@ -407,7 +408,7 @@ export default function AccountConnectionModal({
                     letterSpacing: "0.05em",
                   }}
                 >
-                  Comptes enregistrés sur cet appareil
+                  {t("views.account.savedAccounts")}
                 </small>
                 {savedAccounts.map((acc) => (
                   <div
@@ -436,7 +437,7 @@ export default function AccountConnectionModal({
                         style={{ padding: "6px 12px", fontSize: 11 }}
                         onClick={() => onSelectSavedAccount(acc.id)}
                       >
-                        {activeAccountId === acc.id ? "Actif" : "Ouvrir"}
+                        {activeAccountId === acc.id ? t("views.account.active") : t("views.account.open")}
                       </button>
                     )}
                     {onRemoveSavedAccount && (
@@ -446,7 +447,7 @@ export default function AccountConnectionModal({
                         style={{ padding: "6px 10px", fontSize: 11, color: "#cf3636" }}
                         onClick={() => onRemoveSavedAccount(acc.id)}
                       >
-                        Supprimer
+                        {t("views.account.remove")}
                       </button>
                     )}
                   </div>
@@ -458,8 +459,8 @@ export default function AccountConnectionModal({
                 <Icon name="mail" size={20} />
               </span>
               <div>
-                <h2>Choisissez votre fournisseur</h2>
-                <p>Vos messages restent privés et sont synchronisés de façon sécurisée.</p>
+                <h2>{t("views.account.chooseProvider")}</h2>
+                <p>{t("views.account.privacyNote")}</p>
               </div>
             </div>
             <button className="provider-choice google" onClick={() => setProvider("google")}>
@@ -467,8 +468,8 @@ export default function AccountConnectionModal({
                 <GoogleLogo />
               </span>
               <div>
-                <b>Continuer avec Google</b>
-                <small>Gmail et Google Workspace</small>
+                <b>{t("views.account.continueGoogle")}</b>
+                <small>{t("views.account.googleSub")}</small>
               </div>
               <Icon name="arrowLeft" size={16} />
             </button>
@@ -477,14 +478,14 @@ export default function AccountConnectionModal({
                 <MicrosoftLogo />
               </span>
               <div>
-                <b>Continuer avec Microsoft</b>
-                <small>Outlook, Hotmail et Microsoft 365</small>
+                <b>{t("views.account.continueMicrosoft")}</b>
+                <small>{t("views.account.microsoftSub")}</small>
               </div>
               <Icon name="arrowLeft" size={16} />
             </button>
             <div className="provider-divider">
               <i />
-              <span>ou</span>
+              <span>{t("views.account.or")}</span>
               <i />
             </div>
             <button className="provider-choice imap" onClick={() => setProvider("imap")}>
@@ -492,14 +493,14 @@ export default function AccountConnectionModal({
                 <Icon name="settings" size={18} />
               </span>
               <div>
-                <b>Configuration IMAP classique</b>
-                <small>Pour tout autre fournisseur de messagerie</small>
+                <b>{t("views.account.imapClassic")}</b>
+                <small>{t("views.account.imapSub")}</small>
               </div>
               <Icon name="arrowLeft" size={16} />
             </button>
             <div className="connection-privacy">
               <Icon name="check" size={14} />
-              <p>Connexion chiffrée. AuraMail ne stocke jamais votre mot de passe en clair.</p>
+              <p>{t("views.account.encryptedNote")}</p>
             </div>
           </div>
         ) : (
@@ -513,7 +514,7 @@ export default function AccountConnectionModal({
               }}
             >
               <Icon name="arrowLeft" size={15} />
-              Changer de fournisseur
+              {t("views.account.changeProvider")}
             </button>
 
             <div className="selected-provider">
@@ -532,12 +533,12 @@ export default function AccountConnectionModal({
                     ? "Google"
                     : provider === "microsoft"
                       ? "Microsoft"
-                      : "Configuration IMAP"}
+                      : t("views.account.imapSetupTitle")}
                 </h2>
                 <p>
                   {provider === "imap"
-                    ? "Renseignez les paramètres fournis par votre hébergeur."
-                    : "Vous serez redirigé vers une page de connexion sécurisée."}
+                    ? t("views.account.imapSetupDesc")
+                    : t("views.account.oauthRedirectDesc")}
                 </p>
               </div>
             </div>
@@ -552,32 +553,32 @@ export default function AccountConnectionModal({
                 )}
                 <div className="provider-form-grid">
                   <label className="full">
-                    <span>Adresse e-mail</span>
+                    <span>{t("views.account.emailLabel")}</span>
                     <input
                       required
                       autoFocus
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="vous@exemple.fr"
+                      placeholder={t("views.account.emailPlaceholder")}
                     />
                   </label>
                   <label className="full">
-                    <span>Mot de passe</span>
+                    <span>{t("views.account.passwordLabel")}</span>
                     <input
                       required
                       type="password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Mot de passe ou mot de passe d’application"
+                      placeholder={t("views.account.passwordPlaceholder")}
                     />
                   </label>
                   <label className="full">
-                    <span>Nom d’utilisateur</span>
+                    <span>{t("views.account.usernameLabel")}</span>
                     <input
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
-                      placeholder="Généralement votre adresse e-mail"
+                      placeholder={t("views.account.usernamePlaceholder")}
                     />
                   </label>
                 </div>
@@ -586,62 +587,62 @@ export default function AccountConnectionModal({
                   className="advanced-server-toggle"
                   onClick={() => setShowAdvanced((value) => !value)}
                 >
-                  Paramètres des serveurs
+                  {t("views.account.serverSettings")}
                   <Icon name="chevronDown" size={14} />
                 </button>
                 {showAdvanced && (
                   <div className="server-settings">
                     <div>
-                      <b>Serveur entrant</b>
+                      <b>{t("views.account.incomingServer")}</b>
                       <span>IMAP</span>
                     </div>
                     <div className="server-fields">
                       <label>
-                        <span>Serveur</span>
+                        <span>{t("views.account.server")}</span>
                         <input
                           required
                           value={imapHost}
                           onChange={(e) => setImapHost(e.target.value)}
-                          placeholder="imap.exemple.fr"
+                          placeholder={t("views.account.imapHostPlaceholder")}
                         />
                       </label>
                       <label className="port">
-                        <span>Port</span>
+                        <span>{t("views.account.port")}</span>
                         <input value={imapPort} onChange={(e) => setImapPort(e.target.value)} />
                       </label>
                       <label>
-                        <span>Sécurité</span>
+                        <span>{t("views.account.security")}</span>
                         <select value={security} onChange={(e) => setSecurity(e.target.value)}>
                           <option value="ssl">SSL / TLS</option>
                           <option value="starttls">STARTTLS</option>
-                          <option value="none">Aucune</option>
+                          <option value="none">{t("views.account.securityNone")}</option>
                         </select>
                       </label>
                     </div>
                     <div>
-                      <b>Serveur sortant</b>
+                      <b>{t("views.account.outgoingServer")}</b>
                       <span>SMTP</span>
                     </div>
                     <div className="server-fields">
                       <label>
-                        <span>Serveur</span>
+                        <span>{t("views.account.server")}</span>
                         <input
                           required
                           value={smtpHost}
                           onChange={(e) => setSmtpHost(e.target.value)}
-                          placeholder="smtp.exemple.fr"
+                          placeholder={t("views.account.smtpHostPlaceholder")}
                         />
                       </label>
                       <label className="port">
-                        <span>Port</span>
+                        <span>{t("views.account.port")}</span>
                         <input value={smtpPort} onChange={(e) => setSmtpPort(e.target.value)} />
                       </label>
                       <label>
-                        <span>Sécurité</span>
+                        <span>{t("views.account.security")}</span>
                         <select value={security} onChange={(e) => setSecurity(e.target.value)}>
                           <option value="ssl">SSL / TLS</option>
                           <option value="starttls">STARTTLS</option>
-                          <option value="none">Aucune</option>
+                          <option value="none">{t("views.account.securityNone")}</option>
                         </select>
                       </label>
                     </div>
@@ -662,13 +663,17 @@ export default function AccountConnectionModal({
                   </p>
                 )}
                 <label>
-                  <span>Adresse e-mail (optionnel pour OAuth2)</span>
+                  <span>{t("views.account.oauthEmailOptional")}</span>
                   <input
                     autoFocus
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder={provider === "google" ? "nom@gmail.com" : "nom@outlook.com"}
+                    placeholder={
+                      provider === "google"
+                        ? t("views.account.oauthEmailPlaceholderGoogle")
+                        : t("views.account.oauthEmailPlaceholderMs")
+                    }
                   />
                 </label>
 
@@ -692,8 +697,8 @@ export default function AccountConnectionModal({
                     >
                       <span style={{ fontSize: 11, fontWeight: 600, color: "#3b3545" }}>
                         {oauthStatus?.googleCustomConfigured
-                          ? "Client OAuth Google personnalisé détecté"
-                          : "Client OAuth AuraMail intégré — aucune configuration requise"}
+                          ? t("views.account.googleCustomDetected")
+                          : t("views.account.googleBuiltin")}
                       </span>
                       <button
                         type="button"
@@ -707,17 +712,20 @@ export default function AccountConnectionModal({
                           cursor: "pointer",
                         }}
                       >
-                        {oauthPanelOpen ? "Masquer" : "Utiliser mon propre client"}
+                        {oauthPanelOpen ? t("views.account.hide") : t("views.account.useOwnClient")}
                       </button>
                     </div>
                     {oauthStatus?.googleCustomConfigured && oauthStatus?.googleSourcePath && !oauthPanelOpen && (
                       <small style={{ display: "block", fontSize: 10, color: "#167f69", marginTop: 3 }}>
-                        client_secret prêt ({oauthStatus.googleSourcePath.split("/").pop()})
+                        {t("views.account.clientSecretReady", {
+                          file: oauthStatus.googleSourcePath.split("/").pop() || "",
+                        })}
                       </small>
                     )}
                     <p style={{ margin: "6px 0 0", fontSize: 10.5, lineHeight: 1.45, color: "#6b6475" }}>
-                      Si Google affiche « Google n'a pas validé cette application », cliquez sur{" "}
-                      <strong>Paramètres avancés → Accéder à AuraMail</strong>. La connexion reste directe entre votre ordinateur et Google.
+                      {t("views.account.googleUnverifiedPrefix")}
+                      <strong>{t("views.account.googleUnverifiedStrong")}</strong>
+                      {t("views.account.googleUnverifiedSuffix")}
                     </p>
 
                     {oauthPanelOpen && (
@@ -739,7 +747,7 @@ export default function AccountConnectionModal({
                           }}
                         >
                           <Icon name="paperclip" size={13} />
-                          Importer le fichier client_secret.json
+                          {t("views.account.importClientSecret")}
                           <input
                             type="file"
                             accept=".json,application/json"
@@ -752,7 +760,7 @@ export default function AccountConnectionModal({
                             type="text"
                             value={googleClientIdInput}
                             onChange={(e) => setGoogleClientIdInput(e.target.value)}
-                            placeholder="Client ID Google (....apps.googleusercontent.com)"
+                            placeholder={t("views.account.googleClientIdPlaceholder")}
                             style={{
                               fontSize: 11,
                               padding: "7px 9px",
@@ -765,7 +773,7 @@ export default function AccountConnectionModal({
                             type="password"
                             value={googleClientSecretInput}
                             onChange={(e) => setGoogleClientSecretInput(e.target.value)}
-                            placeholder="Client Secret Google (GOCSPX-...)"
+                            placeholder={t("views.account.googleClientSecretPlaceholder")}
                             style={{
                               fontSize: 11,
                               padding: "7px 9px",
@@ -781,7 +789,7 @@ export default function AccountConnectionModal({
                             onClick={() => void handleSaveGoogleManual()}
                             style={{ padding: "6px 10px", fontSize: 11, alignSelf: "flex-end" }}
                           >
-                            {savingOauthCfg ? "Enregistrement…" : "Enregistrer"}
+                            {savingOauthCfg ? t("views.account.saving") : t("views.account.save")}
                           </button>
                         </div>
                       </div>
@@ -809,7 +817,7 @@ export default function AccountConnectionModal({
                       }}
                     >
                       <span style={{ fontSize: 11, fontWeight: 600, color: "#3b3545" }}>
-                        Client ID Azure (Application ID) — PKCE sans secret
+                        {t("views.account.azureClientIdTitle")}
                       </span>
                     </div>
                     <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
@@ -817,7 +825,7 @@ export default function AccountConnectionModal({
                         type="text"
                         value={msClientIdInput}
                         onChange={(e) => setMsClientIdInput(e.target.value)}
-                        placeholder="Application (client) ID Entra ID"
+                        placeholder={t("views.account.azureClientIdPlaceholder")}
                         style={{
                           flex: 1,
                           fontSize: 11,
@@ -834,25 +842,25 @@ export default function AccountConnectionModal({
                         onClick={() => void handleSaveMicrosoftClientId()}
                         style={{ padding: "6px 10px", fontSize: 11 }}
                       >
-                        Enregistrer
+                        {t("views.account.save")}
                       </button>
                     </div>
                   </div>
                 )}
 
                 <div className="oauth-permissions">
-                  <span>Autorisations demandées</span>
+                  <span>{t("views.account.permissionsTitle")}</span>
                   <div>
                     <Icon name="mail" size={14} />
-                    Lire et envoyer vos messages
+                    {t("views.account.permReadSend")}
                   </div>
                   <div>
                     <Icon name="users" size={14} />
-                    Synchroniser vos contacts
+                    {t("views.account.permContacts")}
                   </div>
                   <div>
                     <Icon name="calendar" size={14} />
-                    Synchroniser vos calendriers
+                    {t("views.account.permCalendar")}
                   </div>
                 </div>
               </div>
@@ -860,10 +868,10 @@ export default function AccountConnectionModal({
 
             <footer>
               <button type="button" onClick={onClose}>
-                Annuler
+                {t("views.account.cancel")}
               </button>
               <button type="submit">
-                {provider === "imap" ? "Tester et connecter" : "Continuer"}
+                {provider === "imap" ? t("views.account.testAndConnect") : t("views.account.continue")}
                 <Icon name="arrowLeft" size={14} />
               </button>
             </footer>

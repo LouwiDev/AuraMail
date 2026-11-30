@@ -34,7 +34,7 @@ fn main() {
 
             let rt = tokio::runtime::Runtime::new().expect("Failed to start tokio runtime for CLI");
             if let Err(e) = rt.block_on(auramail_lib::cli_handler::run_cli(cli_args)) {
-                eprintln!("Erreur: {e}");
+                eprintln!("Error: {e}");
                 std::process::exit(1);
             }
             return;

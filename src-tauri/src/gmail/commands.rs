@@ -206,7 +206,7 @@ pub async fn gmail_list_labels(_account_id: String) -> Result<Vec<GmailLabel>, S
 pub async fn gmail_create_label(_account_id: String, name: String) -> Result<GmailLabel, String> {
     let name = name.trim();
     if name.is_empty() {
-        return Err("Le nom du libellé ne peut pas être vide.".into());
+        return Err("Label name cannot be empty.".into());
     }
     Ok(GmailLabel {
         id: name.to_string(),
@@ -220,7 +220,7 @@ pub(crate) fn imap_uid(message_id: &str) -> Result<&str, String> {
         .rsplit(":msg-")
         .next()
         .filter(|uid| !uid.is_empty() && uid.bytes().all(|byte| byte.is_ascii_digit()))
-        .ok_or_else(|| "UID IMAP introuvable.".to_string())?;
+        .ok_or_else(|| "IMAP UID not found.".to_string())?;
     Ok(uid)
 }
 
@@ -367,7 +367,7 @@ pub async fn gmail_update_thread(
                     || source_folder.to_lowercase().contains("deleted messages"))
             {
                 return Err(
-                    "Un message de la corbeille doit d’abord être restauré avant son archivage."
+                    "A message in Trash must be restored before archiving."
                         .into(),
                 );
             }
@@ -434,7 +434,7 @@ pub async fn gmail_update_thread(
         "move" => {
             let uid = imap_uid(&message_id)?;
             let raw_dest =
-                _label_id.ok_or_else(|| "Dossier de destination manquant.".to_string())?;
+                _label_id.ok_or_else(|| "Missing destination folder.".to_string())?;
             let destination = if raw_dest.eq_ignore_ascii_case("boîte de réception") {
                 "INBOX".to_string()
             } else {
@@ -544,7 +544,7 @@ pub async fn gmail_send_message(
                     .await
                     {
                         eprintln!(
-                            "[IMAP Draft Cleanup] Avertissement: échec expunge IMAP draft (uid: {}, dossier: {}): {}",
+                            "[IMAP Draft Cleanup] Warning: failed to expunge IMAP draft (uid: {}, folder: {}): {}",
                             remote_uid, remote_folder, e
                         );
                     }
@@ -641,20 +641,67 @@ pub async fn gmail_download_attachment(
     .await
 }
 
+fn percent_decode_utf8(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(hi), Some(lo)) = (
+                (bytes[i + 1] as char).to_digit(16),
+                (bytes[i + 2] as char).to_digit(16),
+            ) {
+                out.push(((hi << 4) | lo) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn normalize_attachment_path(raw: &str) -> std::path::PathBuf {
+    let trimmed = raw.trim();
+    if trimmed.len() >= 7 && trimmed[..7].eq_ignore_ascii_case("file://") {
+        if let Ok(parsed) = url::Url::parse(trimmed) {
+            if let Ok(file_path) = parsed.to_file_path() {
+                return file_path;
+            }
+        }
+        let after_scheme = &trimmed[7..];
+        let without_host = after_scheme
+            .strip_prefix("localhost/")
+            .map(|rest| format!("/{rest}"))
+            .unwrap_or_else(|| after_scheme.to_string());
+        let decoded = percent_decode_utf8(&without_host);
+        #[cfg(windows)]
+        {
+            let b = decoded.as_bytes();
+            if b.len() >= 3 && b[0] == b'/' && b[1].is_ascii_alphabetic() && b[2] == b':' {
+                return std::path::PathBuf::from(&decoded[1..]);
+            }
+        }
+        return std::path::PathBuf::from(decoded);
+    }
+    std::path::PathBuf::from(trimmed)
+}
+
 #[tauri::command]
 pub async fn read_attachment_from_path(
     path: String,
 ) -> Result<crate::net_mail::OutgoingAttachment, String> {
     use base64::Engine as _;
     const MAX_ATTACHMENT_BYTES: u64 = 25 * 1024 * 1024;
-    let p = std::path::Path::new(&path);
-    let metadata = std::fs::metadata(p).map_err(|_| format!("Fichier introuvable : {}", path))?;
+    let p = normalize_attachment_path(&path);
+    let metadata = std::fs::metadata(&p).map_err(|_| format!("Fichier introuvable : {}", path))?;
     if !metadata.is_file() {
         return Err(format!("Le chemin indiqué n’est pas un fichier : {}", path));
     }
     if metadata.len() > MAX_ATTACHMENT_BYTES {
         return Err(format!(
-            "La pièce jointe dépasse la limite de 25 Mo : {}",
+            "Attachment exceeds the 25 MB limit: {}",
             path
         ));
     }
@@ -664,7 +711,7 @@ pub async fn read_attachment_from_path(
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| "document".to_string());
 
-    let bytes = std::fs::read(p).map_err(|e| format!("Impossible de lire le fichier : {}", e))?;
+    let bytes = std::fs::read(&p).map_err(|e| format!("Unable to read file: {}", e))?;
     let data_base64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
 
     let ext = p
@@ -677,10 +724,15 @@ pub async fn read_attachment_from_path(
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
         "gif" => "image/gif",
+        "webp" => "image/webp",
         "svg" => "image/svg+xml",
         "txt" => "text/plain",
+        "md" => "text/markdown",
         "csv" => "text/csv",
+        "xml" => "application/xml",
+        "html" | "htm" => "text/html",
         "json" => "application/json",
+        "eml" => "message/rfc822",
         "zip" => "application/zip",
         "tar" | "gz" => "application/gzip",
         "doc" => "application/msword",
@@ -689,6 +741,9 @@ pub async fn read_attachment_from_path(
         "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "ppt" => "application/vnd.ms-powerpoint",
         "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "odt" => "application/vnd.oasis.opendocument.text",
+        "ods" => "application/vnd.oasis.opendocument.spreadsheet",
+        "odp" => "application/vnd.oasis.opendocument.presentation",
         "mp3" => "audio/mpeg",
         "mp4" => "video/mp4",
         _ => "application/octet-stream",
@@ -711,7 +766,7 @@ pub async fn save_attachment_to_downloads(
 
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data_base64.trim())
-        .map_err(|e| format!("Contenu base64 invalide : {e}"))?;
+        .map_err(|e| format!("Invalid base64 content: {e}"))?;
 
     let raw_name = std::path::Path::new(&filename)
         .file_name()
@@ -775,7 +830,7 @@ pub async fn save_attachment_to_downloads(
     };
 
     std::fs::write(&dest_path, &bytes)
-        .map_err(|e| format!("Impossible d’enregistrer la pièce jointe : {e}"))?;
+        .map_err(|e| format!("Unable to save attachment: {e}"))?;
 
     Ok(dest_path.to_string_lossy().to_string())
 }
@@ -1160,7 +1215,7 @@ pub async fn gmail_start_oauth_flow(
         _ => {
             return Err(OAuthErrorPayload {
                 kind: "unsupported_provider".to_string(),
-                message: "Fournisseur OAuth non supporté (choisissez Google ou Microsoft)."
+                message: "Unsupported OAuth provider (choose Google or Microsoft)."
                     .to_string(),
                 hint: None,
             })
@@ -1199,12 +1254,12 @@ pub async fn gmail_start_oauth_flow(
                     description: Some(e),
                 })?;
 
-        println!("[OAuth] Ouverture du navigateur sur l'URL: {}", auth_url);
+        println!("[OAuth] Opening browser at URL: {}", auth_url);
 
         // 3. Ouvrir immédiatement le navigateur par défaut
         if let Err(e) = app.opener().open_url(&auth_url, None::<&str>) {
             eprintln!(
-                "[OAuth] Erreur plugin opener: {}. Tentative d'ouverture directe système...",
+                "[OAuth] Opener plugin error: {}. Attempting direct system open...",
                 e
             );
             #[cfg(target_os = "linux")]
@@ -1223,7 +1278,7 @@ pub async fn gmail_start_oauth_flow(
         let code = server
             .wait_for_code_cancellable(OAUTH_LOGIN_TIMEOUT_SECS, &state, cancel_rx)
             .await?;
-        println!("[OAuth] Code reçu, échange du jeton...");
+        println!("[OAuth] Code received, exchanging token...");
 
         // 5. Échanger le code contre les jetons
         let tokens = exchange_oauth_code(
@@ -1255,7 +1310,7 @@ pub async fn gmail_start_oauth_flow(
             }
             err
         })?;
-        println!("[OAuth] Jeton échangé avec succès, résolution du profil...");
+        println!("[OAuth] Token exchanged successfully, resolving profile...");
 
         // 6. Récupérer l'adresse email et le nom du profil (id_token OpenID en priorité, sinon UserInfo/Graph)
         let profile = if let Some(id_profile) = tokens

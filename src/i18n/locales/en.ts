@@ -1,3 +1,7 @@
+import { APP_EN } from "../domains/app";
+import { SETTINGS_EN } from "../domains/settings";
+import { SHARED_EN } from "../domains/shared";
+import { VIEWS_EN } from "../domains/views";
 import type { TranslationDict } from "../types";
 
 export const en: TranslationDict = {
@@ -162,4 +166,8 @@ export const en: TranslationDict = {
   "settings.preview.desc": "Shows one line of message content in the list.",
   "settings.quota.label": "Show provider storage quota (e.g. 15 GB Google)",
   "settings.quota.desc": "Displays used space on your mail server in the sidebar.",
+  ...APP_EN,
+  ...SETTINGS_EN,
+  ...VIEWS_EN,
+  ...SHARED_EN,
 };

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useI18n } from "../../i18n";
 import {
   type AuraDateFormat,
   type Email,
@@ -24,6 +25,7 @@ export default function RecapModal({
   onOpenInbox: (emailId?: number) => void;
   onOpenDeadlines: () => void;
 }) {
+  const { t } = useI18n();
   const [ready, setReady] = useState(false);
   const unreadCount = emails.filter((e) => e.unread).length;
   const deadlineEmails = emails.filter((e) => e.deadline);
@@ -42,11 +44,11 @@ export default function RecapModal({
           <div>
             <img src={auraMailDark} alt="" />
             <span>
-              <b>Le topo d’Aura</b>
-              <small>{ready ? "Synthèse terminée" : "Analyse de votre boîte en cours"}</small>
+              <b>{t("views.recap.title")}</b>
+              <small>{ready ? t("views.recap.ready") : t("views.recap.analyzing")}</small>
             </span>
           </div>
-          <button onClick={onClose} aria-label="Fermer le récapitulatif">
+          <button onClick={onClose} aria-label={t("views.recap.closeAria")}>
             <Icon name="close" size={18} />
           </button>
         </header>
@@ -56,23 +58,23 @@ export default function RecapModal({
             <div className="recap-loading-icon">
               <Icon name="sparkles" size={20} />
             </div>
-            <h2>Aura prépare votre topo…</h2>
-            <p>Lecture des priorités, décisions et échéances.</p>
+            <h2>{t("views.recap.preparing")}</h2>
+            <p>{t("views.recap.reading")}</p>
             <div className="recap-progress">
               <i />
             </div>
             <div className="recap-loading-steps">
               <span className="done">
                 <Icon name="check" size={12} />
-                {emails.length} mails lus
+                {t("views.recap.emailsRead", { count: emails.length })}
               </span>
               <span>
                 <i />
-                Échéances
+                {t("views.recap.deadlines")}
               </span>
               <span>
                 <i />
-                Actions
+                {t("views.recap.actions")}
               </span>
             </div>
           </div>
@@ -83,11 +85,15 @@ export default function RecapModal({
                 <Icon name="sparkles" size={17} />
               </span>
               <div>
-                <p>Bonjour {accountName || ""}, voici l’essentiel.</p>
+                <p>
+                  {accountName
+                    ? t("views.recap.greeting", { name: accountName })
+                    : t("views.recap.greetingNoName")}
+                </p>
                 <h2>
                   {urgentEmails.length > 0
-                    ? `${urgentEmails.length} message(s) prioritaire(s) identifié(s) par auradecision-v3.`
-                    : "Votre boîte est à jour, aucun message critique en attente."}
+                    ? t("views.recap.urgentSummary", { count: urgentEmails.length })
+                    : t("views.recap.upToDate")}
                 </h2>
               </div>
             </div>
@@ -95,22 +101,22 @@ export default function RecapModal({
             <div className="recap-stats">
               <div>
                 <b>{unreadCount}</b>
-                <span>non lus</span>
+                <span>{t("views.recap.statUnread")}</span>
               </div>
               <div>
                 <b>{deadlineEmails.length}</b>
-                <span>échéances</span>
+                <span>{t("views.recap.statDeadlines")}</span>
               </div>
               <div>
                 <b>{urgentEmails.length}</b>
-                <span>urgents</span>
+                <span>{t("views.recap.statUrgent")}</span>
               </div>
             </div>
 
             {topPriorityEmail && (
               <div className="recap-priority">
                 <div className="recap-priority-head">
-                  <span>À traiter en premier</span>
+                  <span>{t("views.recap.handleFirst")}</span>
                   <b>{topPriorityEmail.tag}</b>
                 </div>
                 <button onClick={() => onOpenInbox(topPriorityEmail.id)}>
@@ -130,7 +136,9 @@ export default function RecapModal({
                     <strong>{topPriorityEmail.subject}</strong>
                     <p>
                       {topPriorityEmail.deadline
-                        ? `Échéance détectée : ${formatAuraDate(topPriorityEmail.deadline, dateFormat)}`
+                        ? t("views.recap.detectedDeadline", {
+                            date: formatAuraDate(topPriorityEmail.deadline, dateFormat),
+                          })
                         : topPriorityEmail.preview}
                     </p>
                   </div>
@@ -145,11 +153,14 @@ export default function RecapModal({
                   <Icon name="calendar" size={17} />
                 </span>
                 <div>
-                  <b>{deadlineEmails.length} date(s) à garder en tête</b>
+                  <b>{t("views.recap.datesToKeep", { count: deadlineEmails.length })}</b>
                   <p>
                     {deadlineEmails[0]
-                      ? `Prochaine : ${formatAuraDate(deadlineEmails[0].deadline, dateFormat)} (${deadlineEmails[0].sender})`
-                      : "Aucune échéance détectée pour le moment."}
+                      ? t("views.recap.nextDeadline", {
+                          date: formatAuraDate(deadlineEmails[0].deadline, dateFormat),
+                          sender: deadlineEmails[0].sender,
+                        })
+                      : t("views.recap.noDeadline")}
                   </p>
                 </div>
                 <Icon name="arrowLeft" size={15} />
@@ -159,11 +170,14 @@ export default function RecapModal({
                   <Icon name="reply" size={17} />
                 </span>
                 <div>
-                  <b>{urgentEmails.length} message(s) urgent(s)</b>
+                  <b>{t("views.recap.urgentMessages", { count: urgentEmails.length })}</b>
                   <p>
                     {urgentEmails[0]
-                      ? `De ${urgentEmails[0].sender} : ${urgentEmails[0].subject}`
-                      : "Ouvrir la boîte de réception"}
+                      ? t("views.recap.fromSubject", {
+                          sender: urgentEmails[0].sender,
+                          subject: urgentEmails[0].subject,
+                        })
+                      : t("views.recap.openInbox")}
                   </p>
                 </div>
                 <Icon name="arrowLeft" size={15} />
@@ -173,9 +187,9 @@ export default function RecapModal({
             <footer>
               <span>
                 <i />
-                Topo généré sur {emails.length} messages
+                {t("views.recap.generatedOn", { count: emails.length })}
               </span>
-              <button onClick={onClose}>C’est noté</button>
+              <button onClick={onClose}>{t("views.recap.gotIt")}</button>
             </footer>
           </div>
         )}

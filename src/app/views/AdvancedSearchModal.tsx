@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useI18n } from "../../i18n";
 import {
   Icon,
 } from "../shared";
@@ -10,14 +11,15 @@ export default function AdvancedSearchModal({
   onClose: () => void;
   onSearch: (value: string) => void;
 }) {
+  const { t } = useI18n();
   const [sender, setSender] = useState("");
   const [words, setWords] = useState("");
-  const [tag, setTag] = useState("Tous les tags");
+  const [tag, setTag] = useState("all");
   const [attachment, setAttachment] = useState(false);
   const query = [
     sender && `from:${sender}`,
     words,
-    tag !== "Tous les tags" && `tag:${tag.toLowerCase()}`,
+    tag !== "all" && `tag:${tag.toLowerCase()}`,
     attachment && "has:attachment",
   ]
     .filter(Boolean)
@@ -39,8 +41,8 @@ export default function AdvancedSearchModal({
               <Icon name="search" size={17} />
             </span>
             <div>
-              <b>Recherche avancée</b>
-              <small>Combinez plusieurs critères pour retrouver un message.</small>
+              <b>{t("views.search.title")}</b>
+              <small>{t("views.search.subtitle")}</small>
             </div>
           </div>
           <button type="button" onClick={onClose}>
@@ -50,44 +52,44 @@ export default function AdvancedSearchModal({
         <div className="advanced-search-body">
           <div className="search-form-grid">
             <label>
-              <span>Expéditeur</span>
+              <span>{t("views.search.sender")}</span>
               <input
                 autoFocus
                 value={sender}
                 onChange={(event) => setSender(event.target.value)}
-                placeholder="Nom ou adresse e-mail"
+                placeholder={t("views.search.senderPlaceholder")}
               />
             </label>
             <label>
-              <span>Destinataire</span>
-              <input placeholder="À, Cc ou Cci" />
+              <span>{t("views.search.recipient")}</span>
+              <input placeholder={t("views.search.recipientPlaceholder")} />
             </label>
             <label className="full">
-              <span>Contient les mots</span>
+              <span>{t("views.search.words")}</span>
               <input
                 value={words}
                 onChange={(event) => setWords(event.target.value)}
-                placeholder="Ex. direction artistique"
+                placeholder={t("views.search.wordsPlaceholder")}
               />
             </label>
             <label>
-              <span>Période</span>
-              <select defaultValue="N’importe quand">
-                <option>N’importe quand</option>
-                <option>Aujourd’hui</option>
-                <option>7 derniers jours</option>
-                <option>30 derniers jours</option>
-                <option>Cette année</option>
+              <span>{t("views.search.period")}</span>
+              <select defaultValue="any">
+                <option value="any">{t("views.search.periodAny")}</option>
+                <option value="today">{t("views.search.periodToday")}</option>
+                <option value="7d">{t("views.search.period7d")}</option>
+                <option value="30d">{t("views.search.period30d")}</option>
+                <option value="year">{t("views.search.periodYear")}</option>
               </select>
             </label>
             <label>
-              <span>Tag</span>
+              <span>{t("views.search.tag")}</span>
               <select value={tag} onChange={(event) => setTag(event.target.value)}>
-                <option>Tous les tags</option>
-                <option>Aura Studio</option>
-                <option>Personnel</option>
-                <option>Newsletters</option>
-                <option>Important</option>
+                <option value="all">{t("views.search.allTags")}</option>
+                <option value="Aura Studio">Aura Studio</option>
+                <option value="Personnel">{t("views.search.tagPersonal")}</option>
+                <option value="Newsletters">{t("views.search.tagNewsletters")}</option>
+                <option value="Important">{t("views.search.tagImportant")}</option>
               </select>
             </label>
           </div>
@@ -100,37 +102,37 @@ export default function AdvancedSearchModal({
               />
               <span>
                 <Icon name="paperclip" size={14} />
-                Avec une pièce jointe
+                {t("views.search.hasAttachment")}
               </span>
             </label>
             <label>
               <input type="checkbox" />
               <span>
                 <Icon name="star" size={14} />
-                Dans les favoris
+                {t("views.search.inStarred")}
               </span>
             </label>
             <label>
               <input type="checkbox" />
               <span>
                 <Icon name="mail" size={14} />
-                Non lus uniquement
+                {t("views.search.unreadOnly")}
               </span>
             </label>
           </div>
           <div className="query-preview">
-            <span>Requête</span>
-            <code>{query || "Ajoutez un ou plusieurs critères…"}</code>
-            {query && <button type="button">Enregistrer la recherche</button>}
+            <span>{t("views.search.queryLabel")}</span>
+            <code>{query || t("views.search.queryEmpty")}</code>
+            {query && <button type="button">{t("views.search.saveSearch")}</button>}
           </div>
         </div>
         <footer>
           <button type="button" onClick={onClose}>
-            Réinitialiser
+            {t("views.search.reset")}
           </button>
           <button type="submit">
             <Icon name="search" size={14} />
-            Rechercher
+            {t("views.search.submit")}
           </button>
         </footer>
       </form>

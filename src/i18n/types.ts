@@ -1,3 +1,8 @@
+import { APP_FR } from "./domains/app";
+import { SETTINGS_FR } from "./domains/settings";
+import { SHARED_FR } from "./domains/shared";
+import { VIEWS_FR } from "./domains/views";
+
 export type LocaleCode =
   | "en"
   | "zh-CN"
@@ -209,7 +214,12 @@ export const FR_MESSAGES = {
   "settings.preview.desc": "Affiche une ligne de contenu dans la liste.",
   "settings.quota.label": "Afficher le quota de stockage du fournisseur (ex. 15 Go Google)",
   "settings.quota.desc": "Affiche l’espace utilisé sur votre serveur mail dans la barre latérale.",
+  ...APP_FR,
+  ...SETTINGS_FR,
+  ...VIEWS_FR,
+  ...SHARED_FR,
 } as const;
 
 export type TranslationKey = keyof typeof FR_MESSAGES;
 export type TranslationDict = Record<TranslationKey, string>;
+export type PartialTranslationDict = Partial<Record<TranslationKey, string>>;

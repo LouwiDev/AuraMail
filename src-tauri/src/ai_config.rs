@@ -288,18 +288,18 @@ pub async fn call_llm(
     temperature: Option<f32>,
 ) -> Result<String, String> {
     if !settings.enabled {
-        return Err("L'IA est désactivée dans les paramètres".to_string());
+        return Err("AI is disabled in settings".to_string());
     }
 
     let provider = settings.provider.to_lowercase();
     if provider == "rules_only" {
-        return Err("Mode règles strictes uniquement configuré".to_string());
+        return Err("Strict rules-only mode is configured".to_string());
     }
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(25))
         .build()
-        .map_err(|e| format!("Erreur initialisation client HTTP: {}", e))?;
+        .map_err(|e| format!("Failed to initialize HTTP client: {}", e))?;
 
     let endpoint = normalize_endpoint(&settings.endpoint_url, &provider);
     let temp = temperature.unwrap_or(0.2);
@@ -337,7 +337,7 @@ pub async fn call_llm(
         }
 
         if ollama_reachable && candidates.is_empty() {
-            return Err("Le modèle local AuraMate (auramate-v1) n'est pas installé dans Ollama. Installez-le depuis Paramètres → Aura IA ou sélectionnez un fournisseur externe.".to_string());
+            return Err("The local AuraMate model (auramate-v1) is not installed in Ollama. Install it from Settings → Aura AI or select an external provider.".to_string());
         }
         if candidates.is_empty() {
             candidates.push("auramate-v1".to_string());
@@ -397,7 +397,7 @@ pub async fn call_llm(
             }
         }
 
-        return Err("Impossible de joindre AuraMate (auramate-v1) sur Ollama. Vérifiez qu'Ollama est démarré ou configurez un fournisseur externe.".to_string());
+        return Err("Unable to reach AuraMate (auramate-v1) on Ollama. Check that Ollama is running or configure an external provider.".to_string());
     }
 
     // OpenAI compatible endpoint (/v1/chat/completions or /chat/completions)
@@ -428,14 +428,14 @@ pub async fn call_llm(
 
     let resp = req.send().await.map_err(|e| {
         format!(
-            "Erreur connexion fournisseur IA ({}): {}",
+            "Failed to connect to AI provider ({}): {}",
             completions_url, e
         )
     })?;
 
     if !resp.status().is_success() {
         let err_text = resp.text().await.unwrap_or_default();
-        return Err(format!("Le serveur IA a retourné une erreur: {}", err_text));
+        return Err(format!("AI server returned an error: {}", err_text));
     }
 
     let json: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
@@ -443,7 +443,7 @@ pub async fn call_llm(
         return Ok(content.to_string());
     }
 
-    Err("Réponse du modèle IA invalide ou vide".to_string())
+    Err("Invalid or empty response from AI model".to_string())
 }
 
 pub async fn test_ai_connection(
@@ -487,7 +487,7 @@ pub async fn test_ai_connection(
                         model_name: settings.model_name,
                         latency_ms: latency,
                         message: format!(
-                            "Connecté à Ollama ({} modèle(s) détecté(s))",
+                            "Connected to Ollama ({} model(s) detected)",
                             available_models.len()
                         ),
                         available_models,
@@ -501,7 +501,7 @@ pub async fn test_ai_connection(
                     endpoint_url: endpoint,
                     model_name: settings.model_name,
                     latency_ms: start.elapsed().as_millis() as u64,
-                    message: format!("Impossible de joindre Ollama: {}", e),
+                    message: format!("Unable to reach Ollama: {}", e),
                     available_models: vec![],
                 });
             }
@@ -542,7 +542,7 @@ pub async fn test_ai_connection(
                     endpoint_url: endpoint,
                     model_name: settings.model_name,
                     latency_ms: latency,
-                    message: "Fournisseur IA joignable avec succès".to_string(),
+                    message: "AI provider reachable".to_string(),
                     available_models,
                 })
             } else {
@@ -552,7 +552,7 @@ pub async fn test_ai_connection(
                     endpoint_url: endpoint,
                     model_name: settings.model_name,
                     latency_ms: latency,
-                    message: format!("Erreur HTTP {}", resp.status()),
+                    message: format!("HTTP error {}", resp.status()),
                     available_models: vec![],
                 })
             }
@@ -637,13 +637,13 @@ pub async fn check_auramate_status() -> Result<AuraMateStatus, String> {
 
     let installed = ollama_has_model || gguf_exists;
     let message = if ollama_has_model {
-        "AuraMate (auramate-v1) prêt dans Ollama.".to_string()
+        "AuraMate (auramate-v1) ready in Ollama.".to_string()
     } else if gguf_exists {
-        "Fichier GGUF présent localement (en attente d'import Ollama).".to_string()
+        "GGUF file present locally (pending Ollama import).".to_string()
     } else if !ollama_available {
-        "Ollama non détecté sur localhost:11434. Téléchargement optionnel disponible.".to_string()
+        "Ollama not detected on localhost:11434. Optional download available.".to_string()
     } else {
-        "AuraMate non installé (optionnel · ~1,1 Go).".to_string()
+        "AuraMate not installed (optional · ~1.1 GB).".to_string()
     };
 
     Ok(AuraMateStatus {
@@ -681,7 +681,7 @@ pub async fn install_auramate_model(
         .unwrap_or_else(|| DEFAULT_AURAMATE_GGUF_URL.to_string());
 
     let dir = auramate_models_dir();
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Création dossier modèles impossible: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Failed to create models directory: {e}"))?;
     let gguf_path = dir.join("auramate-v1-Q4_K_M.gguf");
     let tmp_path = dir.join("auramate-v1-Q4_K_M.gguf.part");
 
@@ -705,12 +705,12 @@ pub async fn install_auramate_model(
                     percent: 50.0,
                     downloaded_mb: 470.0,
                     total_mb: 941.0,
-                    status: "Copie du modèle local AuraMate…".to_string(),
+                    status: "Copying local AuraMate model…".to_string(),
                 },
             );
             tokio::fs::copy(&src, &gguf_path)
                 .await
-                .map_err(|e| format!("Copie du GGUF local impossible: {e}"))?;
+                .map_err(|e| format!("Failed to copy local GGUF: {e}"))?;
         }
     }
 
@@ -721,7 +721,7 @@ pub async fn install_auramate_model(
                 percent: 0.0,
                 downloaded_mb: 0.0,
                 total_mb: 941.0,
-                status: "Connexion au serveur de téléchargement…".to_string(),
+                status: "Connecting to download server…".to_string(),
             },
         );
 
@@ -734,11 +734,11 @@ pub async fn install_auramate_model(
             .get(&download_url)
             .send()
             .await
-            .map_err(|e| format!("Erreur réseau: {e}"))?;
+            .map_err(|e| format!("Network error: {e}"))?;
 
         if !resp.status().is_success() {
             return Err(format!(
-                "Téléchargement impossible (HTTP {}): {}",
+                "Download failed (HTTP {}): {}",
                 resp.status(),
                 download_url
             ));
@@ -750,10 +750,10 @@ pub async fn install_auramate_model(
 
         let mut file = tokio::fs::File::create(&tmp_path)
             .await
-            .map_err(|e| format!("Impossible de créer le fichier temporaire: {e}"))?;
+            .map_err(|e| format!("Unable to create temporary file: {e}"))?;
 
         let mut last_emit = Instant::now();
-        while let Some(chunk) = resp.chunk().await.map_err(|e| format!("Erreur lecture flux: {e}"))? {
+        while let Some(chunk) = resp.chunk().await.map_err(|e| format!("Stream read error: {e}"))? {
             if AURAMATE_CANCEL_FLAG.load(Ordering::SeqCst) {
                 let _ = tokio::fs::remove_file(&tmp_path).await;
                 let _ = app.emit(
@@ -762,14 +762,14 @@ pub async fn install_auramate_model(
                         percent: 0.0,
                         downloaded_mb: 0.0,
                         total_mb,
-                        status: "Téléchargement annulé.".to_string(),
+                        status: "Download cancelled.".to_string(),
                     },
                 );
-                return Err("Téléchargement annulé par l'utilisateur.".to_string());
+                return Err("Download cancelled by user.".to_string());
             }
             file.write_all(&chunk)
                 .await
-                .map_err(|e| format!("Erreur écriture disque: {e}"))?;
+                .map_err(|e| format!("Disk write error: {e}"))?;
             downloaded += chunk.len() as u64;
 
             if last_emit.elapsed() >= Duration::from_millis(250) {
@@ -780,7 +780,7 @@ pub async fn install_auramate_model(
                         percent: pct,
                         downloaded_mb: downloaded as f64 / (1024.0 * 1024.0),
                         total_mb,
-                        status: format!("Téléchargement d'AuraMate… {:.1}%", pct),
+                        status: format!("Downloading AuraMate… {:.1}%", pct),
                     },
                 );
                 last_emit = Instant::now();
@@ -791,7 +791,7 @@ pub async fn install_auramate_model(
         drop(file);
         tokio::fs::rename(&tmp_path, &gguf_path)
             .await
-            .map_err(|e| format!("Impossible de finaliser le fichier GGUF: {e}"))?;
+            .map_err(|e| format!("Unable to finalize GGUF file: {e}"))?;
     }
 
     let final_mb = std::fs::metadata(&gguf_path)
@@ -804,17 +804,17 @@ pub async fn install_auramate_model(
             percent: 99.5,
             downloaded_mb: final_mb,
             total_mb: final_mb,
-            status: "Création du modèle auramate-v1 dans Ollama…".to_string(),
+            status: "Creating auramate-v1 model in Ollama…".to_string(),
         },
     );
 
     let modelfile_path = dir.join("Modelfile");
     let modelfile_content = format!(
-        "FROM {}\nPARAMETER num_ctx 2048\nPARAMETER temperature 0.3\nPARAMETER top_p 0.9\nSYSTEM \"Tu es AuraMate, l'assistant IA local d'AuraMail.\"\n",
+        "FROM {}\nPARAMETER num_ctx 2048\nPARAMETER temperature 0.3\nPARAMETER top_p 0.9\nSYSTEM \"You are AuraMate, AuraMail's local AI assistant. Respond in the user's or email's language (default to English).\"\n",
         gguf_path.to_string_lossy()
     );
     std::fs::write(&modelfile_path, modelfile_content)
-        .map_err(|e| format!("Erreur écriture Modelfile: {e}"))?;
+        .map_err(|e| format!("Failed to write Modelfile: {e}"))?;
 
     let output = std::process::Command::new("ollama")
         .args(["create", "auramate-v1", "-f"])
@@ -824,7 +824,7 @@ pub async fn install_auramate_model(
     if let Ok(out) = output {
         if !out.status.success() {
             let stderr = String::from_utf8_lossy(&out.stderr);
-            return Err(format!("Échec `ollama create auramate-v1`: {stderr}"));
+            return Err(format!("Failed `ollama create auramate-v1`: {stderr}"));
         }
     }
 
@@ -841,7 +841,7 @@ pub async fn install_auramate_model(
             percent: 100.0,
             downloaded_mb: final_mb,
             total_mb: final_mb,
-            status: "AuraMate installé et prêt !".to_string(),
+            status: "AuraMate installed and ready!".to_string(),
         },
     );
 

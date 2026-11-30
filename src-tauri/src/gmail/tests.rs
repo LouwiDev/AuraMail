@@ -940,6 +940,53 @@ async fn test_read_attachment_from_path() {
     let _ = std::fs::remove_file(temp_file);
 }
 
+#[tokio::test]
+async fn test_read_attachment_from_file_uri_and_new_mimes() {
+    let temp_dir = std::env::temp_dir();
+    let temp_file = temp_dir.join("test auramail uri doc.md");
+    std::fs::write(&temp_file, b"# Hello AuraMail\n").unwrap();
+
+    // Build a file:// URI with %20 for spaces
+    let raw_path = temp_file.to_string_lossy().replace('\\', "/");
+    let encoded_path = raw_path.replace(' ', "%20");
+    let file_uri = if encoded_path.starts_with('/') {
+        format!("file://{}", encoded_path)
+    } else {
+        format!("file:///{}", encoded_path)
+    };
+
+    let att = crate::gmail::commands::read_attachment_from_path(file_uri)
+        .await
+        .unwrap();
+    assert_eq!(att.filename, "test auramail uri doc.md");
+    assert_eq!(att.mime_type, "text/markdown");
+    assert!(!att.data_base64.is_empty());
+
+    let _ = std::fs::remove_file(&temp_file);
+
+    // Verify additional MIME types
+    let mime_cases = [
+        ("sample.webp", "image/webp"),
+        ("sample.xml", "application/xml"),
+        ("sample.html", "text/html"),
+        ("sample.eml", "message/rfc822"),
+        ("sample.odt", "application/vnd.oasis.opendocument.text"),
+        ("sample.ods", "application/vnd.oasis.opendocument.spreadsheet"),
+        ("sample.odp", "application/vnd.oasis.opendocument.presentation"),
+    ];
+    for (name, expected_mime) in mime_cases {
+        let f = temp_dir.join(format!("auramail_mime_{}", name));
+        std::fs::write(&f, b"test").unwrap();
+        let res = crate::gmail::commands::read_attachment_from_path(
+            f.to_string_lossy().to_string(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(res.mime_type, expected_mime, "MIME mismatch for {}", name);
+        let _ = std::fs::remove_file(&f);
+    }
+}
+
 // ============================================================================
 // Milestone M1: SQLite FTS5 Full-Text Search Unit Tests (R3)
 // ============================================================================

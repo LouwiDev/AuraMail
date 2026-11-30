@@ -62,14 +62,14 @@ pub fn parse_smart_query(query: &str) -> SmartSearchFilter {
     // 1. Unread flag
     let unread_only =
         if lower.contains("non lu") || lower.contains("non lus") || lower.contains("unread") {
-            explanations.push("Non lus uniquement".to_string());
+            explanations.push("Unread only".to_string());
             Some(true)
         } else if lower.contains("déjà lu")
             || lower.contains("deja lu")
             || lower.contains("mails lus")
             || lower.contains("messages lus")
         {
-            explanations.push("Déjà lus uniquement".to_string());
+            explanations.push("Read only".to_string());
             Some(false)
         } else {
             None
@@ -83,7 +83,7 @@ pub fn parse_smart_query(query: &str) -> SmartSearchFilter {
         || lower.contains("attachment")
         || lower.contains("fichiers")
     {
-        explanations.push("Avec pièce(s) jointe(s)".to_string());
+        explanations.push("With attachment(s)".to_string());
         Some(true)
     } else {
         None
@@ -96,21 +96,21 @@ pub fn parse_smart_query(query: &str) -> SmartSearchFilter {
         || lower.contains("reçu")
         || lower.contains("invoice")
     {
-        explanations.push("Catégorie Factures & Finances".to_string());
+        explanations.push("Category: Invoices & Finance".to_string());
         Some("Factures".to_string())
     } else if lower.contains("urgent")
         || lower.contains("urgents")
         || lower.contains("asap")
         || lower.contains("prioritaire")
     {
-        explanations.push("Catégorie Urgent".to_string());
+        explanations.push("Category: Urgent".to_string());
         Some("Urgent".to_string())
     } else if lower.contains("newsletter")
         || lower.contains("newsletters")
         || lower.contains("infolettre")
         || lower.contains("digest")
     {
-        explanations.push("Catégorie Newsletters".to_string());
+        explanations.push("Category: Newsletters".to_string());
         Some("Newsletters".to_string())
     } else if lower.contains("github")
         || lower.contains("gitlab")
@@ -119,10 +119,10 @@ pub fn parse_smart_query(query: &str) -> SmartSearchFilter {
         || lower.contains("ci/cd")
         || lower.contains("code")
     {
-        explanations.push("Catégorie Dev & Code".to_string());
+        explanations.push("Category: Dev & Code".to_string());
         Some("Dev".to_string())
     } else if lower.contains("personnel") || lower.contains("famille") || lower.contains("proche") {
-        explanations.push("Catégorie Personnel".to_string());
+        explanations.push("Category: Personal".to_string());
         Some("Personnel".to_string())
     } else {
         None
@@ -135,14 +135,14 @@ pub fn parse_smart_query(query: &str) -> SmartSearchFilter {
         let token = remainder.split_whitespace().next().unwrap_or("").trim();
         if !token.is_empty() {
             sender = Some(token.to_string());
-            explanations.push(format!("De: {}", token));
+            explanations.push(format!("From: {}", token));
         }
     } else if let Some(pos) = lower.find("de:") {
         let remainder = &query[pos + 3..];
         let token = remainder.split_whitespace().next().unwrap_or("").trim();
         if !token.is_empty() {
             sender = Some(token.to_string());
-            explanations.push(format!("De: {}", token));
+            explanations.push(format!("From: {}", token));
         }
     } else if let Some(pos) = lower.find("par ") {
         let remainder = &query[pos + 4..];
@@ -153,7 +153,7 @@ pub fn parse_smart_query(query: &str) -> SmartSearchFilter {
             .join(" ");
         if !token.is_empty() && !token.starts_with("email") && !token.starts_with("mail") {
             sender = Some(token.clone());
-            explanations.push(format!("Envoyé par: {}", token));
+            explanations.push(format!("Sent by: {}", token));
         }
     } else if let Some(pos) = lower.find("de ") {
         let remainder = &query[pos + 3..];
@@ -221,13 +221,13 @@ pub fn parse_smart_query(query: &str) -> SmartSearchFilter {
             .any(|noun| token.to_lowercase().starts_with(noun));
         if !token.is_empty() && !is_common {
             sender = Some(token.clone());
-            explanations.push(format!("De: {}", token));
+            explanations.push(format!("From: {}", token));
         }
     }
 
     // Special case: "mails de mon prof" / university query
     if lower.contains("prof") || lower.contains("professeur") || lower.contains("enseignant") {
-        explanations.push("Mails pédagogiques / prof".to_string());
+        explanations.push("Academic / professor emails".to_string());
         keywords.push("prof".to_string());
     }
 
@@ -298,7 +298,7 @@ pub fn parse_smart_query(query: &str) -> SmartSearchFilter {
             let end = format!("{}-{:02}-01", next_y, next_m);
             date_after = Some(start);
             date_before = Some(end);
-            explanations.push(format!("Période: {} {}", m_name, target_year));
+            explanations.push(format!("Period: {} {}", m_name, target_year));
             month_matched = true;
             break;
         }
@@ -308,7 +308,7 @@ pub fn parse_smart_query(query: &str) -> SmartSearchFilter {
     if !month_matched && explicit_year.is_some() {
         date_after = Some(format!("{}-01-01", target_year));
         date_before = Some(format!("{}-01-01", target_year + 1));
-        explanations.push(format!("Année {}", target_year));
+        explanations.push(format!("Year {}", target_year));
     }
 
     // Relative dates
@@ -316,7 +316,7 @@ pub fn parse_smart_query(query: &str) -> SmartSearchFilter {
         let yesterday = now - chrono::Duration::days(1);
         date_after = Some(yesterday.format("%Y-%m-%d").to_string());
         date_before = Some(now.format("%Y-%m-%d").to_string());
-        explanations.push("Hier".to_string());
+        explanations.push("Yesterday".to_string());
     } else if lower.contains("aujourd'hui") || lower.contains("aujourd hui") {
         let today = now.format("%Y-%m-%d").to_string();
         let tomorrow = (now + chrono::Duration::days(1))
@@ -324,7 +324,7 @@ pub fn parse_smart_query(query: &str) -> SmartSearchFilter {
             .to_string();
         date_after = Some(today);
         date_before = Some(tomorrow);
-        explanations.push("Aujourd'hui".to_string());
+        explanations.push("Today".to_string());
     } else if lower.contains("le mois dernier") || lower.contains("mois dernier") {
         let last_m = if now.month() == 1 {
             12
@@ -338,11 +338,11 @@ pub fn parse_smart_query(query: &str) -> SmartSearchFilter {
         };
         date_after = Some(format!("{}-{:02}-01", last_y, last_m));
         date_before = Some(format!("{}-{:02}-01", current_year, now.month()));
-        explanations.push("Le mois dernier".to_string());
+        explanations.push("Last month".to_string());
     } else if lower.contains("cette semaine") {
         let week_ago = now - chrono::Duration::days(7);
         date_after = Some(week_ago.format("%Y-%m-%d").to_string());
-        explanations.push("Derniers 7 jours".to_string());
+        explanations.push("Last 7 days".to_string());
     } else if lower.contains("ce mois") {
         let month_start = format!("{}-{:02}-01", current_year, now.month());
         let next_m = if now.month() == 12 {
@@ -357,11 +357,11 @@ pub fn parse_smart_query(query: &str) -> SmartSearchFilter {
         };
         date_after = Some(month_start);
         date_before = Some(format!("{}-{:02}-01", next_y, next_m));
-        explanations.push("Ce mois-ci".to_string());
+        explanations.push("This month".to_string());
     } else if lower.contains("cette année") || lower.contains("cette annee") {
         date_after = Some(format!("{}-01-01", current_year));
         date_before = Some(format!("{}-01-01", current_year + 1));
-        explanations.push(format!("Année {}", current_year));
+        explanations.push(format!("Year {}", current_year));
     }
 
     // 6. Keywords cleaning with French elision stripping
@@ -717,7 +717,7 @@ pub fn search_emails_smart(
         // 1. Direct query matching
         if haystack.contains(&lower_query) {
             score += 18.0;
-            matched_reasons.push("Correspondance exacte de requête".to_string());
+            matched_reasons.push("Exact query match".to_string());
         }
 
         // 2. Keywords matching across subject, sender, attachments, and body
@@ -727,19 +727,19 @@ pub fn search_emails_smart(
             if folded_subject.contains(&fkw) {
                 score += 12.0;
                 matched_kw_count += 1;
-                matched_reasons.push(format!("Mot-clé sujet: '{}'", kw));
+                matched_reasons.push(format!("Subject keyword: '{}'", kw));
             } else if folded_sender.contains(&fkw) {
                 score += 11.0;
                 matched_kw_count += 1;
-                matched_reasons.push(format!("Mot-clé expéditeur: '{}'", kw));
+                matched_reasons.push(format!("Sender keyword: '{}'", kw));
             } else if folded_attachments.contains(&fkw) {
                 score += 10.0;
                 matched_kw_count += 1;
-                matched_reasons.push(format!("Pièce jointe: '{}'", kw));
+                matched_reasons.push(format!("Attachment: '{}'", kw));
             } else if folded_body.contains(&fkw) {
                 score += 6.0;
                 matched_kw_count += 1;
-                matched_reasons.push(format!("Mot-clé contenu: '{}'", kw));
+                matched_reasons.push(format!("Body keyword: '{}'", kw));
             }
         }
         if filter.keywords.len() > 1 && matched_kw_count == filter.keywords.len() {
@@ -752,7 +752,7 @@ pub fn search_emails_smart(
         if let Some(ref target_cat) = filter.category {
             if cat.to_lowercase() == target_cat.to_lowercase() {
                 score += 8.0;
-                matched_reasons.push(format!("Classé en '{}'", target_cat));
+                matched_reasons.push(format!("Categorized as '{}'", target_cat));
             }
         }
 
@@ -761,7 +761,7 @@ pub fn search_emails_smart(
             let fsnd = fold_basic_accents(snd);
             if folded_sender.contains(&fsnd) {
                 score += 12.0;
-                matched_reasons.push(format!("Expéditeur correspond à '{}'", snd));
+                matched_reasons.push(format!("Sender matches '{}'", snd));
             }
         }
 
@@ -830,8 +830,8 @@ mod tests {
         let q = parse_smart_query("messages non lus avec pièces jointes");
         assert_eq!(q.unread_only, Some(true));
         assert_eq!(q.has_attachments, Some(true));
-        assert!(q.explanation.contains("Non lus"));
-        assert!(q.explanation.contains("pièce"));
+        assert!(q.explanation.contains("Unread"));
+        assert!(q.explanation.contains("attachment"));
     }
 
     #[test]
@@ -866,19 +866,19 @@ mod tests {
         let q = parse_smart_query("mails lus d'hier");
         assert_eq!(q.unread_only, Some(false));
         assert!(q.date_after.is_some());
-        assert!(q.explanation.contains("Hier"));
+        assert!(q.explanation.contains("Yesterday"));
 
         let q2 = parse_smart_query("factures du mois dernier");
         assert_eq!(q2.category.as_deref(), Some("Factures"));
         assert!(q2.date_after.is_some());
-        assert!(q2.explanation.contains("mois dernier"));
+        assert!(q2.explanation.contains("Last month"));
     }
 
     #[test]
     fn test_parse_smart_query_teacher_query() {
         let q = parse_smart_query("les mails de mon prof");
         assert!(q.keywords.contains(&"prof".to_string()));
-        assert!(q.explanation.contains("prof"));
+        assert!(q.explanation.contains("professor"));
         // "mon prof" should not be falsely captured as a literal person name sender
         assert_ne!(q.sender.as_deref(), Some("mon prof"));
     }

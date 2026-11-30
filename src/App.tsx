@@ -136,8 +136,8 @@ const MessageRow = memo(function MessageRow({
             <button
               type="button"
               className="row-quick-trash"
-              title={isTrashSection ? "Supprimer définitivement" : "Mettre à la corbeille"}
-              aria-label={isTrashSection ? "Supprimer définitivement" : "Mettre à la corbeille"}
+              title={isTrashSection ? t("reader.deleteForever") : t("reader.moveToTrash")}
+              aria-label={isTrashSection ? t("reader.deleteForever") : t("reader.moveToTrash")}
               onClick={(e) => {
                 e.stopPropagation();
                 onQuickTrash(email);
@@ -158,7 +158,7 @@ const MessageRow = memo(function MessageRow({
         {attCount > 0 && (
           <span
             className="row-attachment-indicator"
-            title={`${attCount} pièce(s) jointe(s)`}
+            title={t("app.mail.attachmentsTitle", { count: attCount })}
           >
             <Icon name="paperclip" size={10} />
             {attCount}
@@ -402,14 +402,14 @@ export default function App() {
             id: hashStringId(`draft-${d.id}`),
             threadId: d.id,
             messageId: d.id,
-            sender: recipient || "(Destinataire non défini)",
+            sender: recipient || t("app.draft.noRecipient"),
             emailAddress: recipient,
             to: recipient,
             cc: d.cc ?? null,
             bcc: d.bcc ?? null,
-            initials: getInitials(recipient || "Brouillon"),
+            initials: getInitials(recipient || t("app.draft.placeholderName")),
             color: getAvatarColor(recipient || d.id),
-            subject: d.subject || "(Brouillon sans objet)",
+            subject: d.subject || t("app.draft.noSubject"),
             preview: (d.body || "").slice(0, 140),
             body: d.body,
             time: formatThreadTime(d.updatedAt || ""),
@@ -569,7 +569,7 @@ export default function App() {
             if (mapped.length === 0) {
               const reason =
                 syncError instanceof Error ? syncError.message : String(syncError);
-              notify(`Synchronisation impossible : ${reason}`);
+              notify(t("app.toast.syncFailed", { reason }));
             }
           } finally {
             if (inboxSyncInFlightRef.current === accountId) {
@@ -699,7 +699,7 @@ export default function App() {
             } catch (err) {
               if (forceSync) {
                 const reason = err instanceof Error ? err.message : String(err);
-                notify(`Synchronisation « ${activeSection} » impossible : ${reason}`);
+                notify(t("app.toast.sectionSyncFailed", { section: getSectionLabel(activeSection, t), reason }));
               }
             } finally {
               if (sectionSyncInFlightRef.current.get(syncKey) === syncPromise) {
@@ -814,9 +814,9 @@ export default function App() {
       const list = await invoke<ConnectedAccount[]>("get_custom_mailboxes").catch(() => []);
       setAccounts(Array.isArray(list) ? list : []);
       setShowOnboardingModal(true);
-      notify("Compte déconnecté — vous pouvez connecter un compte manuellement");
+      notify(t("app.toast.accountDisconnected"));
     },
-    [selectedAccountId, notify],
+    [selectedAccountId, notify, t],
   );
 
   const selectSavedAccount = useCallback(
@@ -825,9 +825,9 @@ export default function App() {
       setSelectedAccountId(accountId);
       setShowOnboardingModal(false);
       void loadInbox(accountId, true);
-      notify("Compte activé");
+      notify(t("app.toast.accountActivated"));
     },
-    [loadInbox, notify],
+    [loadInbox, notify, t],
   );
 
   useEffect(() => {
@@ -859,7 +859,7 @@ export default function App() {
             tag: formatTriageTag(payload.tag),
             deadline: payload.deadline || email.deadline,
             deadlineDetail: payload.deadline
-              ? `Échéance extraite par auradecision-v3 : ${payload.deadline}`
+              ? t("app.toast.deadlineExtracted", { deadline: payload.deadline })
               : email.deadlineDetail,
             urgency: payload.deadline
               ? computeDeadlineUrgency(payload.deadline)?.label ?? email.urgency
@@ -984,12 +984,16 @@ export default function App() {
           setEmails(updateEmailTag);
           setFolderEmails(updateEmailTag);
         }
-        notify(existing ? `Tag « ${cleanName} » mis à jour` : `Tag « ${cleanName} » créé`);
+        notify(
+          existing
+            ? t("app.toast.tagUpdated", { name: cleanName })
+            : t("app.toast.tagCreated", { name: cleanName }),
+        );
       } catch (err) {
-        notify(`Impossible d’enregistrer le tag : ${String(err)}`);
+        notify(t("app.toast.tagSaveError", { error: String(err) }));
       }
     },
-    [notify, refreshUserTags, userTags],
+    [notify, refreshUserTags, userTags, t],
   );
 
   const handleDeleteUserTag = useCallback(
@@ -1000,12 +1004,12 @@ export default function App() {
           setSection("Boîte de réception");
         }
         await refreshUserTags();
-        notify(`Tag « ${tag.name} » supprimé`);
+        notify(t("app.toast.tagDeleted", { name: tag.name }));
       } catch (err) {
-        notify(`Impossible de supprimer le tag : ${String(err)}`);
+        notify(t("app.toast.tagDeleteError", { error: String(err) }));
       }
     },
-    [notify, refreshUserTags, section],
+    [notify, refreshUserTags, section, t],
   );
 
   const availableTagChoices = useMemo<UserTagItem[]>(() => {
@@ -1130,7 +1134,7 @@ export default function App() {
           );
         setEmails(clearTag);
         setFolderEmails(clearTag);
-        notify("Tag retiré");
+        notify(t("app.toast.tagRemoved"));
         return;
       }
       const formatted = formatTriageTag(cleanName);
@@ -1142,7 +1146,7 @@ export default function App() {
                 ...item,
                 triageTag: cleanName,
                 tag: formatted,
-                triageReason: `Règle locale (corrigé → ${formatted})`,
+                triageReason: t("app.toast.localRuleCorrected", { tag: formatted }),
               }
             : item,
         );
@@ -1167,14 +1171,14 @@ export default function App() {
         void refreshUserTags();
         notify(
           res?.learnedRule
-            ? `Tag « ${formatted} » appliqué · Correction mémorisée par l’IA`
-            : `Tag « ${formatted} » appliqué et enregistré pour l’apprentissage`,
+            ? t("app.toast.tagAppliedLearned", { tag: formatted })
+            : t("app.toast.tagAppliedSaved", { tag: formatted }),
         );
       } catch {
-        notify(`Tag « ${formatted} » appliqué`);
+        notify(t("app.toast.tagApplied", { tag: formatted }));
       }
     },
-    [activeAccount?.id, notify, refreshUserTags],
+    [activeAccount?.id, notify, refreshUserTags, t],
   );
 
   useEffect(() => {
@@ -1318,9 +1322,9 @@ export default function App() {
       if (!payload) return;
       setFullTriageProgress(payload);
       if (payload.status === "completed") {
-        notify(`Analyse complète terminée (${payload.total} messages)`);
+        notify(t("app.toast.fullScanCompleted", { total: payload.total }));
       } else if (payload.status === "cancelled") {
-        notify("Analyse complète interrompue");
+        notify(t("app.toast.fullScanCancelled"));
       }
     })
       .then((fn) => {
@@ -1330,7 +1334,7 @@ export default function App() {
     return () => {
       if (unlisten) unlisten();
     };
-  }, [notify]);
+  }, [notify, t]);
 
   const handleArchiveEmail = useCallback(
     (target?: Email) => {
@@ -1348,9 +1352,9 @@ export default function App() {
       }
       setEmails((prev) => prev.filter((e) => e.id !== target.id));
       setFolderEmails((prev) => prev.filter((e) => e.id !== target.id));
-      notify("Message déplacé vers les Archives");
+      notify(t("app.toast.archived"));
     },
-    [selectedAccountId, refreshFolderCounts, notify],
+    [selectedAccountId, refreshFolderCounts, notify, t],
   );
 
   const handleUnarchiveEmail = useCallback(
@@ -1372,9 +1376,9 @@ export default function App() {
       }
       setFolderEmails((prev) => prev.filter((e) => e.id !== target.id));
       setEmails((prev) => (prev.some((e) => e.id === target.id) ? prev : [target, ...prev]));
-      notify("Message remis dans la boîte de réception");
+      notify(t("app.toast.unarchived"));
     },
-    [selectedAccountId, loadInbox, refreshFolderCounts, notify],
+    [selectedAccountId, loadInbox, refreshFolderCounts, notify, t],
   );
 
   const handleTrashEmail = useCallback(
@@ -1415,9 +1419,9 @@ export default function App() {
       );
       setEmails((prev) => prev.filter((e) => e.id !== target.id));
       setFolderEmails((prev) => prev.filter((e) => e.id !== target.id));
-      notify("Message déplacé vers la corbeille");
+      notify(t("app.toast.trashed"));
     },
-    [selectedAccountId, refreshFolderCounts, notify],
+    [selectedAccountId, refreshFolderCounts, notify, t],
   );
 
   const handleSpamEmail = useCallback(
@@ -1436,9 +1440,9 @@ export default function App() {
       }
       setEmails((prev) => prev.filter((e) => e.id !== target.id));
       setFolderEmails((prev) => prev.filter((e) => e.id !== target.id));
-      notify("Message signalé comme spam");
+      notify(t("app.toast.spammed"));
     },
-    [selectedAccountId, refreshFolderCounts, notify],
+    [selectedAccountId, refreshFolderCounts, notify, t],
   );
 
   const handleUnspamEmail = useCallback(
@@ -1460,9 +1464,9 @@ export default function App() {
       }
       setFolderEmails((prev) => prev.filter((e) => e.id !== target.id));
       setEmails((prev) => (prev.some((e) => e.id === target.id) ? prev : [target, ...prev]));
-      notify("Message retiré des spams");
+      notify(t("app.toast.unspammed"));
     },
-    [selectedAccountId, loadInbox, refreshFolderCounts, notify],
+    [selectedAccountId, loadInbox, refreshFolderCounts, notify, t],
   );
 
   const handleRestoreEmail = useCallback(
@@ -1485,9 +1489,9 @@ export default function App() {
       setFolderEmails((prev) => prev.filter((e) => e.id !== target.id));
       setTrashedCards((prev) => prev.filter((c) => c.id !== target.id));
       setEmails((prev) => (prev.some((e) => e.id === target.id) ? prev : [target, ...prev]));
-      notify("Message restauré dans la boîte de réception");
+      notify(t("app.toast.restored"));
     },
-    [selectedAccountId, loadInbox, refreshFolderCounts, notify],
+    [selectedAccountId, loadInbox, refreshFolderCounts, notify, t],
   );
 
   const handleDeleteForeverEmail = useCallback(
@@ -1513,9 +1517,9 @@ export default function App() {
       setFolderEmails((prev) => prev.filter((e) => e.id !== target.id));
       setTrashedCards((prev) => prev.filter((c) => c.id !== target.id));
       setEmails((prev) => prev.filter((e) => e.id !== target.id));
-      notify("Message supprimé définitivement");
+      notify(t("app.toast.deletedForever"));
     },
-    [selectedAccountId, section, refreshFolderCounts, notify],
+    [selectedAccountId, section, refreshFolderCounts, notify, t],
   );
 
   const handleSnoozeEmail = useCallback(
@@ -1534,9 +1538,9 @@ export default function App() {
       }
       setEmails((prev) => prev.filter((e) => e.id !== target.id));
       setFolderEmails((prev) => prev.filter((e) => e.id !== target.id));
-      notify("Message mis en attente");
+      notify(t("app.toast.snoozed"));
     },
-    [selectedAccountId, refreshFolderCounts, notify],
+    [selectedAccountId, refreshFolderCounts, notify, t],
   );
 
   const handleToggleRead = useCallback(
@@ -1563,10 +1567,10 @@ export default function App() {
           .catch(() => {});
       }
       if (explicitUnread === undefined) {
-        notify(nextUnread ? "Marqué comme non lu" : "Marqué comme lu");
+        notify(nextUnread ? t("app.toast.markedUnread") : t("app.toast.markedRead"));
       }
     },
-    [selectedAccountId, refreshFolderCounts, notify],
+    [selectedAccountId, refreshFolderCounts, notify, t],
   );
 
   const handleSelectEmail = useCallback(
@@ -1619,13 +1623,13 @@ export default function App() {
       }
       setSelectedIds([]);
       const labelMap: Record<typeof action, string> = {
-        read: "marqué(s) comme lu(s)",
-        unread: "marqué(s) comme non lu(s)",
-        archive: "archivé(s)",
-        trash: "déplacé(s) vers la corbeille",
-        spam: "signalé(s) comme spam",
+        read: t("app.toast.bulkRead"),
+        unread: t("app.toast.bulkUnread"),
+        archive: t("app.toast.bulkArchive"),
+        trash: t("app.toast.bulkTrash"),
+        spam: t("app.toast.bulkSpam"),
       };
-      notify(`${targets.length} message(s) ${labelMap[action]}`);
+      notify(t("app.toast.bulkAction", { count: targets.length, action: labelMap[action] }));
     },
     [
       selectedIds,
@@ -1638,6 +1642,7 @@ export default function App() {
       handleTrashEmail,
       handleSpamEmail,
       notify,
+      t,
     ],
   );
 
@@ -1672,13 +1677,13 @@ export default function App() {
       void refreshFolderCounts(selectedAccountId);
       void refreshStorageStats(selectedAccountId);
       if (added > 0) {
-        notify(`${added} message(s) plus ancien(s) chargé(s)`);
+        notify(t("app.toast.olderLoaded", { count: added }));
       } else {
-        notify("Tous les messages disponibles sont déjà synchronisés");
+        notify(t("app.toast.allSynced"));
       }
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
-      notify(`Chargement impossible : ${reason}`);
+      notify(t("app.toast.loadOlderError", { reason }));
     } finally {
       setIsLoadingOlder(false);
     }
@@ -1860,9 +1865,9 @@ export default function App() {
       }
       setTrashedCards((prev) => prev.filter((c) => c.id !== card.id));
       setFolderEmails((prev) => prev.filter((e) => e.id !== card.id));
-      notify("Message restauré dans la boîte de réception");
+      notify(t("app.toast.restored"));
     },
-    [selectedAccountId, loadInbox, refreshFolderCounts, notify],
+    [selectedAccountId, loadInbox, refreshFolderCounts, notify, t],
   );
 
   const emptyTriageTrash = useCallback(() => {
@@ -1880,8 +1885,8 @@ export default function App() {
     setFolderEmails((prev) => (section === "Corbeille" ? [] : prev));
     setTriageTrashOpen(false);
     setConfirmEmptyTrash(false);
-    notify("Corbeille vidée définitivement");
-  }, [selectedAccountId, section, refreshFolderCounts, notify]);
+    notify(t("app.toast.trashEmptied"));
+  }, [selectedAccountId, section, refreshFolderCounts, notify, t]);
 
   const startFullMailboxScan = useCallback(() => {
     setFullScanWarningOpen(false);
@@ -1890,9 +1895,9 @@ export default function App() {
       accountId: selectedAccountId || null,
     }).catch((err) => {
       setFullTriageProgress((p) => ({ ...p, status: "idle" }));
-      notify(err instanceof Error ? err.message : "Impossible de lancer l’analyse");
+      notify(err instanceof Error ? err.message : t("app.toast.fullScanError"));
     });
-  }, [selectedAccountId, notify]);
+  }, [selectedAccountId, notify, t]);
 
   const stopFullMailboxScan = useCallback(() => {
     void invoke("stop_full_mailbox_triage").catch(() => {});
@@ -1985,7 +1990,7 @@ export default function App() {
             const commaIdx = res.indexOf(",");
             resolve(commaIdx >= 0 ? res.slice(commaIdx + 1) : res);
           };
-          reader.onerror = () => reject(new Error(`Lecture impossible : ${file.name}`));
+          reader.onerror = () => reject(new Error(t("app.toast.fileReadError", { filename: file.name })));
           reader.readAsDataURL(file);
         });
 
@@ -2000,14 +2005,14 @@ export default function App() {
             size: file.size,
           });
         } catch {
-          notify(`Impossible de joindre « ${file.name} »`);
+          notify(t("app.toast.attachError", { filename: file.name }));
         }
       }
       if (nextItems.length > 0) {
         setComposeAttachments((prev) => [...prev, ...nextItems]);
       }
     },
-    [notify],
+    [notify, t],
   );
 
   useEffect(() => {
@@ -2022,6 +2027,116 @@ export default function App() {
     };
   }, []);
 
+  const lastDropRef = useRef<{ key: string; ts: number }>({ key: "", ts: 0 });
+
+  useEffect(() => {
+    if (!compose) return;
+    let isCancelled = false;
+    const unlistenFns: Array<() => void> = [];
+
+    const registerUnlisten = (promise: Promise<() => void>) => {
+      promise
+        .then((fn) => {
+          if (isCancelled) {
+            fn();
+          } else {
+            unlistenFns.push(fn);
+          }
+        })
+        .catch(() => {});
+    };
+
+    const handleDroppedPaths = async (paths: string[]) => {
+      if (isCancelled || paths.length === 0) return;
+
+      const now = Date.now();
+      const key = [...paths].sort().join("\n");
+      if (now - lastDropRef.current.ts < 400 && lastDropRef.current.key === key) {
+        return;
+      }
+      lastDropRef.current = { key, ts: now };
+
+      const nextItems: OutgoingAttachmentItem[] = [];
+      for (const filePath of paths) {
+        try {
+          const res = await invoke<{
+            filename: string;
+            mimeType: string;
+            dataBase64: string;
+          }>("read_attachment_from_path", { path: filePath });
+          const b64 = res.dataBase64;
+          const size =
+            Math.floor((b64.length * 3) / 4) -
+            (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
+          nextItems.push({
+            filename: res.filename,
+            mimeType: res.mimeType,
+            dataBase64: b64,
+            size,
+          });
+        } catch {
+          const filename = filePath.split(/[/\\]/).pop() || filePath;
+          notify(t("app.toast.attachError", { filename }));
+        }
+      }
+      if (!isCancelled && nextItems.length > 0) {
+        setComposeAttachments((prev) => [...prev, ...nextItems]);
+      }
+    };
+
+    try {
+      registerUnlisten(
+        listen("auramail://drag-enter", () => {
+          if (!isCancelled) setComposeDragOver(true);
+        }),
+      );
+      registerUnlisten(
+        listen("auramail://drag-leave", () => {
+          if (!isCancelled) setComposeDragOver(false);
+        }),
+      );
+      registerUnlisten(
+        listen<{ paths?: string[] }>("auramail://drag-drop", (event) => {
+          if (isCancelled) return;
+          setComposeDragOver(false);
+          if (event.payload?.paths?.length) {
+            void handleDroppedPaths(event.payload.paths);
+          }
+        }),
+      );
+      registerUnlisten(
+        getCurrentWindow().onDragDropEvent((event) => {
+          if (isCancelled) return;
+          const { payload } = event;
+          if (payload.type === "enter" || payload.type === "over") {
+            setComposeDragOver(true);
+            return;
+          }
+          if (payload.type === "leave") {
+            setComposeDragOver(false);
+            return;
+          }
+          if (payload.type === "drop") {
+            setComposeDragOver(false);
+            if (payload.paths?.length) {
+              void handleDroppedPaths(payload.paths);
+            }
+          }
+        }),
+      );
+    } catch {
+      // Ignore outside Tauri runtime (e.g. pure browser vite dev)
+    }
+
+    return () => {
+      isCancelled = true;
+      setComposeDragOver(false);
+      for (const fn of unlistenFns) {
+        fn();
+      }
+    };
+  }, [compose, notify, t]);
+
   const openComposeDraft = useCallback((draftEmail: Email) => {
     setComposeTo(draftEmail.to || draftEmail.emailAddress || "");
     setComposeCc(draftEmail.cc || "");
@@ -2029,7 +2144,11 @@ export default function App() {
     setShowCcBcc(Boolean(draftEmail.cc || draftEmail.bcc));
     setComposeDraftId(draftEmail.draftId || draftEmail.messageId || null);
     setComposeReplyToMessageId(null);
-    setComposeSubject(draftEmail.subject === "(Brouillon sans objet)" ? "" : draftEmail.subject);
+    setComposeSubject(
+      draftEmail.subject === "(Brouillon sans objet)" || draftEmail.subject === t("app.draft.noSubject")
+        ? ""
+        : draftEmail.subject,
+    );
     setComposeBody(draftEmail.body || "");
     setComposeAttachments(draftEmail.draftAttachments || []);
     setCompose(true);
@@ -2117,7 +2236,11 @@ export default function App() {
           : `Fwd: ${resolvedTarget.subject}`,
       );
       setComposeBody(
-        `\n\n--- Message transféré ---\nDe : ${resolvedTarget.sender}\nObjet : ${resolvedTarget.subject}\n\n${resolvedTarget.body || resolvedTarget.preview}`,
+        t("app.forward.template", {
+          sender: resolvedTarget.sender,
+          subject: resolvedTarget.subject,
+          body: resolvedTarget.body || resolvedTarget.preview,
+        }),
       );
       setComposeAttachments([]);
       setCompose(true);
@@ -2163,23 +2286,23 @@ export default function App() {
             dataBase64,
           });
           const shortName = savedPath.split(/[\\/]/).pop() || att.filename;
-          notify(`Enregistré dans Téléchargements : ${shortName}`);
+          notify(t("app.toast.savedToDownloads", { filename: shortName }));
         } catch {
           const link = document.createElement("a");
           link.href = `data:${att.mimeType || "application/octet-stream"};base64,${dataBase64}`;
           link.download = att.filename;
           link.click();
-          notify(`Téléchargement lancé : ${att.filename}`);
+          notify(t("app.toast.downloadStarted", { filename: att.filename }));
         }
       } catch (err) {
         notify(
           err instanceof Error
             ? err.message
-            : `Impossible de télécharger « ${att.filename} »`,
+            : t("app.toast.downloadError", { filename: att.filename }),
         );
       }
     },
-    [selectedAccountId, notify],
+    [selectedAccountId, notify, t],
   );
 
   const sendMessage = async (event: FormEvent) => {
@@ -2211,12 +2334,12 @@ export default function App() {
           void loadSectionFolder(selectedAccountId, "Brouillons", search);
         }
       } catch (err) {
-        notify(err instanceof Error ? err.message : "Erreur lors de l’envoi");
+        notify(err instanceof Error ? err.message : t("app.toast.sendError"));
         return;
       }
     }
     resetComposeState();
-    notify("Message envoyé");
+    notify(t("app.toast.sent"));
   };
 
   const saveDraftMessage = async () => {
@@ -2249,9 +2372,9 @@ export default function App() {
           void loadSectionFolder(selectedAccountId, "Brouillons", search);
         }
         resetComposeState();
-        notify("Brouillon enregistré");
+        notify(t("app.toast.draftSaved"));
       } catch {
-        notify("Impossible d’enregistrer le brouillon");
+        notify(t("app.toast.draftSaveError"));
       }
     } else {
       resetComposeState();
@@ -2321,7 +2444,7 @@ export default function App() {
     handleTrashEmail,
   ]);
 
-  const recipientLabel = activeAccount?.displayName || activeAccount?.email || "moi";
+  const recipientLabel = activeAccount?.displayName || activeAccount?.email || t("app.common.me");
   const rawSelectedDeadlineEmail = useMemo(() => {
     if (selectedDeadline === null) return undefined;
     return (
@@ -2414,8 +2537,8 @@ export default function App() {
           <i
             role="button"
             tabIndex={0}
-            aria-label="Fermer"
-            title="Fermer"
+            aria-label={t("app.common.close")}
+            title={t("app.common.close")}
             style={{ cursor: "pointer" }}
             onMouseDown={(e) => {
               e.preventDefault();
@@ -2434,8 +2557,8 @@ export default function App() {
           <i
             role="button"
             tabIndex={0}
-            aria-label="Réduire"
-            title="Réduire"
+            aria-label={t("app.window.minimize")}
+            title={t("app.window.minimize")}
             style={{ cursor: "pointer" }}
             onMouseDown={(e) => {
               e.preventDefault();
@@ -2454,8 +2577,8 @@ export default function App() {
           <i
             role="button"
             tabIndex={0}
-            aria-label="Agrandir"
-            title="Agrandir"
+            aria-label={t("app.window.maximize")}
+            title={t("app.window.maximize")}
             style={{ cursor: "pointer" }}
             onMouseDown={(e) => {
               e.preventDefault();
@@ -2479,11 +2602,11 @@ export default function App() {
         <div className="window-actions">
           <span className="sync-status">
             <i />
-            Synchronisé
+            {t("app.window.synced")}
           </span>
           <button
             className="icon-button"
-            aria-label="Paramètres"
+            aria-label={t("app.window.settings")}
             onClick={() => setSection("Paramètres")}
           >
             <Icon name="settings" size={16} />
@@ -2496,7 +2619,7 @@ export default function App() {
           <button
             className="mobile-scrim"
             onClick={() => setSidebarOpen(false)}
-            aria-label="Fermer le menu"
+            aria-label={t("app.window.closeMenu")}
           />
         )}
         <aside className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`}>
@@ -2912,8 +3035,8 @@ export default function App() {
                       <input
                         type="checkbox"
                         className="list-select-all-checkbox"
-                        aria-label="Tout sélectionner"
-                        title="Tout sélectionner sur cette page"
+                        aria-label={t("app.mail.selectAll")}
+                        title={t("app.mail.selectAllPage")}
                         checked={
                           paginatedEmails.length > 0 &&
                           paginatedEmails.every((e) => selectedIds.includes(e.id))
@@ -2922,11 +3045,17 @@ export default function App() {
                       />
                     )}
                     <div>
-                      <h1>{activeTag ? activeTag.name : section}</h1>
+                      <h1>{activeTag ? activeTag.name : getSectionLabel(section, t)}</h1>
                       <span>
                         {totalFiltered > 0
-                          ? `Page ${safePage}/${totalPages} · ${pageStartIndex + 1}–${Math.min(pageStartIndex + PAGE_SIZE, totalFiltered)} sur ${totalFiltered}`
-                          : "0 message"}
+                          ? t("app.mail.pageSummary", {
+                              page: safePage,
+                              totalPages,
+                              start: pageStartIndex + 1,
+                              end: Math.min(pageStartIndex + PAGE_SIZE, totalFiltered),
+                              total: totalFiltered,
+                            })
+                          : t("app.mail.zeroMessages")}
                       </span>
                     </div>
                   </div>
@@ -2934,7 +3063,7 @@ export default function App() {
                     <button
                       type="button"
                       className="layout-toggle-chip"
-                      title="Passer en vue Bento sur toute l’application"
+                      title={t("app.mail.switchToBentoTitle")}
                       onClick={() => setInboxLayout("bento")}
                     >
                       Bento
@@ -2948,7 +3077,7 @@ export default function App() {
                             style={{ padding: "5px 10px", fontSize: 10 }}
                             onClick={emptyTriageTrash}
                           >
-                            Confirmer le vidage
+                            {t("app.mail.confirmEmptyTrash")}
                           </button>
                           <button
                             type="button"
@@ -2956,7 +3085,7 @@ export default function App() {
                             style={{ padding: "5px 8px", fontSize: 10 }}
                             onClick={() => setConfirmEmptyTrash(false)}
                           >
-                            Annuler
+                            {t("app.common.cancel")}
                           </button>
                         </div>
                       ) : (
@@ -2966,7 +3095,7 @@ export default function App() {
                           style={{ color: "#cf3636", borderColor: "#f3c7c7" }}
                           onClick={() => setConfirmEmptyTrash(true)}
                         >
-                          <Icon name="trash" size={13} /> Vider la corbeille
+                          <Icon name="trash" size={13} /> {t("app.mail.emptyTrash")}
                         </button>
                       )
                     )}
@@ -2989,7 +3118,7 @@ export default function App() {
                         size={13}
                         className={isSyncing ? "spin-sync" : ""}
                       />
-                      Actualiser
+                      {t("app.common.refresh")}
                     </button>
                   </div>
                 </div>
@@ -3000,16 +3129,19 @@ export default function App() {
                   <div>
                     <strong>
                       {section === "Corbeille"
-                        ? "Messages dans la corbeille"
+                        ? t("app.mail.trashSummaryTitle")
                         : section === "Archives"
-                          ? "Messages archivés"
-                          : "Votre boîte en bref"}
+                          ? t("app.mail.archiveSummaryTitle")
+                          : t("app.mail.inboxSummaryTitle")}
                     </strong>
                     <p>
-                      {urgentCount} messages urgents et {deadlineCount} échéances détectées.
+                      {t("app.mail.inboxSummaryDesc", {
+                        urgent: urgentCount,
+                        deadlines: deadlineCount,
+                      })}
                     </p>
                   </div>
-                  <button onClick={() => setSection("Triage IA")}>Voir le triage</button>
+                  <button onClick={() => setSection("Triage IA")}>{t("app.mail.viewTriage")}</button>
                 </div>
                 <div className="messages">
                   {paginatedEmails.map((email) => {
@@ -3285,7 +3417,8 @@ export default function App() {
                         <div>
                           <strong>{current.sender}</strong>
                           <span>
-                            {current.emailAddress ? `${current.emailAddress} · ` : ""}à {recipientLabel}{" "}
+                            {current.emailAddress ? `${current.emailAddress} · ` : ""}
+                            {t("reader.toRecipient", { recipient: recipientLabel })}{" "}
                             <Icon name="chevronDown" size={12} />
                           </span>
                         </div>
@@ -3315,14 +3448,14 @@ export default function App() {
                     {current.attachments && current.attachments.length > 0 && (
                       <div
                         className="received-attachments-bar"
-                        aria-label="Pièces jointes reçues"
+                        aria-label={t("app.mail.receivedAttachmentsAria")}
                       >
                         <div className="received-attachments-title">
                           <Icon name="paperclip" size={13} />
                           <span>
-                            {current.attachments.length} pièce
-                            {current.attachments.length > 1 ? "s" : ""} jointe
-                            {current.attachments.length > 1 ? "s" : ""}
+                            {current.attachments.length > 1
+                              ? t("app.mail.attachmentCountPlural", { count: current.attachments.length })
+                              : t("app.mail.attachmentCountSingle", { count: current.attachments.length })}
                           </span>
                         </div>
                         <div className="received-attachments-list">
@@ -3339,8 +3472,8 @@ export default function App() {
                                     : "FILE";
                             const sizeText =
                               att.size >= 1024 * 1024
-                                ? `${(att.size / (1024 * 1024)).toFixed(1)} Mo`
-                                : `${Math.max(1, Math.round(att.size / 1024))} Ko`;
+                                ? t("app.mail.sizeMb", { size: (att.size / (1024 * 1024)).toFixed(1) })
+                                : t("app.mail.sizeKb", { size: Math.max(1, Math.round(att.size / 1024)) });
                             return (
                               <div
                                 key={`${att.messageId}:${att.attachmentId}`}
@@ -3357,7 +3490,7 @@ export default function App() {
                                   type="button"
                                   onClick={() => void handleDownloadReceivedAttachment(att)}
                                 >
-                                  Enregistrer
+                                  {t("app.common.save")}
                                 </button>
                               </div>
                             );
@@ -3373,20 +3506,20 @@ export default function App() {
                           onClick={() => openComposeDraft(current)}
                         >
                           <Icon name="compose" size={15} />
-                          Reprendre le brouillon
+                          {t("compose.resumeDraft")}
                         </button>
                       )}
                       <button type="button" onClick={() => handleReplyEmail(current)}>
                         <Icon name="reply" size={16} />
-                        Répondre
+                        {t("ctx.reply")}
                       </button>
                       <button type="button" onClick={() => handleReplyAllEmail(current)}>
                         <Icon name="users" size={15} />
-                        Répondre à tous
+                        {t("app.mail.replyAll")}
                       </button>
                       <button type="button" onClick={() => void handleForwardEmail(current)}>
                         <Icon name="send" size={15} />
-                        Transférer
+                        {t("ctx.forward")}
                       </button>
                     </div>
                   </article>
@@ -3394,12 +3527,12 @@ export default function App() {
                   <div className="empty-search" style={{ margin: "auto" }}>
                     <Icon name="inbox" size={28} />
                     <strong>
-                      {isSyncing ? "Synchronisation en cours…" : "Aucun message sélectionné"}
+                      {isSyncing ? t("app.mail.syncing") : t("app.mail.noSelection")}
                     </strong>
                     <span>
                       {activeAccount
-                        ? "Sélectionnez un message dans la liste ou synchronisez votre boîte."
-                        : "Connectez un compte email pour afficher vos messages."}
+                        ? t("app.mail.selectPrompt")
+                        : t("app.mail.connectPrompt")}
                     </span>
                   </div>
                 )}
@@ -3412,19 +3545,19 @@ export default function App() {
                       <Icon name="sparkles" size={15} />
                     </span>
                     <strong>Aura</strong>
-                    <b>Analyse active</b>
+                    <b>{t("app.aura.activeAnalysis")}</b>
                     <button onClick={() => setAiPanel(false)}>
                       <Icon name="close" size={16} />
                     </button>
                   </div>
                   <TriageDiagnosticCard email={current} dateFormat={dateFormat} />
                   <div className="analysis-block">
-                    <span className="eyebrow">Analyse du message</span>
-                    <h3>{current ? current.tag : "En attente"}</h3>
+                    <span className="eyebrow">{t("app.aura.messageAnalysis")}</span>
+                    <h3>{current ? current.tag : t("app.aura.pending")}</h3>
                     <p>
                       {current
                         ? buildTriageReason(current.triageTag, current.deadline, current.triageReason)
-                        : "Sélectionnez un message pour afficher l’analyse d’auradecision-v3."}
+                        : t("app.aura.selectForAnalysis")}
                     </p>
                   </div>
                   <div className="ai-details">
@@ -3433,54 +3566,56 @@ export default function App() {
                       <span>
                         <b>
                           {current?.triageTag === "urgent"
-                            ? "Priorité haute"
-                            : current?.tag || "Standard"}
+                            ? t("app.aura.highPriority")
+                            : current?.tag || t("app.aura.standard")}
                         </b>
                         <small>
                           {current?.deadline
-                            ? `Échéance : ${formatAuraDate(current.deadline, dateFormat)}`
-                            : "Catégorie détectée par Aura"}
+                            ? t("app.aura.deadlinePrefix", {
+                                date: formatAuraDate(current.deadline, dateFormat),
+                              })
+                            : t("app.aura.detectedCategory")}
                         </small>
                       </span>
                     </div>
                     <div>
                       <Icon name="clock" size={15} />
                       <span>
-                        <b>Temps de lecture</b>
+                        <b>{t("app.aura.readingTime")}</b>
                         <small>
-                          Environ{" "}
-                          {Math.max(
-                            1,
-                            Math.ceil(
-                              ((current?.body || current?.preview || "").split(/\s+/).length || 50) /
-                                180,
+                          {t("app.aura.approxMinutes", {
+                            minutes: Math.max(
+                              1,
+                              Math.ceil(
+                                ((current?.body || current?.preview || "").split(/\s+/).length || 50) /
+                                  180,
+                              ),
                             ),
-                          )}{" "}
-                          min
+                          })}
                         </small>
                       </span>
                     </div>
                     <div>
                       <Icon name="at" size={15} />
                       <span>
-                        <b>Expéditeur</b>
+                        <b>{t("app.aura.sender")}</b>
                         <small>{current?.sender || "—"}</small>
                       </span>
                     </div>
                   </div>
                   <div className="smart-reply">
-                    <span className="eyebrow">Réponses suggérées</span>
+                    <span className="eyebrow">{t("app.aura.suggestedReplies")}</span>
                     <button
                       onClick={() => {
                         if (current) {
                           setComposeTo(current.emailAddress || current.sender);
                           setComposeSubject(`Re: ${current.subject}`);
                         }
-                        setComposeBody("C’est bien reçu, merci ! Je reviens vers vous rapidement.");
+                        setComposeBody(t("app.aura.quickReply1Body"));
                         setCompose(true);
                       }}
                     >
-                      “C’est bien reçu, merci !”
+                      {t("app.aura.quickReply1Label")}
                     </button>
                     <button
                       onClick={() => {
@@ -3488,16 +3623,16 @@ export default function App() {
                           setComposeTo(current.emailAddress || current.sender);
                           setComposeSubject(`Re: ${current.subject}`);
                         }
-                        setComposeBody("Je regarde cela et vous réponds dès que possible.");
+                        setComposeBody(t("app.aura.quickReply2Body"));
                         setCompose(true);
                       }}
                     >
-                      “Je regarde et vous réponds dès que possible.”
+                      {t("app.aura.quickReply2Label")}
                     </button>
                   </div>
                   <button className="ask-aura" onClick={() => setAuraChatOpen(true)}>
                     <Icon name="sparkles" size={15} />
-                    Demander à Aura…<kbd>⌘ J</kbd>
+                    {t("app.aura.askAura")}<kbd>⌘ J</kbd>
                   </button>
                 </aside>
               )}
@@ -3520,7 +3655,7 @@ export default function App() {
               if (connectedId) {
                 void loadInbox(connectedId, true);
               }
-              notify("Compte connecté et synchronisé");
+              notify(t("app.toast.accountConnected"));
             }}
           />
         </Suspense>
@@ -3541,9 +3676,9 @@ export default function App() {
             <div className="aura-modal-icon">
               <Icon name="sparkles" size={22} />
             </div>
-            <h2>Nouveau ? Rattrapons le temps perdu :</h2>
+            <h2>{t("app.modal.firstRunTitle")}</h2>
             <p className="aura-modal-desc">
-              Par défaut, Aura trie uniquement vos 100 derniers messages et les nouveaux arrivants pour préserver vos performances. Souhaitez-vous analyser l’ensemble de votre historique maintenant ?
+              {t("app.modal.firstRunDesc")}
             </p>
             <div className="aura-modal-actions">
               <button
@@ -3555,7 +3690,7 @@ export default function App() {
                   setFullScanWarningOpen(true);
                 }}
               >
-                OUI
+                {t("app.modal.yes")}
               </button>
               <button
                 type="button"
@@ -3565,11 +3700,11 @@ export default function App() {
                   setFirstRunPromptAccountId(null);
                 }}
               >
-                NON, PEUT-ÊTRE PLUS TARD
+                {t("app.modal.noLater")}
               </button>
             </div>
             <p className="aura-modal-note">
-              Possible de le faire plus tard dans{" "}
+              {t("app.modal.laterNote")}{" "}
               <button
                 type="button"
                 className="aura-inline-link"
@@ -3581,7 +3716,7 @@ export default function App() {
                   setHighlightFullScan(true);
                 }}
               >
-                Paramètres &gt; IA &gt; Analyser la boîte entière
+                {t("app.modal.laterPath")}
               </button>
             </p>
           </section>
@@ -3600,9 +3735,9 @@ export default function App() {
             <div className="aura-modal-icon warning">
               <Icon name="bolt" size={22} />
             </div>
-            <h2>Avertissement de performance</h2>
+            <h2>{t("app.modal.perfTitle")}</h2>
             <p className="aura-modal-desc">
-              L’analyse complète de toute votre boîte mail avec <strong>auradecision-v3</strong> va solliciter davantage votre processeur (CPU) et votre mémoire vive (RAM) pendant le traitement. Vous pourrez interrompre l’opération à tout moment.
+              {t("app.modal.perfDescPrefix")}<strong>auradecision-v3</strong>{t("app.modal.perfDescSuffix")}
             </p>
             <div className="aura-modal-actions">
               <button
@@ -3610,14 +3745,14 @@ export default function App() {
                 className="aura-btn-primary"
                 onClick={startFullMailboxScan}
               >
-                Lancer l’analyse
+                {t("app.modal.startScan")}
               </button>
               <button
                 type="button"
                 className="aura-btn-secondary"
                 onClick={() => setFullScanWarningOpen(false)}
               >
-                Annuler
+                {t("app.common.cancel")}
               </button>
             </div>
           </section>
@@ -3635,16 +3770,20 @@ export default function App() {
           >
             <div className="triage-trash-modal-head">
               <div>
-                <h2>Corbeille du triage</h2>
-                <span>{trashedCards.length} papier{trashedCards.length > 1 ? "s" : ""} froissé{trashedCards.length > 1 ? "s" : ""}</span>
+                <h2>{t("app.triageTrash.title")}</h2>
+                <span>
+                  {trashedCards.length > 1
+                    ? t("app.triageTrash.countPlural", { count: trashedCards.length })
+                    : t("app.triageTrash.countSingle", { count: trashedCards.length })}
+                </span>
               </div>
-              <button type="button" onClick={() => setTriageTrashOpen(false)} aria-label="Fermer">
+              <button type="button" onClick={() => setTriageTrashOpen(false)} aria-label={t("app.common.close")}>
                 <Icon name="close" size={18} />
               </button>
             </div>
             {trashedCards.length === 0 ? (
               <p className="aura-modal-desc" style={{ margin: "16px 0" }}>
-                La corbeille est vide. Glissez une carte vers le bas ou appuyez sur ↓ pour jeter un message.
+                {t("app.triageTrash.emptyDesc")}
               </p>
             ) : (
               <div className="triage-trash-list">
@@ -3660,7 +3799,7 @@ export default function App() {
                       className="triage-restore-btn"
                       onClick={() => restoreFromTriageTrash(item)}
                     >
-                      Restaurer
+                      {t("app.common.restore")}
                     </button>
                   </div>
                 ))}
@@ -3673,7 +3812,7 @@ export default function App() {
                   className="aura-btn-danger"
                   onClick={emptyTriageTrash}
                 >
-                  Vider la corbeille
+                  {t("app.mail.emptyTrash")}
                 </button>
               )}
               <button
@@ -3681,7 +3820,7 @@ export default function App() {
                 className="aura-btn-secondary"
                 onClick={() => setTriageTrashOpen(false)}
               >
-                Fermer
+                {t("app.common.close")}
               </button>
             </div>
           </section>
@@ -3693,17 +3832,20 @@ export default function App() {
           <div className="full-triage-pill-top">
             <span>
               <Icon name="sparkles" size={14} />
-              Analyse complète · <strong>{fullTriageProgress.percentage}%</strong>
+              {t("app.fullTriage.label")} · <strong>{fullTriageProgress.percentage}%</strong>
             </span>
             <small>
-              {fullTriageProgress.processed} / {fullTriageProgress.total} mails
+              {t("app.fullTriage.mailsCount", {
+                processed: fullTriageProgress.processed,
+                total: fullTriageProgress.total,
+              })}
             </small>
             <button
               type="button"
               className="full-triage-stop-btn"
               onClick={stopFullMailboxScan}
             >
-              Arrêter
+              {t("app.fullTriage.stop")}
             </button>
           </div>
           <div className="full-triage-bar-track">
@@ -3743,7 +3885,7 @@ export default function App() {
             }
             setEmails((prev) => prev.filter((e) => e.id !== target.id));
             setSelectedDeadline(null);
-            notify("Message archivé et marqué comme traité");
+            notify(t("app.toast.deadlineArchived"));
           }}
           onDismissDeadline={(target) => {
             const mid = target.messageId || target.threadId || String(target.id);
@@ -3765,7 +3907,7 @@ export default function App() {
               ),
             );
             setSelectedDeadline(null);
-            notify("Échéance retirée — Aura en tiendra compte");
+            notify(t("app.toast.deadlineDismissed"));
           }}
           onTrash={(target) => {
             const tid = target.threadId || target.messageId || String(target.id);
@@ -3801,7 +3943,7 @@ export default function App() {
             );
             setEmails((prev) => prev.filter((e) => e.id !== target.id));
             setSelectedDeadline(null);
-            notify("Message déplacé vers la corbeille");
+            notify(t("app.toast.trashed"));
           }}
         />
       )}
@@ -4232,8 +4374,8 @@ export default function App() {
                       const bytes = att.size ?? Math.round((att.dataBase64.length * 3) / 4);
                       const sizeLabel =
                         bytes >= 1024 * 1024
-                          ? `${(bytes / (1024 * 1024)).toFixed(1)} Mo`
-                          : `${Math.max(1, Math.round(bytes / 1024))} Ko`;
+                          ? t("app.mail.sizeMb", { size: (bytes / (1024 * 1024)).toFixed(1) })
+                          : t("app.mail.sizeKb", { size: Math.max(1, Math.round(bytes / 1024)) });
                       return (
                         <div key={`${att.filename}-${idx}`} className="compose-attachment-chip">
                           <Icon name="paperclip" size={12} />
@@ -4241,7 +4383,7 @@ export default function App() {
                           <small>{sizeLabel}</small>
                           <button
                             type="button"
-                            aria-label={`Retirer ${att.filename}`}
+                            aria-label={t("compose.removeAttachment", { filename: att.filename })}
                             onClick={() =>
                               setComposeAttachments((prev) => prev.filter((_, i) => i !== idx))
                             }
@@ -4303,14 +4445,21 @@ export default function App() {
 }
 
 
-function getTriageSourceLabel(triageTag?: string | null, triageReason?: string | null): string {
-  if (triageReason && triageReason.startsWith("Règle locale")) {
-    return "Règle locale";
+function getTriageSourceLabel(
+  t: ReturnType<typeof useI18n>["t"],
+  triageTag?: string | null,
+  triageReason?: string | null,
+): string {
+  if (
+    triageReason &&
+    (triageReason.startsWith("Règle locale") || triageReason.startsWith("Local rule"))
+  ) {
+    return t("app.diagnostic.localRule");
   }
   if (triageTag) {
     return "auradecision-v3";
   }
-  return "En attente";
+  return t("app.aura.pending");
 }
 
 function TriageDiagnosticCard({
@@ -4320,23 +4469,24 @@ function TriageDiagnosticCard({
   email?: Email;
   dateFormat: AuraDateFormat;
 }) {
-  const sourceLabel = getTriageSourceLabel(email?.triageTag, email?.triageReason);
-  const categoryLabel = email?.tag || "Non classé";
+  const { t } = useI18n();
+  const sourceLabel = getTriageSourceLabel(t, email?.triageTag, email?.triageReason);
+  const categoryLabel = email?.tag || t("app.diagnostic.unclassified");
   const urgency = email?.deadline ? computeDeadlineUrgency(email.deadline) : null;
 
   return (
-    <div className="triage-diagnostic" role="region" aria-label="Diagnostic de triage">
+    <div className="triage-diagnostic" role="region" aria-label={t("app.diagnostic.ariaLabel")}>
       <div className="triage-diagnostic-head">
-        <span>Diagnostic</span>
+        <span>{t("app.diagnostic.title")}</span>
         <b>{sourceLabel}</b>
       </div>
       <dl className="triage-diagnostic-grid">
         <div>
-          <dt>Catégorie</dt>
+          <dt>{t("app.diagnostic.category")}</dt>
           <dd>{categoryLabel}</dd>
         </div>
         <div>
-          <dt>Échéance</dt>
+          <dt>{t("app.diagnostic.deadline")}</dt>
           <dd>
             {email?.deadline ? (
               <>
@@ -4344,7 +4494,7 @@ function TriageDiagnosticCard({
                 {urgency ? ` · ${urgency.label}` : ""}
               </>
             ) : (
-              "Aucune"
+              t("app.diagnostic.none")
             )}
           </dd>
         </div>
@@ -4372,40 +4522,53 @@ function PaginationBar({
   onPageChange: (page: number) => void;
   onLoadOlder: () => void;
 }) {
+  const { t } = useI18n();
   if (totalCount === 0 && !canLoadOlder) return null;
   const start = totalCount === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const end = Math.min(currentPage * pageSize, totalCount);
   const showLoadOlder = canLoadOlder && currentPage >= totalPages;
 
   return (
-    <div className="pagination-bar" role="navigation" aria-label="Pagination des messages">
+    <div className="pagination-bar" role="navigation" aria-label={t("app.pagination.ariaLabel")}>
       <div className="pagination-controls">
         <button
           type="button"
           className="pagination-btn"
-          aria-label="Page précédente"
-          title="Page précédente"
+          aria-label={t("app.pagination.prevAria")}
+          title={t("app.pagination.prevAria")}
           disabled={currentPage <= 1}
           onClick={() => onPageChange(Math.max(1, currentPage - 1))}
         >
           <Icon name="arrowLeft" size={12} />
-          Préc.
+          {t("app.pagination.prevShort")}
         </button>
         <span
           className="pagination-info"
-          title={`Page ${currentPage} / ${totalPages} • Messages ${start}–${end} sur ${totalCount}`}
+          title={t("app.pagination.infoTitle", {
+            page: currentPage,
+            totalPages,
+            start,
+            end,
+            total: totalCount,
+          })}
         >
-          Page {currentPage}/{totalPages} · {start}–{end} / {totalCount}
+          {t("app.pagination.infoText", {
+            page: currentPage,
+            totalPages,
+            start,
+            end,
+            total: totalCount,
+          })}
         </span>
         <button
           type="button"
           className="pagination-btn"
-          aria-label="Page suivante"
-          title="Page suivante"
+          aria-label={t("app.pagination.nextAria")}
+          title={t("app.pagination.nextAria")}
           disabled={currentPage >= totalPages}
           onClick={() => onPageChange(Math.min(totalPages, currentPage + 1))}
         >
-          Suiv.
+          {t("app.pagination.nextShort")}
           <Icon name="chevronRight" size={12} />
         </button>
       </div>
@@ -4417,7 +4580,7 @@ function PaginationBar({
           onClick={onLoadOlder}
         >
           <Icon name="refresh" size={12} className={isLoadingOlder ? "spin-sync" : ""} />
-          {isLoadingOlder ? "Chargement de l’historique…" : "Charger 100 mails plus anciens"}
+          {isLoadingOlder ? t("app.pagination.loadingHistory") : t("app.pagination.loadOlder")}
         </button>
       )}
     </div>
@@ -4425,15 +4588,16 @@ function PaginationBar({
 }
 
 
-function buildFallbackSummaryText(email: Email): string {
+function buildFallbackSummaryText(email: Email, t: ReturnType<typeof useI18n>["t"]): string {
   const source = cleanDisplayText(email.body || email.preview || "");
   if (!source) {
-    return `Message de ${email.sender} concernant « ${email.subject} ».`;
+    return t("app.aura.fallbackSummary", { sender: email.sender, subject: email.subject });
   }
   return source.length > 220 ? `${source.slice(0, 220)}…` : source;
 }
 
 const EmailAiSummaryBox = memo(function EmailAiSummaryBox({ email }: { email: Email }) {
+  const { t } = useI18n();
   const [summaryData, setSummaryData] = useState<ThreadSummaryData | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -4480,19 +4644,19 @@ const EmailAiSummaryBox = memo(function EmailAiSummaryBox({ email }: { email: Em
     };
   }, [email.id, email.subject, email.sender, email.body, email.preview]);
 
-  const fallbackText = useMemo(() => buildFallbackSummaryText(email), [email]);
+  const fallbackText = useMemo(() => buildFallbackSummaryText(email, t), [email, t]);
   const displaySummary = summaryData?.summary?.trim() || fallbackText;
   const badgeLabel = summaryData?.sentiment || email.tag;
 
   return (
-    <aside className="aura-quick-summary-box" aria-label="Résumé rapide d’Aura">
+    <aside className="aura-quick-summary-box" aria-label={t("app.aura.quickSummary")}>
       <div className="aura-quick-summary-head">
         <span className="aura-quick-summary-title">
           <Icon name="sparkles" size={14} />
-          Résumé rapide d’Aura
+          {t("app.aura.quickSummary")}
         </span>
         <span className="aura-quick-summary-badge">
-          {loading ? "Analyse…" : badgeLabel}
+          {loading ? t("app.aura.analyzing") : badgeLabel}
         </span>
       </div>
       <p className="aura-quick-summary-text">{displaySummary}</p>
@@ -4577,6 +4741,7 @@ function buildSandboxedEmailSrcDoc(rawHtml: string, allowRemoteImages: boolean):
 }
 
 const EmailBodyRenderer = memo(function EmailBodyRenderer({ email }: { email: Email }) {
+  const { t } = useI18n();
   const hasExplicitHtml = Boolean(email.bodyHtml && email.bodyHtml.trim().length > 0);
   const plainHasHtmlTags = Boolean(
     email.body &&
@@ -4666,33 +4831,33 @@ const EmailBodyRenderer = memo(function EmailBodyRenderer({ email }: { email: Em
     <>
       {isHtml && (
         <div className="email-view-toolbar">
-          <div className="email-view-switch" role="group" aria-label="Mode d’affichage du message">
+          <div className="email-view-switch" role="group" aria-label={t("app.body.displayModeAria")}>
             <button
               type="button"
               className={viewMode === "html" ? "active" : ""}
               onClick={() => setViewMode("html")}
             >
-              Vue HTML
+              {t("app.body.htmlView")}
             </button>
             <button
               type="button"
               className={viewMode === "text" ? "active" : ""}
               onClick={() => setViewMode("text")}
             >
-              Texte clair
+              {t("app.body.plainView")}
             </button>
           </div>
         </div>
       )}
       {isHtml && viewMode === "html" && hasRemoteImages && !imagesAllowed && (
-        <div className="remote-images-banner" role="region" aria-label="Images externes bloquées">
+        <div className="remote-images-banner" role="region" aria-label={t("app.body.remoteImagesAria")}>
           <span>
             <Icon name="alertTriangle" size={14} />
-            Images externes bloquées pour protéger votre vie privée.
+            {t("app.body.remoteImagesBanner")}
           </span>
           <div className="remote-images-banner-actions">
             <button type="button" onClick={() => setImagesAllowed(true)}>
-              Afficher les images
+              {t("app.body.showImages")}
             </button>
             {senderKey && (
               <button
@@ -4703,7 +4868,7 @@ const EmailBodyRenderer = memo(function EmailBodyRenderer({ email }: { email: Em
                   setImagesAllowed(true);
                 }}
               >
-                Toujours pour cet expéditeur
+                {t("app.body.alwaysForSender")}
               </button>
             )}
           </div>
@@ -4714,7 +4879,7 @@ const EmailBodyRenderer = memo(function EmailBodyRenderer({ email }: { email: Em
           <iframe
             ref={iframeRef}
             className="email-html-iframe"
-            title={`Contenu HTML : ${email.subject}`}
+            title={t("app.body.iframeTitle", { subject: email.subject })}
             sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
             srcDoc={srcDoc}
             style={{ height: `${frameHeight}px` }}
@@ -4723,7 +4888,7 @@ const EmailBodyRenderer = memo(function EmailBodyRenderer({ email }: { email: Em
         </div>
       ) : (
         <div className="email-plain-body">
-          {plainText || "Aucun contenu texte disponible pour ce message."}
+          {plainText || t("app.body.noPlainText")}
         </div>
       )}
     </>
@@ -4781,21 +4946,30 @@ function InboxBento({
   onConnectAccount: () => void;
   onContextMenu?: (event: React.MouseEvent, email: Email) => void;
 }) {
+  const { t } = useI18n();
   const start = totalCount === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const end = Math.min(currentPage * pageSize, totalCount);
+  const displaySection = getSectionLabel(section, t);
   return (
     <section className="inbox-bento-view">
       <header className="inbox-bento-header">
         <div>
           <span className="section-kicker">
             <Icon name="inbox" size={13} />
-            {section}
+            {displaySection}
           </span>
-          <h1>{section}</h1>
+          <h1>{displaySection}</h1>
           <p>
             {totalCount > 0
-              ? `Page ${currentPage}/${totalPages} · ${start}–${end} sur ${totalCount} message(s) · ${emails.filter((email) => email.unread).length} non lu(s) sur cette page`
-              : "0 message"}
+              ? t("app.bento.pageSummary", {
+                  page: currentPage,
+                  totalPages,
+                  start,
+                  end,
+                  total: totalCount,
+                  unread: emails.filter((email) => email.unread).length,
+                })
+              : t("app.mail.zeroMessages")}
           </p>
         </div>
         <div className="inbox-bento-header-actions">
@@ -4808,7 +4982,7 @@ function InboxBento({
                   style={{ padding: "6px 10px", fontSize: 10 }}
                   onClick={onEmptyTrash}
                 >
-                  Confirmer le vidage
+                  {t("app.mail.confirmEmptyTrash")}
                 </button>
                 <button
                   type="button"
@@ -4816,7 +4990,7 @@ function InboxBento({
                   style={{ padding: "6px 8px", fontSize: 10 }}
                   onClick={() => onSetConfirmEmptyTrash(false)}
                 >
-                  Annuler
+                  {t("app.common.cancel")}
                 </button>
               </div>
             ) : (
@@ -4826,7 +5000,7 @@ function InboxBento({
                 style={{ color: "#cf3636", borderColor: "#f3c7c7" }}
                 onClick={() => onSetConfirmEmptyTrash(true)}
               >
-                <Icon name="trash" size={13} /> Vider la corbeille
+                <Icon name="trash" size={13} /> {t("app.mail.emptyTrash")}
               </button>
             )
           )}
@@ -4837,17 +5011,17 @@ function InboxBento({
             onClick={onRefresh}
           >
             <Icon name="refresh" size={13} className={isSyncing ? "spin-sync" : ""} />
-            Actualiser
+            {t("app.common.refresh")}
           </button>
           <button
             type="button"
             className="layout-mode-badge"
             onClick={onToggleLayout}
-            title="Revenir à la vue liste classique"
+            title={t("app.bento.backToListTitle")}
           >
             <i />
-            Vue Bento
-            <small>Cliquer pour passer en liste</small>
+            {t("app.bento.viewLabel")}
+            <small>{t("app.bento.clickToList")}</small>
           </button>
         </div>
       </header>
@@ -4855,12 +5029,12 @@ function InboxBento({
         <div className="empty-search" style={{ margin: "60px auto" }}>
           <Icon name={hasAccount ? "inbox" : "mail"} size={28} />
           <strong>
-            {hasAccount ? `Aucun message dans « ${section} »` : "Aucun compte connecté"}
+            {hasAccount
+              ? t("mail.emptySectionTitle", { section: displaySection })
+              : t("mail.emptyNoAccountTitle")}
           </strong>
           <span>
-            {hasAccount
-              ? "Ce dossier est vide ou aucun message ne correspond à votre recherche."
-              : "Connectez votre boîte mail pour afficher et synchroniser vos messages."}
+            {hasAccount ? t("mail.emptySectionDesc") : t("mail.emptyNoAccountDesc")}
           </span>
           {!hasAccount && (
             <button
@@ -4869,7 +5043,7 @@ function InboxBento({
               style={{ marginTop: 10 }}
               onClick={onConnectAccount}
             >
-              Connecter une boîte mail
+              {t("mail.connectMailboxBtn")}
             </button>
           )}
         </div>
@@ -4919,12 +5093,12 @@ function InboxBento({
                       {formatAuraDate(email.deadline, dateFormat)}
                     </span>
                   ) : (
-                    <span>Ouvrir le message</span>
+                    <span>{t("app.bento.openMessage")}</span>
                   )}
                   <button
                     type="button"
                     className={`star-button ${isStarred ? "is-starred" : ""}`}
-                    aria-label="Favori"
+                    aria-label={t("mail.favorite")}
                     onClick={(e) => {
                       e.stopPropagation();
                       onToggleStar(email);
@@ -4977,6 +5151,7 @@ function InboxMessageModal({
   onArchive?: () => void;
   onTrash?: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <div className="deadline-modal-backdrop" onMouseDown={onClose}>
       <article
@@ -4997,20 +5172,20 @@ function InboxMessageModal({
             </span>
           </div>
           <div>
-            <button aria-label="Archiver" onClick={onArchive}>
+            <button aria-label={t("reader.archive")} onClick={onArchive}>
               <Icon name="archive" size={17} />
             </button>
-            <button aria-label="Supprimer" onClick={onTrash}>
+            <button aria-label={t("reader.delete")} onClick={onTrash}>
               <Icon name="trash" size={16} />
             </button>
-            <button aria-label="Fermer" onClick={onClose}>
+            <button aria-label={t("app.common.close")} onClick={onClose}>
               <Icon name="close" size={18} />
             </button>
           </div>
         </header>
         <div className="deadline-modal-body">
           <div className="modal-mail-meta">
-            <span>{email.unread ? "Nouveau message" : "Message"}</span>
+            <span>{email.unread ? t("app.mail.newMessage") : t("app.mail.message")}</span>
             <time>{formatThreadTime(email.rawTime || email.time, dateFormat)}</time>
           </div>
           <h1>{email.subject}</h1>
@@ -5019,12 +5194,13 @@ function InboxMessageModal({
             <span>
               <b>{email.sender}</b>
               <small>
-                {email.emailAddress ? `${email.emailAddress} · ` : ""}à {recipientLabel}
+                {email.emailAddress ? `${email.emailAddress} · ` : ""}
+                {t("reader.toRecipient", { recipient: recipientLabel })}
               </small>
             </span>
             <button
               type="button"
-              aria-label="Favori"
+              aria-label={t("mail.favorite")}
               className={isStarred ? "is-starred" : ""}
               onClick={onToggleStar}
             >
@@ -5039,7 +5215,7 @@ function InboxMessageModal({
             <aside className="modal-ai-note">
               <Icon name="calendar" size={16} />
               <div>
-                <b>Échéance détectée par Aura</b>
+                <b>{t("app.deadlines.modalDetectedByAura")}</b>
                 <p>{email.deadlineDetail}</p>
               </div>
               <span>{formatAuraDate(email.deadline, dateFormat)}</span>
@@ -5049,11 +5225,11 @@ function InboxMessageModal({
         <footer>
           <button onClick={onReply}>
             <Icon name="reply" size={16} />
-            Répondre
+            {t("ctx.reply")}
           </button>
           <button onClick={onClose}>
             <Icon name="check" size={16} />
-            Fermer
+            {t("app.common.close")}
           </button>
         </footer>
       </article>
@@ -5077,6 +5253,7 @@ function DeadlineView({
   onOpen: (id: number) => void;
   onOpenCalendar: () => void;
 }) {
+  const { t } = useI18n();
   const urgentCount = emails.filter((e) => {
     const status = computeDeadlineUrgency(e.deadline);
     return status ? status.diffDays === 0 || status.diffDays === 1 : e.urgency === "AUJOURD’HUI";
@@ -5087,38 +5264,38 @@ function DeadlineView({
         <div>
           <span className="section-kicker">
             <Icon name="sparkles" size={13} />
-            Détecté par Aura
+            {t("app.deadlines.detectedByAura")}
           </span>
-          <h1>Échéances</h1>
-          <p>Les messages qui nécessitent une action, classés par priorité.</p>
+          <h1>{t("nav.deadlines")}</h1>
+          <p>{t("app.deadlines.subtitle")}</p>
         </div>
         <div className="deadline-overview">
           <span>
             <b>{emails.length}</b>
-            échéance{emails.length > 1 ? "s" : ""}
+            {emails.length > 1 ? t("app.deadlines.countPlural") : t("app.deadlines.countSingle")}
           </span>
           <span>
             <b>{urgentCount}</b>
-            urgente{urgentCount > 1 ? "s" : ""}
+            {urgentCount > 1 ? t("app.deadlines.urgentPlural") : t("app.deadlines.urgentSingle")}
           </span>
           <button onClick={onOpenCalendar}>
             <Icon name="calendar" size={15} />
-            Calendrier
+            {t("nav.calendar")}
           </button>
         </div>
       </header>
       {!hasAccount ? (
         <div className="empty-search" style={{ margin: "60px auto" }}>
           <Icon name="mail" size={28} />
-          <strong>Aucun compte connecté</strong>
-          <span>Connectez une boîte mail pour détecter vos échéances avec Aura.</span>
+          <strong>{t("mail.emptyNoAccountTitle")}</strong>
+          <span>{t("app.deadlines.emptyDesc")}</span>
           <button
             type="button"
             className="aura-btn-primary"
             style={{ marginTop: 10 }}
             onClick={onConnectAccount}
           >
-            Connecter une boîte mail
+            {t("mail.connectMailboxBtn")}
           </button>
         </div>
       ) : (
@@ -5152,8 +5329,12 @@ function DeadlineView({
               <div className="deadline-ai-reason">
                 <Icon name="sparkles" size={13} />
                 <span>
-                  <b>Échéance détectée dans le message</b>
-                  <small>Confiance Aura · {index === 0 ? "96" : index === 1 ? "91" : "87"}%</small>
+                  <b>{t("app.deadlines.detectedInMsg")}</b>
+                  <small>
+                    {t("app.deadlines.confidence", {
+                      score: index === 0 ? "96" : index === 1 ? "91" : "87",
+                    })}
+                  </small>
                 </span>
               </div>
               </button>
@@ -5161,18 +5342,20 @@ function DeadlineView({
           })}
           <div className="deadline-calendar-card">
             <div>
-              <span>Cette semaine</span>
+              <span>{t("app.deadlines.thisWeek")}</span>
               <b>
-                {emails.length} action{emails.length > 1 ? "s" : ""} à prévoir
+                {emails.length > 1
+                  ? t("app.deadlines.actionsPlural", { count: emails.length })
+                  : t("app.deadlines.actionsSingle", { count: emails.length })}
               </b>
             </div>
             <div className="mini-week">
               {[
-                ["L", ""],
-                ["M", "dot"],
-                ["M", ""],
-                ["J", "dot"],
-                ["V", "dot"],
+                [t("app.deadlines.mon"), ""],
+                [t("app.deadlines.tue"), "dot"],
+                [t("app.deadlines.wed"), ""],
+                [t("app.deadlines.thu"), "dot"],
+                [t("app.deadlines.fri"), "dot"],
               ].map(([day, dot], index) => (
                 <span className={index === 1 ? "today" : ""} key={`${day}-${index}`}>
                   {day}
@@ -5206,6 +5389,7 @@ function DeadlineModal({
   onDismissDeadline: (email: Email) => void;
   onTrash: (email: Email) => void;
 }) {
+  const { t } = useI18n();
   return (
     <div className="deadline-modal-backdrop" onMouseDown={onClose}>
       <article className="deadline-modal" onMouseDown={(event) => event.stopPropagation()}>
@@ -5215,7 +5399,7 @@ function DeadlineModal({
               <Icon name="calendar" size={18} />
             </span>
             <span>
-              <small>Échéance détectée</small>
+              <small>{t("app.deadlines.modalDetected")}</small>
               <strong>{formatAuraDate(email.deadline, dateFormat)}</strong>
             </span>
           </div>
@@ -5223,16 +5407,16 @@ function DeadlineModal({
             <button
               type="button"
               className="deadline-action-warn"
-              title="Ce n'est pas une échéance"
-              aria-label="Ce n'est pas une échéance"
+              title={t("app.deadlines.notADeadline")}
+              aria-label={t("app.deadlines.notADeadline")}
               onClick={() => onDismissDeadline(email)}
             >
               <Icon name="alertTriangle" size={16} />
             </button>
             <button
               type="button"
-              title="Archiver"
-              aria-label="Archiver"
+              title={t("reader.archive")}
+              aria-label={t("reader.archive")}
               onClick={() => onArchive(email)}
             >
               <Icon name="archive" size={17} />
@@ -5240,16 +5424,16 @@ function DeadlineModal({
             <button
               type="button"
               className="deadline-action-trash"
-              title="Mettre à la corbeille"
-              aria-label="Mettre à la corbeille"
+              title={t("reader.moveToTrash")}
+              aria-label={t("reader.moveToTrash")}
               onClick={() => onTrash(email)}
             >
               <Icon name="trash" size={16} />
             </button>
-            <button type="button" aria-label="Plus d’options">
+            <button type="button" aria-label={t("app.deadlines.moreOptions")}>
               <Icon name="more" size={17} />
             </button>
-            <button type="button" aria-label="Fermer" onClick={onClose}>
+            <button type="button" aria-label={t("app.common.close")} onClick={onClose}>
               <Icon name="close" size={18} />
             </button>
           </div>
@@ -5265,7 +5449,8 @@ function DeadlineModal({
             <span>
               <b>{email.sender}</b>
               <small>
-                {email.emailAddress ? `${email.emailAddress} · ` : ""}à {recipientLabel} · {email.time}
+                {email.emailAddress ? `${email.emailAddress} · ` : ""}
+                {t("reader.toRecipient", { recipient: recipientLabel })} · {email.time}
               </small>
             </span>
             <button>
@@ -5279,7 +5464,7 @@ function DeadlineModal({
           <aside className="modal-ai-note">
             <Icon name="sparkles" size={16} />
             <div>
-              <b>Pourquoi Aura a relevé ce mail</b>
+              <b>{t("app.deadlines.whyAuraFlagged")}</b>
               <p>{email.deadlineDetail}</p>
             </div>
             <span>94%</span>
@@ -5288,11 +5473,11 @@ function DeadlineModal({
         <footer>
           <button type="button" onClick={onReply}>
             <Icon name="reply" size={16} />
-            Répondre
+            {t("ctx.reply")}
           </button>
           <button type="button" onClick={() => onArchive(email)}>
             <Icon name="check" size={16} />
-            Marquer comme traité
+            {t("app.deadlines.markDone")}
           </button>
         </footer>
       </article>
@@ -5332,7 +5517,7 @@ function Dashboard({
             <b>
               AuraMail <span className="beta-badge">Beta</span>
             </b>
-            <small>Votre boîte, en un coup d’œil</small>
+            <small>{t("app.dashboard.tagline")}</small>
           </span>
         </div>
 
@@ -5344,11 +5529,14 @@ function Dashboard({
           <p>{accountName ? t("dashboard.welcome", { name: accountName }) : t("dashboard.welcomeFallback")},</p>
           {hasAccount ? (
             <h1>
-              vous avez <strong>{unreadCount} message(s) non lu(s)</strong> sur {totalCount}.
+              {t("app.dashboard.unreadPrefix")}
+              <strong>{t("app.dashboard.unreadStrong", { count: unreadCount })}</strong>
+              {t("app.dashboard.unreadSuffix", { total: totalCount })}
             </h1>
           ) : (
             <h1>
-              connectez votre boîte mail pour <strong>démarrer avec Aura.</strong>
+              {t("app.dashboard.connectPrefix")}
+              <strong>{t("app.dashboard.connectStrong")}</strong>
             </h1>
           )}
           <div className="dashboard-actions">
@@ -5377,9 +5565,10 @@ function Dashboard({
             <Icon name="calendar" size={20} />
           </span>
           <div>
-            <span>Aura a analysé vos messages avec auradecision-v3</span>
+            <span>{t("app.dashboard.analyzed")}</span>
             <p>
-              Parmi vos mails, <strong>{deadlineCount} comporte(nt) une échéance détectée.</strong>
+              {t("app.dashboard.deadlineSummaryPrefix")}
+              <strong>{t("app.dashboard.deadlineSummaryStrong", { count: deadlineCount })}</strong>
             </p>
           </div>
           <button onClick={onOpenDeadlines}>
@@ -5391,9 +5580,9 @@ function Dashboard({
         <div className="dashboard-status">
           <span>
             <i />
-            {hasAccount ? "Synchronisé avec SQLite" : "En attente de connexion manuelle"}
+            {hasAccount ? t("app.dashboard.syncedSqlite") : t("app.dashboard.waitingManual")}
           </span>
-          <span>{totalCount} messages en boîte de réception</span>
+          <span>{t("app.dashboard.inboxCount", { count: totalCount })}</span>
         </div>
       </div>
     </section>

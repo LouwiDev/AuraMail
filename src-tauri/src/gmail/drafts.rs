@@ -45,7 +45,7 @@ pub async fn gmail_save_draft(
                 crate::net_mail::sync_draft_to_imap(&sync_account_id, &sync_draft_id).await
             {
                 eprintln!(
-                    "[IMAP Draft Sync] Avertissement: échec synchronisation brouillon {} ({}) : {}",
+                    "[IMAP Draft Sync] Warning: failed to sync draft {} ({}): {}",
                     sync_draft_id, sync_account_id, e
                 );
             }
@@ -89,7 +89,7 @@ pub async fn gmail_delete_draft(account_id: String, draft_id: String) -> Result<
                 .await
                 {
                     eprintln!(
-                        "[IMAP Draft Delete] Avertissement: échec suppression IMAP (uid: {}, dossier: {}): {}",
+                        "[IMAP Draft Delete] Warning: failed to expunge IMAP draft (uid: {}, folder: {}): {}",
                         remote_uid, remote_folder, e
                     );
                 }

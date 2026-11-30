@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "../../i18n";
 import {
   type AuraDateFormat,
   type TriageCard,
@@ -107,6 +108,7 @@ export default function TriageView({
   tagChoices?: UserTagItem[];
   onReclassifyTag?: (emailId: number, tagName: string) => void;
 }) {
+  const { t } = useI18n();
   const card = cards[index];
   const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -230,8 +232,8 @@ export default function TriageView({
           <Icon name="sparkles" size={18} />
         </span>
         <div>
-          <h1>Triage intelligent</h1>
-          <p>Aura a préparé {cards.length} messages à vérifier</p>
+          <h1>{t("views.triage.title")}</h1>
+          <p>{t("views.triage.prepared", { count: cards.length })}</p>
         </div>
         <b>
           {cards.length > 0 ? Math.min(index + 1, cards.length) : 0} / {cards.length}
@@ -279,21 +281,25 @@ export default function TriageView({
                 </div>
                 <div className="triage-reason">
                   <div className="triage-reason-meta">
-                    <span>Source de décision</span>
-                    <b>{card.reason.startsWith("Règle locale") ? "Règle locale" : "auradecision-v3"}</b>
+                    <span>{t("views.triage.decisionSource")}</span>
+                    <b>
+                      {card.reason.startsWith("Règle locale") || card.reason.startsWith("Local rule")
+                        ? t("views.triage.localRule")
+                        : "auradecision-v3"}
+                    </b>
                   </div>
                   {tagChoices.length > 0 && onReclassifyTag && (
                     <div className="triage-reclassify-row">
-                      <span>Corriger le tag (apprentissage IA)</span>
+                      <span>{t("views.triage.fixTag")}</span>
                       <TagPickerDropdown
                         tags={tagChoices}
                         value={
                           tagChoices.find(
-                            (t) => normalizeTagKey(t.name) === normalizeTagKey(card.tag),
+                            (tagItem) => normalizeTagKey(tagItem.name) === normalizeTagKey(card.tag),
                           )?.name ?? ""
                         }
-                        placeholder="Choisir un tag…"
-                        ariaLabel="Corriger le tag de cette carte"
+                        placeholder={t("views.triage.chooseTag")}
+                        ariaLabel={t("views.triage.fixTagAria")}
                         allowClear
                         align="right"
                         onChange={(tagName) => onReclassifyTag(card.id, tagName)}
@@ -301,7 +307,7 @@ export default function TriageView({
                     </div>
                   )}
                   <div>
-                    <span>Pourquoi cette suggestion ?</span>
+                    <span>{t("views.triage.whySuggestion")}</span>
                     <p>{card.reason}</p>
                   </div>
                 </div>
@@ -311,13 +317,13 @@ export default function TriageView({
               <button className="archive-action" onClick={() => onAction("archive")}>
                 <Icon name="archive" size={21} />
                 <span>
-                  Archiver<kbd>←</kbd>
+                  {t("views.triage.archive")}<kbd>←</kbd>
                 </span>
               </button>
               <button className="keep-action" onClick={() => onAction("keep")}>
                 <Icon name="inbox" size={21} />
                 <span>
-                  Garder<kbd>→</kbd>
+                  {t("views.triage.keep")}<kbd>→</kbd>
                 </span>
               </button>
             </div>
@@ -325,29 +331,29 @@ export default function TriageView({
               <button className="trash-action" onClick={() => onAction("trash")}>
                 <Icon name="trash" size={18} />
                 <span>
-                  Corbeille<kbd>↓</kbd>
+                  {t("views.triage.trash")}<kbd>↓</kbd>
                 </span>
               </button>
             </div>
-            <p className="swipe-help">Glissez la carte ou utilisez les flèches pour trier</p>
+            <p className="swipe-help">{t("views.triage.swipeHelp")}</p>
           </>
         ) : !hasAccount ? (
           <div className="triage-done">
             <span>
               <Icon name="mail" size={28} />
             </span>
-            <h2>Aucun compte connecté</h2>
-            <p>Connectez une boîte mail pour commencer le triage IA.</p>
-            <button onClick={onConnectAccount}>Connecter une boîte mail</button>
+            <h2>{t("views.triage.noAccountTitle")}</h2>
+            <p>{t("views.triage.noAccountDesc")}</p>
+            <button onClick={onConnectAccount}>{t("views.triage.connectMailbox")}</button>
           </div>
         ) : (
           <div className="triage-done">
             <span>
               <Icon name="check" size={28} />
             </span>
-            <h2>Votre boîte est triée</h2>
-            <p>Aura a traité tous les messages en attente.</p>
-            <button onClick={onReset}>Recommencer le triage</button>
+            <h2>{t("views.triage.doneTitle")}</h2>
+            <p>{t("views.triage.doneDesc")}</p>
+            <button onClick={onReset}>{t("views.triage.restart")}</button>
           </div>
         )}
 
@@ -365,8 +371,8 @@ export default function TriageView({
             type="button"
             className={`triage-bin-3d ${binImpact ? "bin-impact" : ""}`}
             onClick={onOpenTrashModal}
-            title="Cliquer pour inspecter ou vider les papiers froissés"
-            aria-label="Corbeille de bureau 3D contenant du papier froissé"
+            title={t("views.triage.binTitle")}
+            aria-label={t("views.triage.binAria")}
           >
             <svg viewBox="0 0 380 330" className="bin-3d-svg" aria-hidden="true">
               <defs>
@@ -445,8 +451,10 @@ export default function TriageView({
             </svg>
             <span className="bin-floating-pill">
               {trashedCards.length === 0
-                ? "Corbeille vide"
-                : `${trashedCards.length} papier${trashedCards.length > 1 ? "s" : ""} froissé${trashedCards.length > 1 ? "s" : ""}`}
+                ? t("views.triage.binEmpty")
+                : trashedCards.length === 1
+                  ? t("views.triage.binOne")
+                  : t("views.triage.binMany", { count: trashedCards.length })}
             </span>
           </button>
         </div>

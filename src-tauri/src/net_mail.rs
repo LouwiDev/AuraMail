@@ -19,19 +19,19 @@ async fn connect_tcp_ipv4_first(host: &str, port: u16) -> Result<TcpStream, Stri
         Ok(Ok(iter)) => iter.collect::<Vec<_>>(),
         Ok(Err(e)) => {
             return Err(format!(
-                "Erreur résolution DNS pour {}:{} ({})",
+                "DNS resolution error for {}:{} ({})",
                 host, port, e
             ))
         }
         Err(_) => {
             return Err(format!(
-                "Délai dépassé résolution DNS pour {}:{}",
+                "DNS resolution timed out for {}:{}",
                 host, port
             ))
         }
     };
     if addrs.is_empty() {
-        return Err(format!("Aucune adresse IP pour {}:{}", host, port));
+        return Err(format!("No IP addresses found for {}:{}", host, port));
     }
     let mut sorted_addrs = addrs;
     sorted_addrs.sort_by_key(|a| if a.is_ipv4() { 0 } else { 1 });
@@ -39,11 +39,11 @@ async fn connect_tcp_ipv4_first(host: &str, port: u16) -> Result<TcpStream, Stri
     for addr in sorted_addrs {
         match tokio::time::timeout(Duration::from_secs(3), TcpStream::connect(addr)).await {
             Ok(Ok(stream)) => return Ok(stream),
-            Ok(Err(e)) => last_err = Some(format!("Erreur connexion vers {} ({})", addr, e)),
-            Err(_) => last_err = Some(format!("Délai dépassé (3s) vers {}", addr)),
+            Ok(Err(e)) => last_err = Some(format!("Connection error to {} ({})", addr, e)),
+            Err(_) => last_err = Some(format!("Connection timed out (3s) to {}", addr)),
         }
     }
-    Err(last_err.unwrap_or_else(|| format!("Impossible de joindre {}:{}", host, port)))
+    Err(last_err.unwrap_or_else(|| format!("Unable to reach {}:{}", host, port)))
 }
 
 use crate::db_core::{get_account_password, load_accounts_from_db, open_db, save_sent_email_db};
@@ -246,11 +246,11 @@ pub fn decode_transfer_encoded_payload(
                 mail_parser::decoders::base64::base64_decode(&clean)
                     .ok_or(base64::DecodeError::InvalidLength(0))
             })
-            .map_err(|e| format!("Décodage Base64 échoué pour la pièce jointe : {}", e))
+            .map_err(|e| format!("Base64 decoding failed for attachment: {}", e))
     } else if encoding.contains("quoted-printable") {
         mail_parser::decoders::quoted_printable::quoted_printable_decode(raw_bytes)
             .map(|cow| cow.to_vec())
-            .ok_or_else(|| "Décodage Quoted-Printable échoué pour la pièce jointe.".to_string())
+            .ok_or_else(|| "Quoted-Printable decoding failed for attachment.".to_string())
     } else {
         // Encodages 7bit, 8bit, binary ou brut
         Ok(raw_bytes.to_vec())
@@ -273,7 +273,7 @@ pub async fn fetch_attachment_bytes(
     session
         .select(&encoded_mailbox)
         .await
-        .map_err(|e| format!("Impossible d'ouvrir le dossier IMAP « {} » : {}", folder, e))?;
+        .map_err(|e| format!("Unable to open IMAP folder '{}': {}", folder, e))?;
 
     let query = if part_id.is_empty() {
         "(UID BODY.PEEK[])".to_string()
@@ -285,13 +285,13 @@ pub async fn fetch_attachment_bytes(
         let mut stream = session
             .uid_fetch(uid.to_string(), query)
             .await
-            .map_err(|e| format!("Échec de la commande IMAP UID FETCH pour la partie '{}' : {}", part_id, e))?;
+            .map_err(|e| format!("IMAP UID FETCH command failed for part '{}': {}", part_id, e))?;
 
         let message = stream
             .try_next()
             .await
-            .map_err(|e| format!("Erreur lors de la lecture du flux IMAP : {}", e))?
-            .ok_or_else(|| format!("Message IMAP UID {} introuvable sur le serveur.", uid))?;
+            .map_err(|e| format!("Error reading IMAP stream: {}", e))?
+            .ok_or_else(|| format!("IMAP message UID {} not found on server.", uid))?;
 
         if part_id.is_empty() {
             Ok(message.body().unwrap_or_default().to_vec())
@@ -301,7 +301,7 @@ pub async fn fetch_attachment_bytes(
                 .filter(|s| !s.is_empty())
                 .map(|s| s.parse::<u32>())
                 .collect();
-            let part_nums = part_nums.map_err(|_| format!("Identifiant de partie IMAP invalide : '{}'", part_id))?;
+            let part_nums = part_nums.map_err(|_| format!("Invalid IMAP part ID: '{}'", part_id))?;
             let section_path = SectionPath::Part(part_nums, None);
 
             if let Some(bytes) = message.section(&section_path) {
@@ -312,7 +312,7 @@ pub async fn fetch_attachment_bytes(
                 Ok(text.to_vec())
             } else {
                 Err(format!(
-                    "La partie MIME '{}' n'a pas été retournée par le serveur pour le message UID {}.",
+                    "MIME part '{}' was not returned by the server for message UID {}.",
                     part_id, uid
                 ))
             }
@@ -371,7 +371,7 @@ pub async fn send_smtp_email(
 ) -> Result<String, String> {
     let accounts = load_accounts_from_db()?;
     let account = find_account(&accounts, account_id)
-        .ok_or_else(|| "Compte de messagerie introuvable pour l’envoi.".to_string())?;
+        .ok_or_else(|| "Mail account not found for sending.".to_string())?;
     let email_addr = account.email.clone();
     let smtp_host = if account.smtp_host.is_empty() {
         "smtp.gmail.com".to_string()
@@ -385,7 +385,7 @@ pub async fn send_smtp_email(
     };
 
     let password = get_account_password(&account.id, &email_addr).ok_or_else(|| {
-        "Mot de passe de compte introuvable dans le trousseau ou .secrets_fallback.json".to_string()
+        "Account password not found in keyring or .secrets_fallback.json".to_string()
     })?;
 
     let email = build_smtp_message(
@@ -463,7 +463,7 @@ async fn send_via_smtp(
 
     let mailer = if smtp_port == 465 {
         let mut builder = AsyncSmtpTransport::<Tokio1Executor>::relay(smtp_host)
-            .map_err(|e| format!("Erreur configuration relais SMTP: {}", e))?;
+            .map_err(|e| format!("SMTP relay configuration error: {}", e))?;
         if is_xoauth2 {
             builder = builder.authentication(vec![
                 lettre::transport::smtp::authentication::Mechanism::Xoauth2,
@@ -472,7 +472,7 @@ async fn send_via_smtp(
         builder.credentials(creds).build()
     } else {
         let mut builder = AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(smtp_host)
-            .map_err(|e| format!("Erreur configuration STARTTLS SMTP: {}", e))?;
+            .map_err(|e| format!("SMTP STARTTLS configuration error: {}", e))?;
         if is_xoauth2 {
             builder = builder.authentication(vec![
                 lettre::transport::smtp::authentication::Mechanism::Xoauth2,
@@ -485,7 +485,7 @@ async fn send_via_smtp(
         .send(email)
         .await
         .map(|_| ())
-        .map_err(|e| format!("Échec envoi SMTP vers {} : {}", smtp_host, e))
+        .map_err(|e| format!("SMTP send failed to {}: {}", smtp_host, e))
 }
 
 pub fn build_smtp_message(
@@ -502,12 +502,12 @@ pub fn build_smtp_message(
     // Parse mandatory fields
     let from_mailbox: lettre::message::Mailbox = from
         .parse()
-        .map_err(|e| format!("Adresse d'expéditeur invalide: {}", e))?;
+        .map_err(|e| format!("Invalid sender address: {}", e))?;
     // Parse recipient list using helper
     let to_mailboxes = parse_mailboxes(to);
     if to_mailboxes.is_empty() {
         return Err(format!(
-            "Destinataire invalide '{}': aucun adresse valide",
+            "Invalid recipient '{}': no valid address",
             to
         ));
     }
@@ -543,13 +543,13 @@ pub fn build_smtp_message(
                 for att in atts {
                     let bytes = STANDARD.decode(&att.data_base64).map_err(|e| {
                         format!(
-                            "Erreur décodage base64 de la pièce jointe {}: {}",
+                            "Base64 decoding error for attachment {}: {}",
                             att.filename, e
                         )
                     })?;
                     let ct = ContentType::parse(&att.mime_type).map_err(|e| {
                         format!(
-                            "Type MIME invalide pour la pièce jointe {}: {}",
+                            "Invalid MIME type for attachment {}: {}",
                             att.filename, e
                         )
                     })?;
@@ -560,11 +560,11 @@ pub fn build_smtp_message(
             }
             builder
                 .multipart(multipart)
-                .map_err(|e| format!("Erreur construction email multipart: {}", e))
+                .map_err(|e| format!("Error building multipart email: {}", e))
         } else {
             builder
                 .multipart(alternative)
-                .map_err(|e| format!("Erreur construction email alternative: {}", e))
+                .map_err(|e| format!("Error building alternative email: {}", e))
         }
     } else if has_attachments {
         let mut multipart = lettre::message::MultiPart::mixed()
@@ -573,13 +573,13 @@ pub fn build_smtp_message(
             for att in atts {
                 let bytes = STANDARD.decode(&att.data_base64).map_err(|e| {
                     format!(
-                        "Erreur décodage base64 de la pièce jointe {}: {}",
+                        "Base64 decoding error for attachment {}: {}",
                         att.filename, e
                     )
                 })?;
                 let ct = ContentType::parse(&att.mime_type).map_err(|e| {
                     format!(
-                        "Type MIME invalide pour la pièce jointe {}: {}",
+                        "Invalid MIME type for attachment {}: {}",
                         att.filename, e
                     )
                 })?;
@@ -589,15 +589,15 @@ pub fn build_smtp_message(
         }
         builder
             .multipart(multipart)
-            .map_err(|e| format!("Erreur construction email multipart: {}", e))
+            .map_err(|e| format!("Error building multipart email: {}", e))
     } else {
         builder
             .header(
                 ContentType::parse("text/plain; charset=utf-8")
-                    .map_err(|e| format!("Type de contenu invalide : {}", e))?,
+                    .map_err(|e| format!("Invalid content type: {}", e))?,
             )
             .body(body.to_owned())
-            .map_err(|e| format!("Erreur construction email: {}", e))
+            .map_err(|e| format!("Error building email: {}", e))
     }
 }
 
@@ -620,7 +620,7 @@ pub fn build_draft_mime_message(
 
     let from_mailbox: Mailbox = from
         .parse()
-        .map_err(|e| format!("Adresse d'expéditeur invalide : {e}"))?;
+        .map_err(|e| format!("Invalid sender address: {e}"))?;
 
     let to_mailboxes = to.map(parse_mailboxes).unwrap_or_default();
     let cc_mailboxes = cc.map(parse_mailboxes).unwrap_or_default();
@@ -655,7 +655,7 @@ pub fn build_draft_mime_message(
             Some(from_mailbox.email.clone()),
             vec![from_mailbox.email.clone()],
         )
-        .map_err(|e| format!("Erreur construction envelope de brouillon : {e}"))?;
+        .map_err(|e| format!("Draft envelope build error: {e}"))?;
         builder = builder.envelope(dummy_env);
     }
 
@@ -668,10 +668,10 @@ pub fn build_draft_mime_message(
             if let Some(atts) = attachments {
                 for att in atts {
                     let bytes = STANDARD.decode(&att.data_base64).map_err(|e| {
-                        format!("Erreur décodage pièce jointe {} : {e}", att.filename)
+                        format!("Attachment decoding error {}: {e}", att.filename)
                     })?;
                     let ct = ContentType::parse(&att.mime_type)
-                        .map_err(|e| format!("Type MIME invalide {} : {e}", att.filename))?;
+                        .map_err(|e| format!("Invalid MIME type {}: {e}", att.filename))?;
                     let part =
                         lettre::message::Attachment::new(att.filename.clone()).body(bytes, ct);
                     multipart = multipart.singlepart(part);
@@ -679,11 +679,11 @@ pub fn build_draft_mime_message(
             }
             builder
                 .multipart(multipart)
-                .map_err(|e| format!("Erreur multipart : {e}"))?
+                .map_err(|e| format!("Multipart error: {e}"))?
         } else {
             builder
                 .multipart(alternative)
-                .map_err(|e| format!("Erreur alternative : {e}"))?
+                .map_err(|e| format!("Alternative error: {e}"))?
         }
     } else if has_attachments {
         let mut multipart = MultiPart::mixed().singlepart(SinglePart::plain(body.to_owned()));
@@ -691,21 +691,21 @@ pub fn build_draft_mime_message(
             for att in atts {
                 let bytes = STANDARD
                     .decode(&att.data_base64)
-                    .map_err(|e| format!("Erreur décodage pièce jointe {} : {e}", att.filename))?;
+                    .map_err(|e| format!("Attachment decoding error {}: {e}", att.filename))?;
                 let ct = ContentType::parse(&att.mime_type)
-                    .map_err(|e| format!("Type MIME invalide {} : {e}", att.filename))?;
+                    .map_err(|e| format!("Invalid MIME type {}: {e}", att.filename))?;
                 let part = lettre::message::Attachment::new(att.filename.clone()).body(bytes, ct);
                 multipart = multipart.singlepart(part);
             }
         }
         builder
             .multipart(multipart)
-            .map_err(|e| format!("Erreur multipart : {e}"))?
+            .map_err(|e| format!("Multipart error: {e}"))?
     } else {
         builder
             .header(ContentType::parse("text/plain; charset=utf-8").map_err(|e| e.to_string())?)
             .body(body.to_owned())
-            .map_err(|e| format!("Erreur construction message : {e}"))?
+            .map_err(|e| format!("Message build error: {e}"))?
     };
 
     Ok((message.formatted(), draft_msg_id))
@@ -714,7 +714,7 @@ pub fn build_draft_mime_message(
 pub async fn sync_draft_to_imap(account_id: &str, draft_id: &str) -> Result<(u32, String), String> {
     let accounts = load_accounts_from_db()?;
     let account = find_account(&accounts, account_id)
-        .ok_or_else(|| "Compte de messagerie introuvable pour synchronisation IMAP.".to_string())?;
+        .ok_or_else(|| "Mail account not found for IMAP sync.".to_string())?;
     let email_addr = account.email.clone();
 
     // 1. Fetch draft record from SQLite
@@ -757,19 +757,19 @@ pub async fn sync_draft_to_imap(account_id: &str, draft_id: &str) -> Result<(u32
     session
         .append(&encoded_folder, Some("(\\Draft \\Seen)"), None, &mime_bytes)
         .await
-        .map_err(|e| format!("Erreur APPEND brouillon sur « {} » : {e}", remote_folder))?;
+        .map_err(|e| format!("Draft APPEND error on '{}': {e}", remote_folder))?;
 
     // 6. SELECT Drafts folder and discover assigned UID via Message-ID search
     session
         .select(&encoded_folder)
         .await
-        .map_err(|e| format!("Erreur sélection du dossier brouillons : {e}"))?;
+        .map_err(|e| format!("Error selecting drafts folder: {e}"))?;
 
     let search_query = format!("HEADER Message-ID \"{}\"", final_msg_id);
     let uids = session
         .uid_search(&search_query)
         .await
-        .map_err(|e| format!("Erreur recherche UID pour le brouillon : {e}"))?;
+        .map_err(|e| format!("UID search error for draft: {e}"))?;
     let new_uid = uids.into_iter().max().unwrap_or(0);
 
     // 7. Replace prior revision (mark \Deleted and expunge)
@@ -824,7 +824,7 @@ pub async fn expunge_remote_draft(
     let encoded_folder = encode_imap_mailbox(remote_folder);
     session.select(&encoded_folder).await.map_err(|e| {
         format!(
-            "Impossible d'ouvrir le dossier « {} » : {}",
+            "Unable to open folder '{}': {}",
             remote_folder, e
         )
     })?;
@@ -929,13 +929,13 @@ async fn refresh_or_fallback_secret(account: &crate::db_core::AccountRecord) -> 
                 }
                 Err(crate::oauth::OAuthFlowError::InvalidGrant) => {
                     eprintln!(
-                        "[OAuth] Accès révoqué ou expiré pour {} : reconnectez le compte dans AuraMail.",
+                        "[OAuth] Access revoked or expired for {}: reconnect the account in AuraMail.",
                         account.email
                     );
                 }
                 Err(e) => {
                     eprintln!(
-                        "[OAuth] Rafraîchissement du jeton impossible pour {} : {}",
+                        "[OAuth] Unable to refresh token for {}: {}",
                         account.email, e
                     );
                 }
@@ -956,15 +956,15 @@ where
     match tokio::time::timeout(Duration::from_secs(8), client.read_response()).await {
         Ok(Ok(Some(_greeting))) => Ok(()),
         Ok(Ok(None)) => Err(format!(
-            "Connexion fermée par {}:{} avant la bannière IMAP.",
+            "Connection closed by {}:{} before IMAP greeting.",
             host, port
         )),
         Ok(Err(error)) => Err(format!(
-            "Lecture de la bannière IMAP de {}:{} impossible : {}",
+            "Unable to read IMAP greeting from {}:{}: {}",
             host, port, error
         )),
         Err(_) => Err(format!(
-            "Délai dépassé en attendant la bannière IMAP de {}:{}",
+            "Timed out waiting for IMAP greeting from {}:{}",
             host, port
         )),
     }
@@ -981,20 +981,20 @@ async fn connect_imap_once(
             .await
             .map_err(|_| {
                 format!(
-                    "Délai dépassé pour joindre le serveur IMAP {}:{}",
+                    "Timed out reaching IMAP server {}:{}",
                     host, port
                 )
             })??;
     let tls = TlsConnector::builder()
         .build()
-        .map_err(|e| format!("Erreur initialisation TLS: {}", e))?;
+        .map_err(|e| format!("TLS initialization error: {}", e))?;
     let tls_stream = tokio::time::timeout(
         Duration::from_secs(8),
         tokio_native_tls::TlsConnector::from(tls).connect(host, tcp_stream),
     )
     .await
-    .map_err(|_| format!("Délai TLS dépassé avec {}:{}", host, port))?
-    .map_err(|e| format!("Échec négociation TLS avec {}:{} ({})", host, port, e))?;
+    .map_err(|_| format!("TLS handshake timed out with {}:{}", host, port))?
+    .map_err(|e| format!("TLS handshake failed with {}:{} ({})", host, port, e))?;
 
     let mut client = async_imap::Client::new(tls_stream);
     // Consommer la bannière initiale `* OK` avant `AUTHENTICATE XOAUTH2`,
@@ -1016,7 +1016,7 @@ async fn connect_imap_once(
                 Ok(Ok(session)) => Ok(session),
                 Ok(Err((error, _))) => Err(imap_authentication_error(host, &error.to_string())),
                 Err(_) => Err(format!(
-                    "Délai dépassé lors de l'authentification XOAUTH2 IMAP sur {}",
+                    "IMAP XOAUTH2 authentication timed out on {}",
                     host
                 )),
             }
@@ -1028,7 +1028,7 @@ async fn connect_imap_once(
                 Ok(Ok(session)) => Ok(session),
                 Ok(Err((error, _))) => Err(imap_authentication_error(host, &error.to_string())),
                 Err(_) => Err(format!(
-                    "Délai dépassé lors de l'authentification IMAP sur {}",
+                    "IMAP authentication timed out on {}",
                     host
                 )),
             }
@@ -1041,7 +1041,7 @@ async fn connect_authenticated_imap(
 ) -> Result<async_imap::Session<tokio_native_tls::TlsStream<TcpStream>>, String> {
     let accounts = load_accounts_from_db()?;
     let account = find_account(&accounts, account_id)
-        .ok_or_else(|| "Compte de messagerie introuvable.".to_string())?;
+        .ok_or_else(|| "Mail account not found.".to_string())?;
     let email_addr = account.email.clone();
     let host = if account.imap_host.trim().is_empty() {
         "imap.gmail.com"
@@ -1055,7 +1055,7 @@ async fn connect_authenticated_imap(
         account.imap_port
     };
     let password = get_account_password(&account.id, &email_addr)
-        .ok_or_else(|| "Mot de passe introuvable dans le trousseau sécurisé.".to_string())?;
+        .ok_or_else(|| "Password not found in secure keyring.".to_string())?;
 
     match connect_imap_once(&email_addr, &host, port, &password).await {
         Ok(session) => Ok(session),
@@ -1322,7 +1322,7 @@ pub async fn resolve_remote_drafts_mailbox<
     let mut stream = session
         .list(None, Some("*"))
         .await
-        .map_err(|e| format!("Impossible de lister les dossiers IMAP : {e}"))?;
+        .map_err(|e| format!("Unable to list IMAP folders: {e}"))?;
     let mut names = Vec::new();
     while let Some(name) = stream.try_next().await.map_err(|e| e.to_string())? {
         names.push(name);
@@ -1448,7 +1448,7 @@ pub async fn list_imap_folders(account_id: &str) -> Result<Vec<(String, String)>
     drop(stream);
     session.logout().await.map_err(|e| {
         format!(
-            "Déconnexion IMAP après lecture des dossiers impossible : {}",
+            "IMAP disconnect failed after listing folders: {}",
             e
         )
     })?;
@@ -1465,7 +1465,7 @@ pub async fn move_imap_message(
     destination_folder: &str,
 ) -> Result<String, String> {
     if uid.is_empty() || !uid.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err("Identifiant IMAP du message invalide.".into());
+        return Err("Invalid IMAP message ID.".into());
     }
     let mut session = connect_authenticated_imap(account_id).await?;
     let eff_source = if source_folder.eq_ignore_ascii_case("boîte de réception") {
@@ -1483,7 +1483,7 @@ pub async fn move_imap_message(
     if let Err(error) = session.select(&encoded_source_folder).await {
         let _ = session.logout().await;
         return Err(format!(
-            "Impossible d'ouvrir le dossier source « {} » : {}",
+            "Unable to open source folder '{}': {}",
             source_folder, error
         ));
     }
@@ -1492,7 +1492,7 @@ pub async fn move_imap_message(
         Err(error) => {
             let _ = session.logout().await;
             return Err(format!(
-                "Lecture des capacités du serveur IMAP impossible : {}",
+                "Unable to read IMAP server capabilities: {}",
                 error
             ));
         }
@@ -1505,36 +1505,36 @@ pub async fn move_imap_message(
         if let Err(error) = session.uid_mv(uid, &encoded_destination_folder).await {
             let _ = session.logout().await;
             return Err(format!(
-                "Déplacement vers « {} » impossible : {}",
+                "Unable to move to '{}': {}",
                 destination_folder, error
             ));
         }
     } else {
         if !capabilities.has_str("UIDPLUS") {
             let _ = session.logout().await;
-            return Err("Ce serveur IMAP ne prend pas en charge MOVE ni UIDPLUS; déplacement annulé pour éviter de laisser une copie en double.".into());
+            return Err("This IMAP server supports neither MOVE nor UIDPLUS; move cancelled to avoid leaving a duplicate copy.".into());
         }
         if let Err(error) = session.uid_copy(uid, &encoded_destination_folder).await {
             let _ = session.logout().await;
             return Err(format!(
-                "Copie vers « {} » impossible : {}",
+                "Unable to copy to '{}': {}",
                 destination_folder, error
             ));
         }
-        let updates = session.uid_store(uid, "+FLAGS.SILENT (\\Deleted)").await.map_err(|e| format!("Message copié mais suppression de la source impossible : {}. Vérifiez les dossiers avant de réessayer.", e))?;
-        updates.try_collect::<Vec<_>>().await.map_err(|e| format!("Message copié mais confirmation de suppression de la source impossible : {}. Vérifiez les dossiers avant de réessayer.", e))?;
-        let expunges = session.uid_expunge(uid).await.map_err(|e| format!("Message copié mais suppression de la source non confirmée : {}. Vérifiez les dossiers avant de réessayer.", e))?;
-        expunges.try_collect::<Vec<_>>().await.map_err(|e| format!("Message copié mais suppression de la source non confirmée : {}. Vérifiez les dossiers avant de réessayer.", e))?;
+        let updates = session.uid_store(uid, "+FLAGS.SILENT (\\Deleted)").await.map_err(|e| format!("Message copied but failed to delete source: {}. Check folders before retrying.", e))?;
+        updates.try_collect::<Vec<_>>().await.map_err(|e| format!("Message copied but failed to confirm source deletion: {}. Check folders before retrying.", e))?;
+        let expunges = session.uid_expunge(uid).await.map_err(|e| format!("Message copied but source deletion not confirmed: {}. Check folders before retrying.", e))?;
+        expunges.try_collect::<Vec<_>>().await.map_err(|e| format!("Message copied but source deletion not confirmed: {}. Check folders before retrying.", e))?;
     }
     if message_id.is_empty() || message_id.len() > 998 || message_id.contains(['\r', '\n']) {
         let _ = session.logout().await;
-        return Err("Le déplacement IMAP a réussi, mais le serveur ne permet pas de retrouver le nouveau UID (Message-ID invalide). Actualisez le dossier.".into());
+        return Err("IMAP move succeeded, but the server could not locate the new UID (invalid Message-ID). Refresh the folder.".into());
     }
     let search_value = message_id.replace('\\', "\\\\").replace('"', "\\\"");
     if let Err(error) = session.select(&encoded_destination_folder).await {
         let _ = session.logout().await;
         return Err(format!(
-            "Message déplacé, mais impossible de relire « {} » : {}",
+            "Message moved, but unable to re-read '{}': {}",
             destination_folder, error
         ));
     }
@@ -1588,7 +1588,7 @@ pub(crate) async fn special_mailbox(
     drop(stream);
     session.logout().await.map_err(|e| {
         format!(
-            "Déconnexion IMAP après recherche du dossier impossible : {}",
+            "IMAP disconnect failed after folder lookup: {}",
             e
         )
     })?;
@@ -1605,7 +1605,7 @@ pub async fn move_imap_message_to_trash(
         account_id,
         "trash",
         &["trash", "corbeille", "deleted items", "deleted messages"],
-        "Aucun dossier Corbeille n'a été trouvé sur ce compte IMAP.",
+        "No Trash folder found on this IMAP account.",
     )
     .await?;
     let destination_uid =
@@ -1623,7 +1623,7 @@ pub async fn move_imap_message_to_archive(
         account_id,
         "archive",
         &["archive", "archives"],
-        "Aucun dossier Archives n'a été trouvé sur ce compte IMAP.",
+        "No Archive folder found on this IMAP account.",
     )
     .await?;
     let destination_uid =
@@ -1641,7 +1641,7 @@ pub async fn restore_imap_message(
         account_id,
         "",
         &["inbox"],
-        "La boîte de réception est introuvable sur ce compte IMAP.",
+        "Inbox folder not found on this IMAP account.",
     )
     .await?;
     let destination_uid =
@@ -1656,28 +1656,28 @@ pub async fn update_imap_flags(
     action: &str,
 ) -> Result<(), String> {
     if uid.is_empty() || !uid.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err("Identifiant IMAP du message invalide.".into());
+        return Err("Invalid IMAP message ID.".into());
     }
     let flags = match action {
         "read" => "+FLAGS.SILENT (\\Seen)",
         "unread" => "-FLAGS.SILENT (\\Seen)",
         "star" => "+FLAGS.SILENT (\\Flagged)",
         "unstar" => "-FLAGS.SILENT (\\Flagged)",
-        _ => return Err("Action IMAP inconnue.".into()),
+        _ => return Err("Unknown IMAP action.".into()),
     };
     let mut session = connect_authenticated_imap(account_id).await?;
     session
         .select(&encode_imap_mailbox(source_folder))
         .await
-        .map_err(|e| format!("Impossible d'ouvrir « {} » : {}", source_folder, e))?;
+        .map_err(|e| format!("Unable to open '{}': {}", source_folder, e))?;
     let updates = session
         .uid_store(uid, flags)
         .await
-        .map_err(|e| format!("Mise à jour des indicateurs IMAP impossible : {}", e))?;
+        .map_err(|e| format!("Unable to update IMAP flags: {}", e))?;
     updates
         .try_collect::<Vec<_>>()
         .await
-        .map_err(|e| format!("Confirmation de mise à jour IMAP impossible : {}", e))?;
+        .map_err(|e| format!("Unable to confirm IMAP flag update: {}", e))?;
     let _ = session.logout().await;
     Ok(())
 }
@@ -1688,26 +1688,26 @@ pub async fn delete_imap_message_permanently(
     folder: &str,
 ) -> Result<(), String> {
     if uid.is_empty() || !uid.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err("Identifiant IMAP du message invalide.".into());
+        return Err("Invalid IMAP message ID.".into());
     }
     let mut session = connect_authenticated_imap(account_id).await?;
     let encoded_folder = encode_imap_mailbox(folder);
     session
         .select(&encoded_folder)
         .await
-        .map_err(|e| format!("Impossible d'ouvrir le dossier « {} » : {}", folder, e))?;
+        .map_err(|e| format!("Unable to open folder '{}': {}", folder, e))?;
     let updates = session
         .uid_store(uid, "+FLAGS (\\Deleted)")
         .await
-        .map_err(|e| format!("Marquage de suppression définitive impossible : {}", e))?;
+        .map_err(|e| format!("Unable to mark message for permanent deletion: {}", e))?;
     updates
         .try_collect::<Vec<_>>()
         .await
-        .map_err(|e| format!("Confirmation de marquage de suppression impossible : {}", e))?;
+        .map_err(|e| format!("Unable to confirm deletion flag: {}", e))?;
     let expunges = session
         .expunge()
         .await
-        .map_err(|e| format!("Purge IMAP (expunge) impossible : {}", e))?;
+        .map_err(|e| format!("IMAP expunge failed: {}", e))?;
     expunges
         .try_collect::<Vec<_>>()
         .await
@@ -2032,14 +2032,14 @@ fn persist_fetched_imap_messages(
                         if has_attachments { 1 } else { 0 },
                     ],
                 )
-                .map_err(|error| format!("Enregistrement d’un message IMAP impossible : {error}"))?;
+                .map_err(|error| format!("Unable to save IMAP message: {error}"))?;
 
                 tx.execute(
                     "DELETE FROM email_attachments WHERE email_id = ?1",
                     params![email_id],
                 )
                 .map_err(|error| {
-                    format!("Nettoyage des pièces jointes obsolètes impossible : {error}")
+                    format!("Unable to clean up obsolete attachments: {error}")
                 })?;
 
                 for att in &extracted_attachments {
@@ -2070,7 +2070,7 @@ fn persist_fetched_imap_messages(
                         ],
                     )
                     .map_err(|error| {
-                        format!("Enregistrement de la pièce jointe impossible : {error}")
+                        format!("Unable to save attachment: {error}")
                     })?;
                 }
                 inserted += 1;
@@ -2087,12 +2087,12 @@ pub async fn sync_imap_folder(account_id: &str, folder: &str, limit: u32) -> Res
         let mut stream = session
             .list(None, Some("*"))
             .await
-            .map_err(|e| format!("Lecture des dossiers IMAP impossible : {}", e))?;
+            .map_err(|e| format!("Unable to list IMAP folders: {}", e))?;
         let mut names = Vec::new();
         while let Some(name) = stream
             .try_next()
             .await
-            .map_err(|e| format!("Lecture des dossiers IMAP impossible : {}", e))?
+            .map_err(|e| format!("Unable to list IMAP folders: {}", e))?
         {
             names.push(name);
         }
@@ -2122,13 +2122,13 @@ pub async fn sync_imap_folder(account_id: &str, folder: &str, limit: u32) -> Res
             Err(error) => {
                 let _ = session.logout().await;
                 return Err(format!(
-                    "Impossible d’ouvrir le dossier IMAP « {} » : {}",
+                    "Unable to open IMAP folder '{}': {}",
                     mailbox_name, error
                 ));
             }
         };
         let Some(uid_validity) = mailbox.uid_validity else {
-            mailbox_failures.push(format!("{mailbox_name} : le serveur ne fournit pas UIDVALIDITY; synchronisation incrémentale sûre impossible"));
+            mailbox_failures.push(format!("{mailbox_name}: server does not provide UIDVALIDITY; safe incremental sync unavailable"));
             continue;
         };
         let next_uid = mailbox.uid_next.unwrap_or(1);
@@ -2143,7 +2143,7 @@ pub async fn sync_imap_folder(account_id: &str, folder: &str, limit: u32) -> Res
             "SELECT uid_validity, next_uid FROM imap_sync_state WHERE account_id = ?1 AND folder = ?2",
             params![account_id, mailbox_name],
             |row| Ok((row.get::<_, u32>(0)?, row.get::<_, u32>(1)?)),
-        ).optional().map_err(|error| format!("Lecture de l’état IMAP de « {mailbox_name} » impossible : {error}"))?;
+        ).optional().map_err(|error| format!("Unable to read IMAP state for '{mailbox_name}': {error}"))?;
         drop(conn);
         let uid_validity_changed =
             previous_state.is_some_and(|(previous_validity, _)| previous_validity != uid_validity);
@@ -2154,7 +2154,7 @@ pub async fn sync_imap_folder(account_id: &str, folder: &str, limit: u32) -> Res
             previous_next_uid
         };
         if uid_validity_changed {
-            mailbox_notices.push(format!("{mailbox_name} : UIDVALIDITY a changé; le dossier est resynchronisé depuis son début"));
+            mailbox_notices.push(format!("{mailbox_name}: UIDVALIDITY changed; resyncing folder from the beginning"));
         }
         let present_uids = if mailbox.exists == 0 {
             HashSet::new()
@@ -2380,14 +2380,14 @@ pub async fn sync_imap_folder(account_id: &str, folder: &str, limit: u32) -> Res
     if messages_to_fetch.is_empty() && !mailbox_failures.is_empty() {
         let _ = session.logout().await;
         return Err(format!(
-            "Impossible d’ouvrir les dossiers de courrier : {}",
+            "Unable to open mail folders: {}",
             mailbox_failures.join("; ")
         ));
     }
     let inserted = {
         let conn = open_db()?;
         let tx = conn.unchecked_transaction().map_err(|e| {
-            format!("Démarrage de la transaction de synchronisation impossible : {e}")
+            format!("Unable to start sync transaction: {e}")
         })?;
         for (_, _, _, reset_folder) in &synced_states {
             if !reset_folder.is_empty() {
@@ -2397,7 +2397,7 @@ pub async fn sync_imap_folder(account_id: &str, folder: &str, limit: u32) -> Res
                 )
                 .map_err(|error| {
                     format!(
-                        "Nettoyage du cache obsolète de « {reset_folder} » impossible : {error}"
+                        "Unable to clear stale cache for '{reset_folder}': {error}"
                     )
                 })?;
             }
@@ -2408,7 +2408,7 @@ pub async fn sync_imap_folder(account_id: &str, folder: &str, limit: u32) -> Res
                 params![account_id, email_id],
             )
             .map_err(|error| {
-                format!("Suppression d’un message absent du dossier IMAP impossible : {error}")
+                format!("Unable to delete message missing from IMAP folder: {error}")
             })?;
         }
         for (email_id, is_read, is_starred) in &cached_flag_updates {
@@ -2422,7 +2422,7 @@ pub async fn sync_imap_folder(account_id: &str, folder: &str, limit: u32) -> Res
                 ],
             )
             .map_err(|error| {
-                format!("Mise à jour des indicateurs IMAP en cache impossible : {error}")
+                format!("Unable to update cached IMAP flags: {error}")
             })?;
         }
         let mut inserted = 0;
@@ -2442,10 +2442,10 @@ pub async fn sync_imap_folder(account_id: &str, folder: &str, limit: u32) -> Res
             tx.execute(
                 "INSERT INTO imap_sync_state (account_id, folder, uid_validity, next_uid, synced_at) VALUES (?1, ?2, ?3, ?4, CURRENT_TIMESTAMP) ON CONFLICT(account_id, folder) DO UPDATE SET uid_validity = excluded.uid_validity, next_uid = excluded.next_uid, synced_at = excluded.synced_at",
                 params![account_id, mailbox_name, uid_validity, next_uid],
-            ).map_err(|error| format!("Enregistrement de l’état IMAP de « {mailbox_name} » impossible : {error}"))?;
+            ).map_err(|error| format!("Unable to save IMAP state for '{mailbox_name}': {error}"))?;
         }
         tx.commit().map_err(|error| {
-            format!("Validation de la synchronisation IMAP impossible : {error}")
+            format!("Unable to commit IMAP sync: {error}")
         })?;
         if inserted > 0 {
             crate::ai_triage::spawn_background_auradecision_triage(account_id.to_string(), None);
@@ -2476,12 +2476,12 @@ pub async fn sync_older_imap_messages(
         let mut stream = session
             .list(None, Some("*"))
             .await
-            .map_err(|e| format!("Lecture des dossiers IMAP impossible : {}", e))?;
+            .map_err(|e| format!("Unable to list IMAP folders: {}", e))?;
         let mut names = Vec::new();
         while let Some(name) = stream
             .try_next()
             .await
-            .map_err(|e| format!("Lecture des dossiers IMAP impossible : {}", e))?
+            .map_err(|e| format!("Unable to list IMAP folders: {}", e))?
         {
             names.push(name);
         }
@@ -2509,7 +2509,7 @@ pub async fn sync_older_imap_messages(
             Err(error) => {
                 let _ = session.logout().await;
                 return Err(format!(
-                    "Impossible d’ouvrir le dossier IMAP « {} » : {}",
+                    "Unable to open IMAP folder '{}': {}",
                     mailbox_name, error
                 ));
             }
@@ -2595,7 +2595,7 @@ pub async fn sync_older_imap_messages(
     let inserted = {
         let conn = open_db()?;
         let tx = conn.unchecked_transaction().map_err(|e| {
-            format!("Démarrage de la transaction historique impossible : {e}")
+            format!("Unable to start history sync transaction: {e}")
         })?;
         let mut inserted = 0u32;
         let mut seen_message_ids = HashSet::new();
@@ -2812,17 +2812,17 @@ pub(crate) fn imap_authentication_error(host: &str, server_error: &str) -> Strin
     let normalized_host = host.to_ascii_lowercase();
     if normalized_host.contains("gmail.com") || normalized_host.contains("googlemail.com") {
         format!(
-            "Échec d'authentification Gmail sur {} : {}. Vérifiez que l'accès IMAP est disponible, que l'identifiant est l'adresse Gmail complète et que le mot de passe d'application est toujours actif.",
+            "Gmail authentication failed on {}: {}. Check that IMAP access is enabled, the username is your full Gmail address, and your app password is still active.",
             host, server_error
         )
     } else if normalized_host.contains("outlook") || normalized_host.contains("office365") {
         format!(
-            "Échec d'authentification Microsoft sur {} : {}. Vérifiez l'identifiant et la méthode d'authentification autorisée par votre compte.",
+            "Microsoft authentication failed on {}: {}. Check your username and the authentication method allowed by your account.",
             host, server_error
         )
     } else {
         format!(
-            "Échec d'authentification IMAP auprès de {} : {}. Vérifiez votre identifiant et votre mot de passe.",
+            "IMAP authentication failed on {}: {}. Check your username and password.",
             host, server_error
         )
     }
@@ -2844,7 +2844,7 @@ pub async fn verify_imap_credentials(
 
     if clean_pass.is_empty() {
         return Err(
-            "Le mot de passe (ou mot de passe d'application) ne peut pas être vide.".into(),
+            "Password (or app password) cannot be empty.".into(),
         );
     }
 
@@ -2859,7 +2859,7 @@ pub async fn create_imap_folder(account_id: &str, folder_name: &str) -> Result<(
     session
         .create(&encoded)
         .await
-        .map_err(|e| format!("Erreur création dossier IMAP {}: {}", folder_name, e))?;
+        .map_err(|e| format!("Error creating IMAP folder {}: {}", folder_name, e))?;
     let _ = session.logout().await;
     Ok(())
 }
@@ -2877,7 +2877,7 @@ pub async fn rename_imap_folder(
         .await
         .map_err(|e| {
             format!(
-                "Erreur renommage dossier IMAP de {} vers {}: {}",
+                "Error renaming IMAP folder from {} to {}: {}",
                 old_name, new_name, e
             )
         })?;
@@ -2896,7 +2896,7 @@ pub async fn delete_imap_folder(account_id: &str, folder_name: &str) -> Result<(
     session
         .delete(&encoded)
         .await
-        .map_err(|e| format!("Erreur suppression dossier IMAP {}: {}", folder_name, e))?;
+        .map_err(|e| format!("Error deleting IMAP folder {}: {}", folder_name, e))?;
     let _ = session.logout().await;
     let conn = open_db()?;
     let _ = conn.execute(
@@ -2918,7 +2918,7 @@ where
     let encoded = encode_imap_mailbox(folder);
     session.select(&encoded).await.map_err(|e| {
         format!(
-            "Impossible de sélectionner le dossier {} pour IDLE : {}",
+            "Unable to select folder {} for IDLE: {}",
             folder, e
         )
     })?;
@@ -2926,20 +2926,20 @@ where
     let capabilities = session.capabilities().await.map_err(|e| e.to_string())?;
     if !capabilities.has_str("IDLE") {
         let _ = session.logout().await;
-        return Err("Le serveur IMAP ne supporte pas l'extension IDLE.".to_string());
+        return Err("IMAP server does not support the IDLE extension.".to_string());
     }
 
     loop {
         let mut idle = session.idle();
         idle.init()
             .await
-            .map_err(|e| format!("Échec init IDLE: {}", e))?;
+            .map_err(|e| format!("IDLE init failed: {}", e))?;
         let (wait_fut, _interrupt) = idle.wait_with_timeout(Duration::from_secs(25 * 60));
         let idle_result = wait_fut.await;
         let next_session = idle
             .done()
             .await
-            .map_err(|e| format!("Échec sortie IDLE: {}", e))?;
+            .map_err(|e| format!("IDLE exit failed: {}", e))?;
         session = next_session;
 
         match idle_result {
@@ -2953,7 +2953,7 @@ where
                 on_event();
             }
             Err(e) => {
-                eprintln!("[IMAP IDLE] Erreur session: {}", e);
+                eprintln!("[IMAP IDLE] Session error: {}", e);
                 break;
             }
         }

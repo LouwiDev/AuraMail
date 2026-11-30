@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { useI18n } from "../../i18n";
 import {
   type BrandName,
   Avatar,
@@ -34,6 +35,7 @@ export default function ContactsView({
   notify: (message: string) => void;
   onCompose: (recipientEmail?: string) => void;
 }) {
+  const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState("Tous");
   const [contactList, setContactList] = useState<UiContact[]>([]);
@@ -82,12 +84,12 @@ export default function ContactsView({
           initials: getInitials(c.name || c.email),
           color: getAvatarColor(c.email || c.name),
           email: c.email,
-          role: c.phone || "Contact enregistré",
-          company: c.company || (c.email.split("@")[1] ?? "Externe"),
+          role: c.phone || t("views.contacts.savedRole"),
+          company: c.company || (c.email.split("@")[1] ?? t("views.contacts.externalCompany")),
           group: c.company ? "Partenaires" : "Personnel",
-          lastContact: "Enregistré",
+          lastContact: t("views.contacts.savedStatus"),
           messages: 1,
-          note: c.notes || "Contact enregistré dans la base SQLite d’AuraMail.",
+          note: c.notes || t("views.contacts.savedNote"),
           isPersisted: true,
         });
       }
@@ -104,12 +106,12 @@ export default function ContactsView({
           initials: getInitials(display),
           color: getAvatarColor(k.address),
           email: k.address,
-          role: "Correspondant fréquent",
+          role: t("views.contacts.frequentRole"),
           company: domain,
           group: domain.includes("gmail") || domain.includes("outlook") ? "Personnel" : "Partenaires",
-          lastContact: "Synchronisé",
+          lastContact: t("views.contacts.syncedStatus"),
           messages: k.count || 1,
-          note: `Extrait automatiquement de vos échanges (${k.count || 1} message(s)).`,
+          note: t("views.contacts.autoExtractedNote", { count: k.count || 1 }),
           isPersisted: false,
         });
       }
@@ -122,7 +124,7 @@ export default function ContactsView({
       setContactList([]);
       setSelectedContact("");
     }
-  }, [accountId]);
+  }, [accountId, t]);
 
   useEffect(() => {
     void loadRealContacts();
@@ -158,12 +160,12 @@ export default function ContactsView({
         initials: getInitials(saved.name),
         color: getAvatarColor(saved.email),
         email: saved.email,
-        role: formRole.trim() || "Contact enregistré",
+        role: formRole.trim() || t("views.contacts.savedRole"),
         company: saved.company || formGroup,
         group: formGroup,
-        lastContact: "À l’instant",
+        lastContact: t("views.contacts.justNow"),
         messages: 0,
-        note: saved.notes || "Contact ajouté manuellement.",
+        note: saved.notes || t("views.contacts.manualNote"),
         isPersisted: true,
       };
       setContactList((prev) => [newEntry, ...prev.filter((c) => c.email !== newEntry.email)]);
@@ -174,9 +176,9 @@ export default function ContactsView({
       setFormRole("");
       setFormCompany("");
       setFormNote("");
-      notify("Contact enregistré dans le carnet d’adresses");
+      notify(t("views.contacts.notifySaved"));
     } catch {
-      notify("Erreur lors de l’enregistrement du contact");
+      notify(t("views.contacts.notifySaveError"));
     }
   };
 
@@ -189,10 +191,24 @@ export default function ContactsView({
       if (next.length > 0) setSelectedContact(next[0].id);
       return next;
     });
-    notify("Contact supprimé");
+    notify(t("views.contacts.notifyDeleted"));
   };
 
   const groups = ["Tous", "Équipe", "Partenaires", "Personnel"];
+  const groupLabel = (key: string) => {
+    switch (key) {
+      case "Tous":
+        return t("views.contacts.groupAll");
+      case "Équipe":
+        return t("views.contacts.groupTeam");
+      case "Partenaires":
+        return t("views.contacts.groupPartners");
+      case "Personnel":
+        return t("views.contacts.groupPersonal");
+      default:
+        return key;
+    }
+  };
   const visibleContacts = contactList.filter(
     (contact) =>
       (group === "Tous" || contact.group === group) &&
@@ -211,14 +227,14 @@ export default function ContactsView({
         <div>
           <span className="section-kicker">
             <Icon name="users" size={13} />
-            Carnet d’adresses
+            {t("views.contacts.kicker")}
           </span>
-          <h1>Contacts</h1>
-          <p>{contactList.length} personnes · synchronisé avec vos comptes</p>
+          <h1>{t("views.contacts.title")}</h1>
+          <p>{t("views.contacts.subtitle", { count: contactList.length })}</p>
         </div>
         <button className="add-contact-button" onClick={() => setAddingContact(true)}>
           <span>+</span>
-          Nouveau contact
+          {t("views.contacts.newContact")}
         </button>
       </header>
 
@@ -229,7 +245,7 @@ export default function ContactsView({
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Rechercher"
+              placeholder={t("views.contacts.searchPlaceholder")}
             />
             {query && (
               <button onClick={() => setQuery("")}>
@@ -245,7 +261,7 @@ export default function ContactsView({
                 onClick={() => setGroup(item)}
               >
                 <span className={`contact-group-dot group-${item.toLowerCase()}`} />
-                {item}
+                {groupLabel(item)}
                 <b>
                   {item === "Tous"
                     ? contactList.length
@@ -257,18 +273,18 @@ export default function ContactsView({
           <div className="contact-sync">
             <span>
               <i />
-              Synchronisation active
+              {t("views.contacts.syncActive")}
             </span>
-            <small>{accountEmail || "Base SQLite locale"}</small>
+            <small>{accountEmail || t("views.contacts.localSqlite")}</small>
           </div>
         </aside>
 
         <div className="contacts-list">
           <div className="contacts-list-head">
-            <span>{visibleContacts.length} contacts</span>
+            <span>{t("views.contacts.count", { count: visibleContacts.length })}</span>
             <button onClick={() => void loadRealContacts()}>
               <Icon name="refresh" size={13} />
-              Actualiser
+              {t("views.contacts.refresh")}
             </button>
           </div>
           <div className="contacts-list-scroll">
@@ -291,8 +307,8 @@ export default function ContactsView({
             {visibleContacts.length === 0 && (
               <div className="contacts-empty">
                 <Icon name="users" size={22} />
-                <b>Aucun contact trouvé</b>
-                <span>Essayez un autre nom ou groupe.</span>
+                <b>{t("views.contacts.emptyTitle")}</b>
+                <span>{t("views.contacts.emptyDesc")}</span>
               </div>
             )}
           </div>
@@ -302,8 +318,8 @@ export default function ContactsView({
           <article className="contact-detail">
             <div className="contact-detail-top">
               <button
-                aria-label="Supprimer ce contact"
-                title="Supprimer ce contact"
+                aria-label={t("views.contacts.deleteAria")}
+                title={t("views.contacts.deleteAria")}
                 onClick={() => void handleDeleteCurrentContact(current)}
               >
                 <Icon name="trash" size={16} />
@@ -319,23 +335,23 @@ export default function ContactsView({
               <div className="contact-actions">
                 <button onClick={() => onCompose(current.email)}>
                   <Icon name="mail" size={16} />
-                  Écrire
+                  {t("views.contacts.write")}
                 </button>
                 <button onClick={() => onCompose(current.email)}>
                   <Icon name="calendar" size={16} />
-                  Planifier
+                  {t("views.contacts.schedule")}
                 </button>
               </div>
             </div>
 
             <div className="contact-detail-section">
-              <h3>Coordonnées</h3>
+              <h3>{t("views.contacts.details")}</h3>
               <button className="contact-info-row" onClick={() => onCompose(current.email)}>
                 <span>
                   <Icon name="at" size={15} />
                 </span>
                 <div>
-                  <small>Adresse e-mail</small>
+                  <small>{t("views.contacts.emailAddress")}</small>
                   <b>{current.email}</b>
                 </div>
                 <Icon name="compose" size={14} />
@@ -345,28 +361,28 @@ export default function ContactsView({
                   <Icon name="users" size={15} />
                 </span>
                 <div>
-                  <small>Groupe</small>
-                  <b>{current.group}</b>
+                  <small>{t("views.contacts.group")}</small>
+                  <b>{groupLabel(current.group)}</b>
                 </div>
               </div>
             </div>
 
             <div className="contact-detail-section">
-              <h3>Note</h3>
+              <h3>{t("views.contacts.note")}</h3>
               <p className="contact-note">{current.note}</p>
             </div>
 
             <div className="contact-detail-section contact-history">
               <div>
-                <h3>Activité récente</h3>
-                <span>{current.messages} messages échangés</span>
+                <h3>{t("views.contacts.recentActivity")}</h3>
+                <span>{t("views.contacts.messagesExchanged", { count: current.messages })}</span>
               </div>
               <button onClick={() => onCompose(current.email)}>
                 <span>
                   <Icon name="mail" size={14} />
                 </span>
                 <div>
-                  <b>Contacter directement</b>
+                  <b>{t("views.contacts.contactDirectly")}</b>
                   <small>{current.lastContact} · {current.email}</small>
                 </div>
                 <Icon name="arrowLeft" size={14} />
@@ -385,7 +401,7 @@ export default function ContactsView({
             <header>
               <div>
                 <span>+</span>
-                <b>Nouveau contact</b>
+                <b>{t("views.contacts.newContact")}</b>
               </div>
               <button type="button" onClick={() => setAddingContact(false)}>
                 <Icon name="close" size={17} />
@@ -394,68 +410,68 @@ export default function ContactsView({
             <div className="contact-form-body">
               <div className="contact-avatar-placeholder">
                 <Icon name="users" size={21} />
-                <button type="button">Carnet SQLite</button>
+                <button type="button">{t("views.contacts.sqliteBook")}</button>
               </div>
               <label>
-                <span>Nom complet</span>
+                <span>{t("views.contacts.fullName")}</span>
                 <input
                   required
                   autoFocus
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
-                  placeholder="Prénom et nom"
+                  placeholder={t("views.contacts.fullNamePlaceholder")}
                 />
               </label>
               <label>
-                <span>Adresse e-mail</span>
+                <span>{t("views.contacts.emailAddress")}</span>
                 <input
                   required
                   type="email"
                   value={formEmail}
                   onChange={(e) => setFormEmail(e.target.value)}
-                  placeholder="nom@entreprise.fr"
+                  placeholder={t("views.contacts.emailPlaceholder")}
                 />
               </label>
               <div className="contact-form-split">
                 <label>
-                  <span>Fonction / Téléphone</span>
+                  <span>{t("views.contacts.rolePhone")}</span>
                   <input
                     value={formRole}
                     onChange={(e) => setFormRole(e.target.value)}
-                    placeholder="Ex. Product designer"
+                    placeholder={t("views.contacts.rolePlaceholder")}
                   />
                 </label>
                 <label>
-                  <span>Entreprise</span>
+                  <span>{t("views.contacts.company")}</span>
                   <input
                     value={formCompany}
                     onChange={(e) => setFormCompany(e.target.value)}
-                    placeholder="Entreprise"
+                    placeholder={t("views.contacts.company")}
                   />
                 </label>
               </div>
               <label>
-                <span>Groupe</span>
+                <span>{t("views.contacts.group")}</span>
                 <select value={formGroup} onChange={(e) => setFormGroup(e.target.value)}>
-                  <option>Équipe</option>
-                  <option>Partenaires</option>
-                  <option>Personnel</option>
+                  <option value="Équipe">{t("views.contacts.groupTeam")}</option>
+                  <option value="Partenaires">{t("views.contacts.groupPartners")}</option>
+                  <option value="Personnel">{t("views.contacts.groupPersonal")}</option>
                 </select>
               </label>
               <label>
-                <span>Note</span>
+                <span>{t("views.contacts.note")}</span>
                 <textarea
                   value={formNote}
                   onChange={(e) => setFormNote(e.target.value)}
-                  placeholder="Ajouter un contexte ou une note…"
+                  placeholder={t("views.contacts.notePlaceholder")}
                 />
               </label>
             </div>
             <footer>
               <button type="button" onClick={() => setAddingContact(false)}>
-                Annuler
+                {t("views.contacts.cancel")}
               </button>
-              <button type="submit">Créer le contact</button>
+              <button type="submit">{t("views.contacts.create")}</button>
             </footer>
           </form>
         </div>

@@ -605,7 +605,7 @@ pub fn get_imap_email_location(
         "SELECT id, folder, message_id FROM emails WHERE (account_id = ?1 OR ?1 = '') AND (id = ?2 OR thread_id = ?2 OR message_id = ?2) LIMIT 1",
         params![account_id, thread_or_msg_id],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-    ).map_err(|_| "Message introuvable dans le cache local. Rechargez le dossier puis réessayez.".to_string())
+    ).map_err(|_| "Message not found in local cache. Reload the folder and try again.".to_string())
 }
 
 pub fn update_email_folder(
@@ -688,7 +688,7 @@ pub fn update_email_status(
             );
         }
         "trash" | "archive" | "unarchive" | "untrash" => {
-            return Err(format!("L’action IMAP « {} » doit être exécutée sur le serveur avant la mise à jour du cache.", action));
+            return Err(format!("IMAP action '{}' must be executed on the server before updating the cache.", action));
         }
         _ => {}
     }

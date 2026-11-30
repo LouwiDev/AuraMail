@@ -1,4 +1,6 @@
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { detectSystemLocale, isSupportedLocale, type LocaleCode, translateForLocale, useI18n } from "../i18n";
+import type { SHARED_FR } from "../i18n/domains/shared";
 import auraMailDark from "../assets/auramail-dark.svg";
 import auraMailLight from "../assets/auramail-light.svg";
 export { auraMailDark, auraMailLight };
@@ -414,14 +416,67 @@ export type SmartSearchFilter = {
   hasAttachments?: boolean | null;
 };
 
-export function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0 Mo";
+type SharedKey = keyof typeof SHARED_FR;
+
+function getActiveLocale(locale?: LocaleCode): LocaleCode {
+  if (locale && isSupportedLocale(locale)) return locale;
+  if (typeof document !== "undefined" && isSupportedLocale(document.documentElement.lang)) {
+    return document.documentElement.lang;
+  }
+  if (typeof window !== "undefined") {
+    try {
+      const saved = window.localStorage.getItem("auramail-locale");
+      if (saved === "auto") return detectSystemLocale();
+      if (isSupportedLocale(saved)) return saved;
+    } catch {
+      // ignore storage access errors
+    }
+  }
+  return "en";
+}
+
+const INTL_LOCALE_MAP: Record<LocaleCode, string> = {
+  en: "en-US",
+  fr: "fr-FR",
+  es: "es-ES",
+  pt: "pt-PT",
+  ru: "ru-RU",
+  "zh-CN": "zh-CN",
+  hi: "hi-IN",
+  ar: "ar-SA",
+  bn: "bn-BD",
+  ur: "ur-PK",
+};
+
+function getIntlLocale(locale: LocaleCode): string {
+  return INTL_LOCALE_MAP[locale] ?? locale;
+}
+
+function translateShared(
+  key: SharedKey,
+  locale?: LocaleCode,
+  params?: Record<string, string | number>,
+): string {
+  return translateForLocale(getActiveLocale(locale), key, params);
+}
+
+export function formatBytes(bytes: number, locale?: LocaleCode): string {
+  const active = getActiveLocale(locale);
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return translateShared("shared.bytes.zero", active);
+  }
+  const formatDecimal = (value: number) =>
+    active === "fr" ? value.toFixed(1).replace(".", ",") : value.toFixed(1);
   const ko = bytes / 1024;
-  if (ko < 1024) return `${Math.max(1, Math.round(ko))} Ko`;
+  if (ko < 1024) {
+    return `${Math.max(1, Math.round(ko))} ${translateShared("shared.bytes.kb", active)}`;
+  }
   const mo = ko / 1024;
-  if (mo < 1024) return `${mo.toFixed(1).replace(".", ",")} Mo`;
+  if (mo < 1024) {
+    return `${formatDecimal(mo)} ${translateShared("shared.bytes.mb", active)}`;
+  }
   const go = mo / 1024;
-  return `${go.toFixed(1).replace(".", ",")} Go`;
+  return `${formatDecimal(go)} ${translateShared("shared.bytes.gb", active)}`;
 }
 
 export type EmailTriagedPayload = {
@@ -488,16 +543,41 @@ export function getAvatarColor(seed: string): string {
 
 export type AuraDateFormat = "fr-short" | "fr-medium" | "fr-long" | "iso";
 
+export function getAuraDateFormatOptions(locale?: LocaleCode): Array<{
+  id: AuraDateFormat;
+  label: string;
+  example: string;
+}> {
+  const active = getActiveLocale(locale);
+  return [
+    {
+      id: "fr-short",
+      label: translateShared("shared.dateFormat.shortLabel", active),
+      example: formatAuraDate("2026-11-05", "fr-short", active),
+    },
+    {
+      id: "fr-medium",
+      label: translateShared("shared.dateFormat.mediumLabel", active),
+      example: formatAuraDate("2026-11-05", "fr-medium", active),
+    },
+    {
+      id: "fr-long",
+      label: translateShared("shared.dateFormat.longLabel", active),
+      example: formatAuraDate("2026-11-05", "fr-long", active),
+    },
+    {
+      id: "iso",
+      label: translateShared("shared.dateFormat.isoLabel", active),
+      example: "2026-11-05",
+    },
+  ];
+}
+
 export const AURA_DATE_FORMAT_OPTIONS: Array<{
   id: AuraDateFormat;
   label: string;
   example: string;
-}> = [
-  { id: "fr-short", label: "JJ/MM/AAAA", example: "05/11/2026" },
-  { id: "fr-medium", label: "5 nov. 2026", example: "5 nov. 2026" },
-  { id: "fr-long", label: "Jeudi 5 novembre 2026", example: "Jeudi 5 novembre 2026" },
-  { id: "iso", label: "AAAA-MM-JJ", example: "2026-11-05" },
-];
+}> = getAuraDateFormatOptions();
 
 export function parseFlexibleDate(raw?: string | null): Date | null {
   if (!raw) return null;
@@ -519,12 +599,14 @@ export function parseFlexibleDate(raw?: string | null): Date | null {
 export function formatAuraDate(
   dateStr?: string | null,
   format: AuraDateFormat = "fr-short",
+  locale?: LocaleCode,
 ): string {
   if (!dateStr) return "";
   const trimmed = dateStr.trim();
   if (!trimmed) return "";
   const date = parseFlexibleDate(trimmed);
   if (!date) return trimmed;
+  const intlLocale = getIntlLocale(getActiveLocale(locale));
   switch (format) {
     case "iso": {
       const y = date.getFullYear();
@@ -533,13 +615,13 @@ export function formatAuraDate(
       return `${y}-${m}-${d}`;
     }
     case "fr-medium":
-      return date.toLocaleDateString("fr-FR", {
+      return date.toLocaleDateString(intlLocale, {
         day: "numeric",
         month: "short",
         year: "numeric",
       });
     case "fr-long": {
-      const formatted = date.toLocaleDateString("fr-FR", {
+      const formatted = date.toLocaleDateString(intlLocale, {
         weekday: "long",
         day: "numeric",
         month: "long",
@@ -557,17 +639,23 @@ export function formatAuraDate(
   }
 }
 
-export function formatThreadTime(raw: string, dateFormat: AuraDateFormat = "fr-short"): string {
+export function formatThreadTime(
+  raw: string,
+  dateFormat: AuraDateFormat = "fr-short",
+  locale?: LocaleCode,
+): string {
   if (!raw) return "";
   const date = parseFlexibleDate(raw);
   if (!date) return raw.slice(0, 10);
+  const active = getActiveLocale(locale);
+  const intlLocale = getIntlLocale(active);
   const now = new Date();
   const isSameDay =
     date.getFullYear() === now.getFullYear() &&
     date.getMonth() === now.getMonth() &&
     date.getDate() === now.getDate();
   if (isSameDay) {
-    return date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    return date.toLocaleTimeString(intlLocale, { hour: "2-digit", minute: "2-digit" });
   }
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
@@ -576,23 +664,32 @@ export function formatThreadTime(raw: string, dateFormat: AuraDateFormat = "fr-s
     date.getMonth() === yesterday.getMonth() &&
     date.getDate() === yesterday.getDate()
   ) {
-    return "Hier";
+    return translateShared("shared.time.yesterday", active);
   }
-  return formatAuraDate(raw, dateFormat);
+  return formatAuraDate(raw, dateFormat, active);
 }
 
-export function formatTriageTag(tag?: string | null): string {
+export function formatTriageTag(tag?: string | null, locale?: LocaleCode): string {
+  const active = getActiveLocale(locale);
   switch (tag?.toLowerCase()) {
     case "urgent":
-      return "Urgent";
+      return translateShared("shared.tag.urgent", active);
     case "phishing":
-      return "Phishing";
+      return translateShared("shared.tag.phishing", active);
     case "newsletter":
-      return "Newsletter";
+      return translateShared("shared.tag.newsletter", active);
     case "perso":
-      return "Perso";
+      return translateShared("shared.tag.perso", active);
+    case "personnel":
+    case "personal":
+      return translateShared("shared.tag.personal", active);
+    case "factures":
+    case "facture":
+    case "invoices":
+    case "invoice":
+      return translateShared("shared.tag.invoices", active);
     default:
-      return tag ? tag : "Boîte de réception";
+      return tag ? tag : translateShared("shared.tag.inbox", active);
   }
 }
 
@@ -608,72 +705,77 @@ export type UserTagItem = {
   isSystem: boolean;
 };
 
-export const DEFAULT_USER_TAGS: UserTagItem[] = [
-  {
-    id: "cat-urgent",
-    name: "Urgent",
-    color: "#ef4444",
-    description: "Courriels nécessitant une attention ou réponse immédiate",
-    strictSenders: "",
-    strictKeywords: "urgent,asap,immédiat,action requise",
-    priority: 5,
-    suggestedAction: "pin",
-    isSystem: true,
-  },
-  {
-    id: "cat-factures",
-    name: "Factures",
-    color: "#10b981",
-    description: "Factures, reçus, quittances et avis de paiement",
-    strictSenders: "",
-    strictKeywords: "facture,invoice,reçu,receipt,paiement",
-    priority: 4,
-    suggestedAction: "archive",
-    isSystem: true,
-  },
-  {
-    id: "cat-dev",
-    name: "Dev",
-    color: "#06b6d4",
-    description: "Notifications de développement, dépôts et CI/CD",
-    strictSenders: "github.com,gitlab.com",
-    strictKeywords: "github,gitlab,pull request,build failed,pipeline,commit",
-    priority: 3,
-    suggestedAction: "inbox",
-    isSystem: true,
-  },
-  {
-    id: "cat-personnel",
-    name: "Personnel",
-    color: "#3b82f6",
-    description: "Messages personnels, familiaux ou correspondances directes",
-    strictSenders: "",
-    strictKeywords: "",
-    priority: 2,
-    suggestedAction: "inbox",
-    isSystem: true,
-  },
-  {
-    id: "cat-newsletters",
-    name: "Newsletters",
-    color: "#8b5cf6",
-    description: "Infolettres, communications marketing et résumés périodiques",
-    strictSenders: "",
-    strictKeywords: "newsletter,désabonner,unsubscribe,digest,hebdomadaire",
-    priority: 1,
-    suggestedAction: "archive",
-    isSystem: true,
-  },
-];
+export function getDefaultUserTags(locale?: LocaleCode): UserTagItem[] {
+  const active = getActiveLocale(locale);
+  return [
+    {
+      id: "cat-urgent",
+      name: translateShared("shared.defaultTag.urgent.name", active),
+      color: "#ef4444",
+      description: translateShared("shared.defaultTag.urgent.desc", active),
+      strictSenders: "",
+      strictKeywords: "urgent,asap,immédiat,action requise",
+      priority: 5,
+      suggestedAction: "pin",
+      isSystem: true,
+    },
+    {
+      id: "cat-factures",
+      name: translateShared("shared.defaultTag.invoices.name", active),
+      color: "#10b981",
+      description: translateShared("shared.defaultTag.invoices.desc", active),
+      strictSenders: "",
+      strictKeywords: "facture,invoice,reçu,receipt,paiement",
+      priority: 4,
+      suggestedAction: "archive",
+      isSystem: true,
+    },
+    {
+      id: "cat-dev",
+      name: "Dev",
+      color: "#06b6d4",
+      description: translateShared("shared.defaultTag.dev.desc", active),
+      strictSenders: "github.com,gitlab.com",
+      strictKeywords: "github,gitlab,pull request,build failed,pipeline,commit",
+      priority: 3,
+      suggestedAction: "inbox",
+      isSystem: true,
+    },
+    {
+      id: "cat-personnel",
+      name: translateShared("shared.defaultTag.personal.name", active),
+      color: "#3b82f6",
+      description: translateShared("shared.defaultTag.personal.desc", active),
+      strictSenders: "",
+      strictKeywords: "",
+      priority: 2,
+      suggestedAction: "inbox",
+      isSystem: true,
+    },
+    {
+      id: "cat-newsletters",
+      name: translateShared("shared.defaultTag.newsletters.name", active),
+      color: "#8b5cf6",
+      description: translateShared("shared.defaultTag.newsletters.desc", active),
+      strictSenders: "",
+      strictKeywords: "newsletter,désabonner,unsubscribe,digest,hebdomadaire",
+      priority: 1,
+      suggestedAction: "archive",
+      isSystem: true,
+    },
+  ];
+}
+
+export const DEFAULT_USER_TAGS: UserTagItem[] = getDefaultUserTags();
 
 export function normalizeTagKey(value?: string | null): string {
   const clean = (value || "").trim().toLowerCase();
   if (!clean) return "";
   if (clean === "urgent" || clean === "urgents") return "urgent";
-  if (clean === "perso" || clean === "personnel" || clean === "personnels") return "perso";
+  if (clean === "perso" || clean === "personnel" || clean === "personnels" || clean === "personal") return "perso";
   if (clean === "newsletter" || clean === "newsletters") return "newsletter";
   if (clean === "phishing" || clean === "hameçonnage") return "phishing";
-  if (clean === "facture" || clean === "factures") return "factures";
+  if (clean === "facture" || clean === "factures" || clean === "invoice" || clean === "invoices") return "factures";
   if (clean === "dev" || clean === "développement") return "dev";
   return clean;
 }
@@ -700,7 +802,7 @@ export function tagColorStyle(color?: string | null): CSSProperties | undefined 
 export function TagPickerDropdown({
   tags,
   value,
-  placeholder = "Choisir un tag…",
+  placeholder,
   ariaLabel,
   allowClear = true,
   align = "right",
@@ -716,6 +818,8 @@ export function TagPickerDropdown({
   openDirection?: "down" | "up";
   onChange: (tagName: string) => void;
 }) {
+  const { t } = useI18n();
+  const resolvedPlaceholder = placeholder ?? t("shared.tagPicker.placeholder");
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -733,13 +837,13 @@ export function TagPickerDropdown({
       items.push({
         id: "__clear__",
         value: "",
-        label: "Aucun tag",
+        label: t("shared.tagPicker.none"),
         color: null,
         isClear: true,
       });
     }
     return items;
-  }, [allowClear, tags]);
+  }, [allowClear, t, tags]);
 
   const activeTag = useMemo(
     () => tags.find((t) => normalizeTagKey(t.name) === normalizeTagKey(value)) ?? null,
@@ -849,7 +953,7 @@ export function TagPickerDropdown({
             aria-hidden="true"
           />
         )}
-        <span className="aura-tag-picker-label">{activeTag?.name || placeholder}</span>
+        <span className="aura-tag-picker-label">{activeTag?.name || resolvedPlaceholder}</span>
         <svg
           className="aura-tag-picker-chevron"
           width="12"
@@ -916,25 +1020,32 @@ export function buildTriageReason(
   tag?: string | null,
   deadline?: string | null,
   customReason?: string | null,
+  locale?: LocaleCode,
 ): string {
+  const active = getActiveLocale(locale);
+  const deadlineSuffix = deadline
+    ? translateShared("shared.triage.deadlineSuffix", active, { deadline })
+    : "";
   if (customReason && customReason.trim().length > 0) {
-    return deadline ? `${customReason.trim()} · Échéance : ${deadline}` : customReason.trim();
+    return `${customReason.trim()}${deadlineSuffix}`;
   }
   const base = (() => {
     switch (tag?.toLowerCase()) {
       case "urgent":
-        return "Classé urgent par auradecision-v3 — action ou réponse rapide recommandée";
+        return translateShared("shared.triage.reason.urgent", active);
       case "phishing":
-        return "Suspecté de phishing par auradecision-v3 — vérifiez l’expéditeur avant d’agir";
+        return translateShared("shared.triage.reason.phishing", active);
       case "newsletter":
-        return "Newsletter identifiée par auradecision-v3 — archivage rapide possible";
+        return translateShared("shared.triage.reason.newsletter", active);
       case "perso":
-        return "Message personnel identifié par auradecision-v3";
+      case "personnel":
+      case "personal":
+        return translateShared("shared.triage.reason.perso", active);
       default:
-        return "En cours d’analyse par auradecision-v3";
+        return translateShared("shared.triage.reason.default", active);
     }
   })();
-  return deadline ? `${base} · Échéance : ${deadline}` : base;
+  return `${base}${deadlineSuffix}`;
 }
 
 export function detectBrandFromSender(sender: string, email: string): BrandName | undefined {
@@ -950,7 +1061,10 @@ export function detectBrandFromSender(sender: string, email: string): BrandName 
   return undefined;
 }
 
-export function computeDeadlineUrgency(deadline?: string | null): {
+export function computeDeadlineUrgency(
+  deadline?: string | null,
+  locale?: LocaleCode,
+): {
   label: string;
   tone: "today" | "tomorrow" | "upcoming" | "past";
   diffDays: number;
@@ -965,17 +1079,22 @@ export function computeDeadlineUrgency(deadline?: string | null): {
   const todayUtcMs = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   const targetUtcMs = Date.UTC(year, month - 1, day);
   if (Number.isNaN(targetUtcMs)) return null;
+  const active = getActiveLocale(locale);
   const diffDays = Math.round((targetUtcMs - todayUtcMs) / 86_400_000);
   if (diffDays === 0) {
-    return { label: "AUJOURD’HUI", tone: "today", diffDays };
+    return { label: translateShared("shared.urgency.today", active), tone: "today", diffDays };
   }
   if (diffDays === 1) {
-    return { label: "DEMAIN", tone: "tomorrow", diffDays };
+    return { label: translateShared("shared.urgency.tomorrow", active), tone: "tomorrow", diffDays };
   }
   if (diffDays > 1) {
-    return { label: `DANS ${diffDays} JOURS`, tone: "upcoming", diffDays };
+    return {
+      label: translateShared("shared.urgency.inDays", active, { days: diffDays }),
+      tone: "upcoming",
+      diffDays,
+    };
   }
-  return { label: "PASSÉE", tone: "past", diffDays };
+  return { label: translateShared("shared.urgency.past", active), tone: "past", diffDays };
 }
 
 export function cleanDisplayText(raw: string, options?: { preserveNewlines?: boolean }): string {
@@ -1019,7 +1138,12 @@ export function cleanDisplayText(raw: string, options?: { preserveNewlines?: boo
 }
 
 export function mapThreadToEmail(thread: BackendGmailThread): Email {
-  const senderName = (thread.sender || thread.email || "Expéditeur inconnu").trim();
+  const active = getActiveLocale();
+  const senderName = (
+    thread.sender ||
+    thread.email ||
+    translateShared("shared.thread.unknownSender", active)
+  ).trim();
   const latestMsg =
     thread.conversation && thread.conversation.length > 0
       ? thread.conversation[thread.conversation.length - 1]
@@ -1047,20 +1171,22 @@ export function mapThreadToEmail(thread: BackendGmailThread): Email {
     initials: getInitials(senderName),
     color: getAvatarColor(thread.email || senderName),
     brand: detectBrandFromSender(senderName, thread.email || ""),
-    subject: thread.subject || "(Sans objet)",
+    subject: thread.subject || translateShared("shared.thread.noSubject", active),
     preview: cleanDisplayText(thread.preview || "") || cleanDisplayText(thread.body || "").slice(0, 140),
     body: thread.body,
     bodyHtml: thread.bodyHtml,
-    time: formatThreadTime(thread.internalDate),
+    time: formatThreadTime(thread.internalDate, "fr-short", active),
     rawTime: thread.internalDate,
     unread: Boolean(thread.unread),
-    tag: formatTriageTag(tag),
+    tag: formatTriageTag(tag, active),
     triageTag: tag,
     starred: Boolean(thread.starred),
     folder: thread.folder ?? null,
     deadline: deadline || undefined,
-    deadlineDetail: deadline ? `Échéance extraite par auradecision-v3 : ${deadline}` : undefined,
-    urgency: computeDeadlineUrgency(deadline)?.label,
+    deadlineDetail: deadline
+      ? translateShared("shared.thread.deadlineExtracted", active, { deadline })
+      : undefined,
+    urgency: computeDeadlineUrgency(deadline, active)?.label,
     attachments: attachments.length > 0 ? attachments : undefined,
     attachmentCount:
       attachments.length > 0
@@ -1121,11 +1247,12 @@ export function Avatar({
 }
 
 export function BrandAvatar({ small = false }: { small?: boolean }) {
+  const { t } = useI18n();
   return (
     <img
       className={`brand-avatar ${small ? "brand-avatar-small" : ""}`}
       src={auraMailDark}
-      alt="Avatar AuraMail"
+      alt={t("shared.brandAvatarAlt")}
     />
   );
 }
@@ -1165,8 +1292,9 @@ export function MicrosoftLogo() {
 }
 
 export function LocalMachineLogo() {
+  const { t } = useI18n();
   return (
-    <svg className="local-machine-logo" viewBox="0 0 24 24" aria-label="Modèle IA local">
+    <svg className="local-machine-logo" viewBox="0 0 24 24" aria-label={t("shared.localAiModel")}>
       <rect x="2.5" y="3.5" width="19" height="15" rx="3" fill="#24312d" />
       <path d="M8 21h8M12 18.5V21" fill="none" stroke="#52665f" strokeWidth="1.5" />
       <path

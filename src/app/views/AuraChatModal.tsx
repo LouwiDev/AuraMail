@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { useI18n } from "../../i18n";
 import {
   type AIProvider,
   type AuraDateFormat,
@@ -47,6 +48,7 @@ export default function AuraChatModal({
   onOpenEmail: (emailId: number, threadKey?: string) => void;
   onOpenDeadlines: () => void;
 }) {
+  const { t } = useI18n();
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
   const [contextMode, setContextMode] = useState<"thread" | "mailbox">(
@@ -57,9 +59,9 @@ export default function AuraChatModal({
       role: "aura",
       text: provider
         ? email
-          ? `Je peux analyser « ${email.subject} » ou rechercher dans toute votre boîte SQLite (sujets, expéditeurs, corps et pièces jointes).`
-          : "Je peux rechercher vos courriels dans toute votre boîte SQLite, résumer vos messages non lus ou lister vos urgences."
-        : "Aucun fournisseur IA n’est encore configuré. Rendez-vous dans Paramètres → Aura IA pour activer AuraMate.",
+          ? t("views.aura.welcomeThread", { subject: email.subject })
+          : t("views.aura.welcomeMailbox")
+        : t("views.aura.welcomeNoProvider"),
     },
   ]);
 
@@ -82,7 +84,13 @@ export default function AuraChatModal({
               ? [
                   {
                     role: "system",
-                    content: `Fil actif — Expéditeur : ${email.sender} (${email.emailAddress || ""}) | Sujet : ${email.subject} | Date : ${email.time}\nContenu :\n${(email.body || email.preview || "").slice(0, 2200)}`,
+                    content: t("views.aura.systemActiveThread", {
+                      sender: email.sender,
+                      email: email.emailAddress || "",
+                      subject: email.subject,
+                      date: email.time,
+                      content: (email.body || email.preview || "").slice(0, 2200),
+                    }),
                   },
                 ]
               : []),
@@ -106,9 +114,7 @@ export default function AuraChatModal({
         ...items,
         {
           role: "aura",
-          text:
-            resp?.reply?.trim() ||
-            "Je n’ai pas pu obtenir de réponse du modèle AuraMate pour le moment.",
+          text: resp?.reply?.trim() || t("views.aura.noReply"),
           citations: resp?.citations || [],
           filterLabel,
         },
@@ -119,7 +125,7 @@ export default function AuraChatModal({
         ...items,
         {
           role: "aura",
-          text: `Erreur lors de l’interrogation d’AuraMate : ${reason}`,
+          text: t("views.aura.queryError", { reason }),
         },
       ]);
     } finally {
@@ -134,31 +140,36 @@ export default function AuraChatModal({
     const targetPool = unreadPool.length > 0 ? unreadPool : emails.slice(0, 5);
 
     const promptLabel = useThread
-      ? `Résumer « ${email!.subject} »`
-      : "Résumer les derniers messages non lus";
+      ? t("views.aura.summarizeThread", { subject: email!.subject })
+      : t("views.aura.summarizeUnread");
     setMessages((items) => [...items, { role: "user", text: promptLabel }]);
     setThinking(true);
 
     try {
       const summarySubject = useThread
         ? email!.subject
-        : `Synthèse des ${targetPool.length} derniers messages`;
+        : t("views.aura.summaryTitle", { count: targetPool.length });
       const summarySender = useThread
         ? email!.sender
-        : targetPool.map((e) => e.sender).join(", ") || "Boîte de réception";
+        : targetPool.map((e) => e.sender).join(", ") || t("views.aura.inboxFallback");
       const summaryContent = useThread
         ? (email!.body || email!.preview || "").slice(0, 4000)
         : targetPool
-            .map(
-              (e, idx) =>
-                `[${idx + 1}] De: ${e.sender} | Sujet: ${e.subject} | Date: ${e.time}\n${(e.body || e.preview || "").slice(0, 600)}`,
+            .map((e, idx) =>
+              t("views.aura.summaryLineFormat", {
+                idx: idx + 1,
+                sender: e.sender,
+                subject: e.subject,
+                date: e.time,
+                body: (e.body || e.preview || "").slice(0, 600),
+              }),
             )
             .join("\n\n---\n\n");
 
       if (!summaryContent.trim()) {
         setMessages((items) => [
           ...items,
-          { role: "aura", text: "Aucun contenu de message disponible à résumer." },
+          { role: "aura", text: t("views.aura.noContentToSummarize") },
         ]);
         return;
       }
@@ -171,10 +182,10 @@ export default function AuraChatModal({
 
       const lines: string[] = [res.summary];
       if (res.keyPoints && res.keyPoints.length > 0) {
-        lines.push("\nPoints clés :\n" + res.keyPoints.map((p) => `• ${p}`).join("\n"));
+        lines.push(t("views.aura.keyPoints") + res.keyPoints.map((p) => `• ${p}`).join("\n"));
       }
       if (res.nextAction) {
-        lines.push(`\nAction suggérée : ${res.nextAction}`);
+        lines.push(t("views.aura.suggestedAction", { action: res.nextAction }));
       }
 
       const citations: CopilotCitation[] = useThread
@@ -200,7 +211,7 @@ export default function AuraChatModal({
       const reason = err instanceof Error ? err.message : String(err);
       setMessages((items) => [
         ...items,
-        { role: "aura", text: `Impossible de résumer : ${reason}` },
+        { role: "aura", text: t("views.aura.summarizeError", { reason }) },
       ]);
     } finally {
       setThinking(false);
@@ -215,7 +226,7 @@ export default function AuraChatModal({
         ...items,
         {
           role: "aura",
-          text: "Ouvrez ou synchronisez d’abord un message pour que je puisse préparer une réponse adaptée.",
+          text: t("views.aura.openOrSyncFirst"),
         },
       ]);
       return;
@@ -223,7 +234,7 @@ export default function AuraChatModal({
 
     setMessages((items) => [
       ...items,
-      { role: "user", text: `Préparer une réponse à « ${target.subject} »` },
+      { role: "user", text: t("views.aura.draftPrompt", { subject: target.subject }) },
     ]);
     setThinking(true);
 
@@ -241,7 +252,7 @@ export default function AuraChatModal({
         ...items,
         {
           role: "aura",
-          text: `Voici une proposition rédigée selon votre style habituel :\n\n${draft.body}`,
+          text: t("views.aura.draftIntro", { body: draft.body }),
           draftReply: {
             to: target.emailAddress || target.sender,
             subject: draft.subject,
@@ -253,7 +264,7 @@ export default function AuraChatModal({
       const reason = err instanceof Error ? err.message : String(err);
       setMessages((items) => [
         ...items,
-        { role: "aura", text: `Impossible de rédiger la réponse : ${reason}` },
+        { role: "aura", text: t("views.aura.draftError", { reason }) },
       ]);
     } finally {
       setThinking(false);
@@ -262,7 +273,7 @@ export default function AuraChatModal({
 
   const handleQuickUrgencies = async () => {
     if (!provider || thinking) return;
-    setMessages((items) => [...items, { role: "user", text: "Voir les urgences et échéances" }]);
+    setMessages((items) => [...items, { role: "user", text: t("views.aura.urgenciesPrompt") }]);
     setThinking(true);
 
     try {
@@ -277,7 +288,7 @@ export default function AuraChatModal({
         messages: [
           {
             role: "user",
-            content: "Liste mes emails urgents ou comportant une échéance.",
+            content: t("views.aura.urgenciesQuery"),
           },
         ],
         accountId: accountId || null,
@@ -295,7 +306,7 @@ export default function AuraChatModal({
             subject: e.subject,
             sender: e.sender,
             date: e.deadline
-              ? `Échéance : ${formatAuraDate(e.deadline, dateFormat)}`
+              ? t("views.aura.deadlinePrefix", { date: formatAuraDate(e.deadline, dateFormat) })
               : formatThreadTime(e.rawTime || e.time, dateFormat),
             snippet: e.preview,
           });
@@ -312,8 +323,11 @@ export default function AuraChatModal({
       const deadlineCount = localUrgent.filter((e) => Boolean(e.deadline)).length;
       const summaryText =
         mergedCitations.length > 0
-          ? `J’ai identifié ${mergedCitations.length} message(s) prioritaire(s) en SQLite (dont ${deadlineCount} avec échéance détectée). Cliquez sur une carte pour l’ouvrir directement.`
-          : "Aucune urgence ni échéance critique n’est détectée dans les messages synchronisés.";
+          ? t("views.aura.urgenciesFound", {
+              total: mergedCitations.length,
+              deadlines: deadlineCount,
+            })
+          : t("views.aura.urgenciesNone");
 
       setMessages((items) => [
         ...items,
@@ -342,29 +356,29 @@ export default function AuraChatModal({
               <small>
                 <i />
                 {!provider
-                  ? "Aucun fournisseur configuré"
+                  ? t("views.aura.statusNoProvider")
                   : provider === "auramate"
-                    ? "AuraMate · prête"
+                    ? t("views.aura.statusAuraMate")
                     : provider === "openai"
-                      ? "OpenAI · connecté"
+                      ? t("views.aura.statusOpenAI")
                       : provider === "claude"
-                        ? "Claude · connecté"
-                        : "Modèle local · disponible"}
+                        ? t("views.aura.statusClaude")
+                        : t("views.aura.statusLocal")}
               </small>
             </div>
           </div>
-          <button onClick={onClose} aria-label="Fermer">
+          <button onClick={onClose} aria-label={t("views.aura.closeAria")}>
             <Icon name="close" size={18} />
           </button>
         </header>
         <div className="aura-chat-context">
           <Icon name="mail" size={14} />
           <span>
-            Contexte :{" "}
+            {t("views.aura.contextLabel")}{" "}
             <b>
               {contextMode === "thread" && email
                 ? email.subject
-                : "Toute la boîte mail (SQLite)"}
+                : t("views.aura.contextAllMailbox")}
             </b>
           </span>
           {email && (
@@ -374,7 +388,7 @@ export default function AuraChatModal({
                 setContextMode((mode) => (mode === "thread" ? "mailbox" : "thread"))
               }
             >
-              Changer
+              {t("views.aura.contextSwitch")}
             </button>
           )}
         </div>
@@ -406,9 +420,9 @@ export default function AuraChatModal({
                         }
                       >
                         <div className="chat-citation-top">
-                          <strong>{cit.subject || "(Sans objet)"}</strong>
+                          <strong>{cit.subject || t("views.aura.noSubject")}</strong>
                           <time>
-                            {cit.date?.startsWith("Échéance")
+                            {cit.date?.startsWith("Échéance") || cit.date?.startsWith("Deadline")
                               ? cit.date
                               : formatThreadTime(cit.date, dateFormat) || cit.date}
                           </time>
@@ -431,12 +445,12 @@ export default function AuraChatModal({
                       )
                     }
                   >
-                    Insérer dans la réponse
+                    {t("views.aura.insertReply")}
                   </button>
                 )}
                 {message.action === "deadlines" && (
                   <button type="button" className="chat-action-btn" onClick={onOpenDeadlines}>
-                    Voir les échéances
+                    {t("views.aura.viewDeadlines")}
                   </button>
                 )}
               </div>
@@ -457,13 +471,13 @@ export default function AuraChatModal({
         </div>
         <div className="aura-suggestions">
           <button type="button" disabled={!provider || thinking} onClick={() => void handleQuickSummarize()}>
-            Résumer
+            {t("views.aura.quickSummarize")}
           </button>
           <button type="button" disabled={!provider || thinking} onClick={() => void handleQuickDraftReply()}>
-            Préparer une réponse
+            {t("views.aura.quickDraftReply")}
           </button>
           <button type="button" disabled={!provider || thinking} onClick={() => void handleQuickUrgencies()}>
-            Voir les urgences
+            {t("views.aura.quickUrgencies")}
           </button>
         </div>
         <form
@@ -477,14 +491,14 @@ export default function AuraChatModal({
           <input
             value={input}
             onChange={(event) => setInput(event.target.value)}
-            placeholder={provider ? "Posez une question à AuraMate…" : "Configurez un fournisseur IA…"}
+            placeholder={provider ? t("views.aura.inputPlaceholder") : t("views.aura.inputNoProvider")}
             disabled={!provider || thinking}
           />
           <button type="submit" disabled={!input.trim() || thinking}>
             <Icon name="send" size={15} />
           </button>
         </form>
-        <footer>AuraMate répond à partir de vos courriels locaux SQLite.</footer>
+        <footer>{t("views.aura.footer")}</footer>
       </section>
     </div>
   );

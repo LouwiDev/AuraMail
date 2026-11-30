@@ -110,9 +110,9 @@ fn write_private_file(path: &Path, contents: &str) -> Result<(), String> {
     }
     let mut file = options
         .open(path)
-        .map_err(|error| format!("Écriture du fichier de secrets impossible : {error}"))?;
+        .map_err(|error| format!("Unable to write secrets file: {error}"))?;
     file.write_all(contents.as_bytes())
-        .map_err(|error| format!("Écriture du fichier de secrets impossible : {error}"))?;
+        .map_err(|error| format!("Unable to write secrets file: {error}"))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -136,7 +136,7 @@ pub fn open_db() -> Result<Connection, String> {
         | OpenFlags::SQLITE_OPEN_CREATE
         | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let conn = Connection::open_with_flags(&db_path, flags)
-        .map_err(|e| format!("Impossible d'ouvrir SQLite {:?}: {}", db_path, e))?;
+        .map_err(|e| format!("Unable to open SQLite {:?}: {}", db_path, e))?;
     let _ = conn.busy_timeout(std::time::Duration::from_millis(5000));
     let _ = conn.pragma_update(None, "synchronous", "NORMAL");
     let _ = conn.pragma_update(None, "temp_store", "MEMORY");
@@ -291,11 +291,11 @@ pub fn open_db() -> Result<Connection, String> {
         CREATE INDEX IF NOT EXISTS idx_triaged_emails ON triaged_email_records(account_id, message_id);
         INSERT OR IGNORE INTO ai_settings (id, provider, endpoint_url, model_name, language, api_key, enabled, background_daemon) VALUES ('default', 'ollama', 'http://localhost:11434', 'auramate-v1', 'en', '', 1, 0);
         INSERT OR IGNORE INTO custom_categories (id, name, color, description, strict_senders, strict_keywords, priority, suggested_action, is_system) VALUES
-            ('cat-urgent', 'Urgent', '#ef4444', 'Courriels nécessitant une attention ou réponse immédiate', '', 'urgent,asap,immédiat,action requise', 5, 'pin', 1),
-            ('cat-factures', 'Factures', '#10b981', 'Factures, reçus, quittances et avis de paiement', '', 'facture,invoice,reçu,receipt,paiement,prestation,prélèvement', 4, 'archive', 1),
-            ('cat-newsletters', 'Newsletters', '#8b5cf6', 'Infolettres, communications marketing et résumés périodiques', '', 'newsletter,désabonner,unsubscribe,digest,hebdomadaire', 1, 'archive', 1),
-            ('cat-dev', 'Dev', '#06b6d4', 'Notifications de développement, dépôts de code, pull requests et CI/CD', 'github.com,gitlab.com', 'github,gitlab,pull request,build failed,pipeline,commit', 3, 'inbox', 1),
-            ('cat-personnel', 'Personnel', '#3b82f6', 'Messages personnels, familiaux ou correspondances directes', '', '', 2, 'inbox', 1);
+            ('cat-urgent', 'Urgent', '#ef4444', 'Emails requiring immediate attention or reply', '', 'urgent,asap,immédiat,action requise', 5, 'pin', 1),
+            ('cat-factures', 'Factures', '#10b981', 'Invoices, receipts, statements and payment notices', '', 'facture,invoice,reçu,receipt,paiement,prestation,prélèvement', 4, 'archive', 1),
+            ('cat-newsletters', 'Newsletters', '#8b5cf6', 'Newsletters, marketing communications and periodic digests', '', 'newsletter,désabonner,unsubscribe,digest,hebdomadaire', 1, 'archive', 1),
+            ('cat-dev', 'Dev', '#06b6d4', 'Development notifications, code repositories, pull requests and CI/CD', 'github.com,gitlab.com', 'github,gitlab,pull request,build failed,pipeline,commit', 3, 'inbox', 1),
+            ('cat-personnel', 'Personnel', '#3b82f6', 'Personal, family or direct correspondence', '', '', 2, 'inbox', 1);
         CREATE TABLE IF NOT EXISTS learned_triage_rules (
             id TEXT PRIMARY KEY,
             account_id TEXT NOT NULL DEFAULT '',
@@ -711,7 +711,7 @@ pub fn save_account_to_db(account: &AccountRecord) -> Result<String, String> {
                 id,
             ],
         )
-        .map_err(|e| format!("Erreur UPDATE account {}: {}", id, e))?;
+        .map_err(|e| format!("Error updating account {}: {}", id, e))?;
         Ok(id)
     } else {
         let new_id = if account.id.is_empty() {
@@ -736,7 +736,7 @@ pub fn save_account_to_db(account: &AccountRecord) -> Result<String, String> {
                 account.signature,
             ],
         )
-        .map_err(|e| format!("Erreur INSERT account: {}", e))?;
+        .map_err(|e| format!("Error inserting account: {}", e))?;
         Ok(new_id)
     }
 }
@@ -759,27 +759,27 @@ pub fn delete_account_from_db(account_id: &str) -> Result<(), String> {
         "DELETE FROM ai_triage_feedback WHERE email_id IN (SELECT id FROM emails WHERE account_id = ?1)",
         params![account_id],
     )
-    .map_err(|e| format!("Suppression de l’historique de tri impossible : {e}"))?;
+    .map_err(|e| format!("Unable to delete triage history: {e}"))?;
     tx.execute(
         "DELETE FROM email_attachments WHERE account_id = ?1",
         params![account_id],
     )
-    .map_err(|e| format!("Suppression des pièces jointes impossible : {e}"))?;
+    .map_err(|e| format!("Unable to delete attachments: {e}"))?;
     tx.execute(
         "DELETE FROM emails WHERE account_id = ?1",
         params![account_id],
     )
-    .map_err(|e| format!("Suppression du cache de courriels impossible : {e}"))?;
+    .map_err(|e| format!("Unable to delete email cache: {e}"))?;
     tx.execute(
         "DELETE FROM imap_sync_state WHERE account_id = ?1",
         params![account_id],
     )
-    .map_err(|e| format!("Suppression de l’état de synchronisation impossible : {e}"))?;
+    .map_err(|e| format!("Unable to delete sync state: {e}"))?;
     tx.execute(
         "DELETE FROM drafts WHERE account_id = ?1",
         params![account_id],
     )
-    .map_err(|e| format!("Suppression des brouillons impossible : {e}"))?;
+    .map_err(|e| format!("Unable to delete drafts: {e}"))?;
     let _ = tx.execute(
         "DELETE FROM triaged_email_records WHERE account_id = ?1",
         params![account_id],
@@ -1088,7 +1088,7 @@ pub fn purge_draft_ghost_emails(
                     "DELETE FROM emails WHERE account_id = ?1 AND message_id = ?2",
                     params![account_id, msg_id],
                 )
-                .map_err(|e| format!("Erreur suppression emails par message_id: {e}"))?;
+                .map_err(|e| format!("Error deleting emails by message_id: {e}"))?;
             deleted += n;
         }
     }
@@ -1104,7 +1104,7 @@ pub fn purge_draft_ghost_emails(
             "DELETE FROM emails WHERE account_id = ?1 AND (id = ?2 OR (folder = ?3 AND id LIKE ?4))",
             params![account_id, expected_id, folder, format!("%:msg-{}", uid)],
         )
-        .map_err(|e| format!("Erreur suppression emails par UID/id: {e}"))?;
+        .map_err(|e| format!("Error deleting emails by UID/id: {e}"))?;
         deleted += n;
     }
 
@@ -1139,7 +1139,7 @@ pub fn save_sent_email_db(
 /// Useful for database maintenance, testing, and migration verification.
 pub fn rebuild_fts_index(conn: &Connection) -> Result<usize, String> {
     conn.execute("DELETE FROM emails_fts", [])
-        .map_err(|e| format!("Erreur lors du vidage de emails_fts: {e}"))?;
+        .map_err(|e| format!("Error clearing emails_fts: {e}"))?;
     let inserted = conn
         .execute(
             r#"
@@ -1153,7 +1153,7 @@ pub fn rebuild_fts_index(conn: &Connection) -> Result<usize, String> {
         "#,
             [],
         )
-        .map_err(|e| format!("Erreur lors de la reconstruction de emails_fts: {e}"))?;
+        .map_err(|e| format!("Error rebuilding emails_fts: {e}"))?;
     Ok(inserted)
 }
 
@@ -1210,7 +1210,7 @@ pub fn save_attachment_records_batch(
         ])
         .map_err(|e| {
             format!(
-                "Échec de l'insertion de la pièce jointe {}: {}",
+                "Failed to insert attachment {}: {}",
                 rec.filename, e
             )
         })?;

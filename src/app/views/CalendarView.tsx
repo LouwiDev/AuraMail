@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useI18n } from "../../i18n";
 import {
   type AuraDateFormat,
   type Email,
@@ -11,28 +15,80 @@ import {
 
 type CalendarViewMode = "Mois" | "Semaine" | "Lun–Ven" | "Jour";
 
+type CalendarItem = {
+  id: string;
+  name: string;
+  color: string;
+  enabled: boolean;
+  source: string;
+  url?: string;
+  lastSyncedAt?: string;
+  builtIn?: boolean;
+  timeOffsetMinutes?: number;
+};
+
 type CalendarCustomEvent = {
   id: string;
   dateKey: string;
   time: string;
+  endTime?: string;
+  durationMinutes?: number;
   title: string;
   calendar: string;
   color: string;
   notes?: string;
 };
 
+type CalendarIcsEvent = {
+  id: string;
+  calendarId: string;
+  calendar: string;
+  color: string;
+  dateKey: string;
+  time: string;
+  endTime?: string;
+  durationMinutes?: number;
+  title: string;
+  location?: string;
+  description?: string;
+  allDay?: boolean;
+};
+
+type CalendarFeedEvent = {
+  uid: string;
+  title: string;
+  dateKey: string;
+  time?: string | null;
+  endTime?: string | null;
+  durationMinutes?: number | null;
+  endDateKey?: string | null;
+  location?: string | null;
+  description?: string | null;
+  allDay: boolean;
+};
+
+type CalendarFeedResult = {
+  calendarName?: string | null;
+  events: CalendarFeedEvent[];
+};
+
 type CalendarEventItem = {
   id: string;
   dateKey: string;
   time: string;
+  endTime?: string;
   hour: number | null;
+  startMinutes: number | null;
+  durationMinutes: number;
   title: string;
   calendar: string;
   color: string;
   emailId?: number;
   sender?: string;
   notes?: string;
+  location?: string;
   isDeadline?: boolean;
+  isIcs?: boolean;
   status: "past" | "today" | "upcoming";
   urgencyLabel?: string;
   urgencyTone?: "today" | "tomorrow" | "upcoming" | "past";
@@ -41,9 +97,249 @@ type CalendarEventItem = {
 const CALENDAR_VIEW_STORAGE_KEY = "auramail-calendar-view";
 const CALENDAR_CUSTOM_DAYS_STORAGE_KEY = "auramail-calendar-custom-days";
 const CALENDAR_EVENTS_STORAGE_KEY = "auramail-calendar-events";
-const WEEKDAY_SHORT_FR = ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."];
-const WEEKDAY_TINY_FR = ["L", "M", "M", "J", "V", "S", "D"];
+const CALENDARS_STORAGE_KEY = "auramail-calendars";
+const CALENDAR_ICS_EVENTS_STORAGE_KEY = "auramail-calendar-ics-events";
 const DEFAULT_WORKWEEK_DAYS = [0, 1, 2, 3, 4];
+
+const DEFAULT_CALENDARS: CalendarItem[] = [
+  {
+    id: "aura-deadlines",
+    name: "Échéances Aura",
+    color: "#7161d0",
+    enabled: true,
+    source: "Automatique",
+    builtIn: true,
+  },
+  {
+    id: "aura-studio",
+    name: "Aura Studio",
+    color: "#4f9a82",
+    enabled: true,
+    source: "Google",
+    builtIn: true,
+  },
+  {
+    id: "personal",
+    name: "Personnel",
+    color: "#e09550",
+    enabled: true,
+    source: "iCloud",
+    builtIn: true,
+  },
+  {
+    id: "holidays",
+    name: "Jours fériés",
+    color: "#8b8790",
+    enabled: false,
+    source: "Abonnement ICS",
+    builtIn: true,
+  },
+];
+
+function decodeBase64Utf8(b64: string): string {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new TextDecoder("utf-8").decode(bytes);
+}
+
+function mapFeedEventsToIcsEvents(
+  calendarId: string,
+  calendarName: string,
+  color: string,
+  feedEvents: CalendarFeedEvent[],
+): CalendarIcsEvent[] {
+  return feedEvents.map((ev, idx) => ({
+    id: `ics-${calendarId}-${ev.uid || "evt"}-${idx}`,
+    calendarId,
+    calendar: calendarName,
+    color,
+    dateKey: ev.dateKey,
+    time: ev.allDay ? "" : ev.time || "",
+    endTime: ev.allDay ? undefined : ev.endTime || undefined,
+    durationMinutes:
+      !ev.allDay && typeof ev.durationMinutes === "number" && ev.durationMinutes > 0
+        ? ev.durationMinutes
+        : undefined,
+    title: ev.title,
+    location: ev.location || undefined,
+    description: ev.description || undefined,
+    allDay: ev.allDay,
+  }));
+}
+
+function parseTimeToMinutes(time?: string): number | null {
+  if (!time) return null;
+  const match = time.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return null;
+  const h = Number(match[1]);
+  const m = Number(match[2]);
+  if (h < 0 || h > 23 || m < 0 || m > 59) return null;
+  return h * 60 + m;
+}
+
+function addMinutesToTime(time: string | undefined, deltaMinutes: number): string | undefined {
+  const start = parseTimeToMinutes(time);
+  if (start === null) return undefined;
+  const mod = ((start + deltaMinutes) % 1440 + 1440) % 1440;
+  return `${String(Math.floor(mod / 60)).padStart(2, "0")}:${String(mod % 60).padStart(2, "0")}`;
+}
+
+type LaidOutTimedEvent = {
+  event: CalendarEventItem;
+  topPx: number;
+  heightPx: number;
+  leftPct: number;
+  widthPct: number;
+};
+
+function layoutDayTimedEvents(
+  events: CalendarEventItem[],
+  firstHour: number,
+  lastHour: number,
+  hourHeightPx: number,
+): LaidOutTimedEvent[] {
+  const minVisible = firstHour * 60;
+  const maxVisible = (lastHour + 1) * 60;
+
+  const timed = events
+    .filter((ev) => ev.startMinutes !== null)
+    .map((ev) => {
+      const start = ev.startMinutes as number;
+      const dur = Math.max(15, ev.durationMinutes || 60);
+      const end = start + dur;
+      return { ev, start, end };
+    })
+    .filter((item) => item.end > minVisible && item.start < maxVisible)
+    .sort((a, b) => a.start - b.start || b.end - b.start - (a.end - a.start));
+
+  if (timed.length === 0) return [];
+
+  // Group into connected overlapping clusters
+  const clusters: Array<typeof timed> = [];
+  let currentCluster: typeof timed = [];
+  let clusterEnd = -1;
+
+  for (const item of timed) {
+    if (currentCluster.length === 0 || item.start < clusterEnd) {
+      currentCluster.push(item);
+      clusterEnd = Math.max(clusterEnd, item.end);
+    } else {
+      clusters.push(currentCluster);
+      currentCluster = [item];
+      clusterEnd = item.end;
+    }
+  }
+  if (currentCluster.length > 0) {
+    clusters.push(currentCluster);
+  }
+
+  const result: LaidOutTimedEvent[] = [];
+  for (const cluster of clusters) {
+    const colEnds: number[] = [];
+    const assignments: Array<{ item: (typeof timed)[number]; col: number }> = [];
+
+    for (const item of cluster) {
+      let colIdx = colEnds.findIndex((endMin) => endMin <= item.start);
+      if (colIdx === -1) {
+        colIdx = colEnds.length;
+        colEnds.push(item.end);
+      } else {
+        colEnds[colIdx] = item.end;
+      }
+      assignments.push({ item, col: colIdx });
+    }
+
+    const colCount = Math.max(1, colEnds.length);
+    for (const { item, col } of assignments) {
+      const clampedStart = Math.max(minVisible, item.start);
+      const clampedEnd = Math.min(maxVisible, item.end);
+      const topPx = ((clampedStart - minVisible) / 60) * hourHeightPx;
+      const rawHeight = ((clampedEnd - clampedStart) / 60) * hourHeightPx;
+      const heightPx = Math.max(20, rawHeight - 2);
+      result.push({
+        event: item.ev,
+        topPx,
+        heightPx,
+        leftPct: (col / colCount) * 100,
+        widthPct: 100 / colCount,
+      });
+    }
+  }
+
+  return result;
+}
+
+function applyTimeOffset(
+  dateKey: string,
+  time: string | undefined,
+  offsetMinutes: number,
+  allDay?: boolean,
+): { dateKey: string; time?: string } {
+  if (!offsetMinutes || allDay || !time) {
+    return { dateKey, time };
+  }
+  const match = time.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) {
+    return { dateKey, time };
+  }
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) {
+    return { dateKey, time };
+  }
+  const totalMinutes = hours * 60 + minutes + offsetMinutes;
+  const dayShift = Math.floor(totalMinutes / 1440);
+  const modMinutes = ((totalMinutes % 1440) + 1440) % 1440;
+  const nextHours = Math.floor(modMinutes / 60);
+  const nextMins = modMinutes % 60;
+  let nextDateKey = dateKey;
+  if (dayShift !== 0) {
+    const parsed = parseIsoDateLocal(dateKey);
+    if (parsed) {
+      nextDateKey = toIsoDateKey(addCalendarDays(parsed, dayShift));
+    }
+  }
+  return {
+    dateKey: nextDateKey,
+    time: `${String(nextHours).padStart(2, "0")}:${String(nextMins).padStart(2, "0")}`,
+  };
+}
+
+function formatOffsetBadge(offsetMinutes: number): string {
+  const sign = offsetMinutes > 0 ? "+" : "-";
+  const abs = Math.abs(offsetMinutes);
+  const h = Math.floor(abs / 60);
+  const m = abs % 60;
+  if (m === 0) return `${sign}${h}h`;
+  if (h === 0) return `${sign}${m}m`;
+  return `${sign}${h}h${String(m).padStart(2, "0")}`;
+}
+
+const TIME_OFFSET_MINUTES_LIST = [
+  -720, -660, -600, -540, -480, -420, -360, -300, -240, -180, -120, -90, -60, -30,
+  0,
+  30, 60, 90, 120, 180, 240, 300, 360, 420, 480, 540, 600, 660, 720,
+];
+
+function deriveFallbackCalendarName(url?: string, filename?: string): string {
+  if (filename) {
+    const stripped = filename.replace(/\.ics$/i, "").trim();
+    if (stripped) return stripped;
+  }
+  if (url) {
+    try {
+      const normalized = url.trim().replace(/^webcals?:\/\//i, "https://");
+      const parsed = new URL(normalized);
+      if (parsed.hostname) return parsed.hostname;
+    } catch {
+      // ignore invalid URL
+    }
+  }
+  return "ICS";
+}
 
 function toIsoDateKey(d: Date): string {
   const y = d.getFullYear();
@@ -112,7 +408,7 @@ function parseEventHour(time?: string): number | null {
   return Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : null;
 }
 
-function capitalizeFr(s: string): string {
+function capitalizeFirst(s: string): string {
   if (!s) return s;
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
@@ -126,6 +422,36 @@ export default function CalendarView({
   dateFormat: AuraDateFormat;
   onOpenDeadline: (id: number) => void;
 }) {
+  const { locale, t } = useI18n();
+  const weekdayShort = useMemo(() => {
+    const fmt = new Intl.DateTimeFormat(locale, { weekday: "short" });
+    return Array.from({ length: 7 }, (_, i) =>
+      capitalizeFirst(fmt.format(new Date(2024, 0, 1 + i))),
+    );
+  }, [locale]);
+  const weekdayTiny = useMemo(() => {
+    const fmt = new Intl.DateTimeFormat(locale, { weekday: "narrow" });
+    return Array.from({ length: 7 }, (_, i) =>
+      fmt.format(new Date(2024, 0, 1 + i)).toUpperCase(),
+    );
+  }, [locale]);
+  const calendarDisplayName = useCallback(
+    (name: string) => {
+      if (name === "Échéances Aura") return t("views.calendar.calAuraDeadlines");
+      if (name === "Personnel") return t("views.calendar.calPersonal");
+      if (name === "Jours fériés") return t("views.calendar.calHolidays");
+      return name;
+    },
+    [t],
+  );
+  const sourceDisplayName = useCallback(
+    (source: string) => {
+      if (source === "Automatique") return t("views.calendar.sourceAuto");
+      if (source === "Abonnement ICS") return t("views.calendar.sourceIcs");
+      return source;
+    },
+    [t],
+  );
   const todayDate = useMemo(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0, 0);
@@ -168,12 +494,35 @@ export default function CalendarView({
     }
     return DEFAULT_WORKWEEK_DAYS;
   });
-  const [calendars, setCalendars] = useState([
-    { name: "Échéances Aura", color: "#7161d0", enabled: true, source: "Automatique" },
-    { name: "Aura Studio", color: "#4f9a82", enabled: true, source: "Google" },
-    { name: "Personnel", color: "#e09550", enabled: true, source: "iCloud" },
-    { name: "Jours fériés", color: "#8b8790", enabled: false, source: "Abonnement ICS" },
-  ]);
+  const [calendars, setCalendars] = useState<CalendarItem[]>(() => {
+    try {
+      const raw = localStorage.getItem(CALENDARS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed
+            .filter((item): item is CalendarItem => Boolean(item && typeof item.name === "string"))
+            .map((item, idx) => ({
+              id: typeof item.id === "string" && item.id ? item.id : `cal-${idx}-${item.name}`,
+              name: item.name,
+              color: typeof item.color === "string" ? item.color : "#4f9a82",
+              enabled: Boolean(item.enabled),
+              source: typeof item.source === "string" ? item.source : "Abonnement ICS",
+              url: typeof item.url === "string" ? item.url : undefined,
+              lastSyncedAt: typeof item.lastSyncedAt === "string" ? item.lastSyncedAt : undefined,
+              builtIn: Boolean(item.builtIn),
+              timeOffsetMinutes:
+                typeof item.timeOffsetMinutes === "number" && Number.isFinite(item.timeOffsetMinutes)
+                  ? item.timeOffsetMinutes
+                  : undefined,
+            }));
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_CALENDARS;
+  });
   const [customEvents, setCustomEvents] = useState<CalendarCustomEvent[]>(() => {
     try {
       const raw = localStorage.getItem(CALENDAR_EVENTS_STORAGE_KEY);
@@ -191,6 +540,67 @@ export default function CalendarView({
     }
     return [];
   });
+  const [icsEvents, setIcsEvents] = useState<CalendarIcsEvent[]>(() => {
+    try {
+      const raw = localStorage.getItem(CALENDAR_ICS_EVENTS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed.filter(
+            (ev): ev is CalendarIcsEvent =>
+              Boolean(
+                ev &&
+                  typeof ev.id === "string" &&
+                  typeof ev.calendarId === "string" &&
+                  typeof ev.calendar === "string" &&
+                  typeof ev.dateKey === "string" &&
+                  typeof ev.title === "string",
+              ),
+          );
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return [];
+  });
+
+  const [syncingCalendarIds, setSyncingCalendarIds] = useState<Record<string, boolean>>({});
+  const [calibratingCalendarId, setCalibratingCalendarId] = useState<string | null>(null);
+  const [subSource, setSubSource] = useState<string>("Google Calendar");
+  const [subName, setSubName] = useState<string>("");
+  const [subUrl, setSubUrl] = useState<string>("");
+  const [subColor, setSubColor] = useState<string>("#4f9a82");
+  const [subOffsetMinutes, setSubOffsetMinutes] = useState<number>(0);
+  const [subLoading, setSubLoading] = useState<boolean>(false);
+  const [subError, setSubError] = useState<string | null>(null);
+  const [pendingIcsFile, setPendingIcsFile] = useState<{
+    filename: string;
+    result: CalendarFeedResult;
+  } | null>(null);
+  const [icsDropActive, setIcsDropActive] = useState<boolean>(false);
+  const icsFileInputRef = useRef<HTMLInputElement | null>(null);
+  const lastIcsDropRef = useRef<{ key: string; ts: number }>({ key: "", ts: 0 });
+  const autoSyncedOnMountRef = useRef<boolean>(false);
+
+  const openSubscriptionModal = useCallback(() => {
+    setSubSource("Google Calendar");
+    setSubName("");
+    setSubUrl("");
+    setSubColor("#4f9a82");
+    setSubOffsetMinutes(0);
+    setSubLoading(false);
+    setSubError(null);
+    setPendingIcsFile(null);
+    setIcsDropActive(false);
+    setSubscriptionOpen(true);
+  }, []);
+
+  const closeSubscriptionModal = useCallback(() => {
+    setSubscriptionOpen(false);
+    setSubLoading(false);
+    setIcsDropActive(false);
+  }, []);
 
   useEffect(() => {
     try {
@@ -216,6 +626,275 @@ export default function CalendarView({
     }
   }, [customEvents]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(CALENDARS_STORAGE_KEY, JSON.stringify(calendars));
+    } catch {
+      // ignore
+    }
+  }, [calendars]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CALENDAR_ICS_EVENTS_STORAGE_KEY, JSON.stringify(icsEvents));
+    } catch {
+      // ignore
+    }
+  }, [icsEvents]);
+
+  const syncCalendar = useCallback(async (cal: CalendarItem) => {
+    if (!cal.url) return;
+    setSyncingCalendarIds((prev) => ({ ...prev, [cal.id]: true }));
+    try {
+      const result = await invoke<CalendarFeedResult>("calendar_fetch_ics_url", {
+        url: cal.url,
+      });
+      const nextEvents = mapFeedEventsToIcsEvents(cal.id, cal.name, cal.color, result.events);
+      setIcsEvents((prev) => [...prev.filter((ev) => ev.calendarId !== cal.id), ...nextEvents]);
+      const syncedAt = new Date().toISOString();
+      setCalendars((prev) =>
+        prev.map((item) => (item.id === cal.id ? { ...item, lastSyncedAt: syncedAt } : item)),
+      );
+    } catch {
+      // keep existing events on background/manual sync error
+    } finally {
+      setSyncingCalendarIds((prev) => {
+        const next = { ...prev };
+        delete next[cal.id];
+        return next;
+      });
+    }
+  }, []);
+
+  const deleteCalendar = useCallback((calId: string) => {
+    setCalendars((prev) => prev.filter((item) => item.id !== calId));
+    setIcsEvents((prev) => prev.filter((ev) => ev.calendarId !== calId));
+  }, []);
+
+  useEffect(() => {
+    if (autoSyncedOnMountRef.current) return;
+    autoSyncedOnMountRef.current = true;
+    const urlCalendars = calendars.filter((c) => Boolean(c.url));
+    for (const cal of urlCalendars) {
+      void syncCalendar(cal);
+    }
+  }, [calendars, syncCalendar]);
+
+  const handleLocalIcsText = useCallback(
+    async (filename: string, rawIcs: string) => {
+      setSubLoading(true);
+      setSubError(null);
+      try {
+        const result = await invoke<CalendarFeedResult>("calendar_parse_ics_feed", { rawIcs });
+        setPendingIcsFile({ filename, result });
+        setSubSource("Abonnement ICS");
+        setSubName((prev) => {
+          if (prev.trim()) return prev;
+          return result.calendarName?.trim() || deriveFallbackCalendarName(undefined, filename);
+        });
+      } catch (err) {
+        setSubError(t("views.calendar.icsFetchError", { error: String(err) }));
+      } finally {
+        setSubLoading(false);
+      }
+    },
+    [t],
+  );
+
+  useEffect(() => {
+    if (!subscriptionOpen) return;
+    let isCancelled = false;
+    const unlisteners: Array<() => void> = [];
+
+    const handleDroppedIcsPaths = async (paths: string[]) => {
+      if (isCancelled || paths.length === 0) return;
+      const now = Date.now();
+      const key = [...paths].sort().join("\n");
+      if (now - lastIcsDropRef.current.ts < 400 && lastIcsDropRef.current.key === key) {
+        return;
+      }
+      lastIcsDropRef.current = { key, ts: now };
+
+      const icsPath = paths.find((p) => /\.ics$/i.test(p.trim()));
+      if (!icsPath) return;
+
+      try {
+        const res = await invoke<{
+          filename: string;
+          mimeType: string;
+          dataBase64: string;
+        }>("read_attachment_from_path", { path: icsPath });
+        if (isCancelled) return;
+        const rawIcs = decodeBase64Utf8(res.dataBase64);
+        await handleLocalIcsText(res.filename, rawIcs);
+      } catch (err) {
+        if (!isCancelled) {
+          setSubError(t("views.calendar.icsFetchError", { error: String(err) }));
+        }
+      }
+    };
+
+    try {
+      listen("auramail://drag-enter", () => {
+        if (!isCancelled) setIcsDropActive(true);
+      })
+        .then((unlisten) => {
+          if (isCancelled) unlisten();
+          else unlisteners.push(unlisten);
+        })
+        .catch(() => {});
+
+      listen("auramail://drag-leave", () => {
+        if (!isCancelled) setIcsDropActive(false);
+      })
+        .then((unlisten) => {
+          if (isCancelled) unlisten();
+          else unlisteners.push(unlisten);
+        })
+        .catch(() => {});
+
+      listen<{ paths?: string[] }>("auramail://drag-drop", (event) => {
+        if (isCancelled) return;
+        setIcsDropActive(false);
+        if (event.payload?.paths?.length) {
+          void handleDroppedIcsPaths(event.payload.paths);
+        }
+      })
+        .then((unlisten) => {
+          if (isCancelled) unlisten();
+          else unlisteners.push(unlisten);
+        })
+        .catch(() => {});
+
+      getCurrentWindow()
+        .onDragDropEvent((event) => {
+          if (isCancelled) return;
+          if (event.payload.type === "enter" || event.payload.type === "over") {
+            setIcsDropActive(true);
+          } else if (event.payload.type === "leave") {
+            setIcsDropActive(false);
+          } else if (event.payload.type === "drop") {
+            setIcsDropActive(false);
+            if (event.payload.paths?.length) {
+              void handleDroppedIcsPaths(event.payload.paths);
+            }
+          }
+        })
+        .then((unlisten) => {
+          if (isCancelled) unlisten();
+          else unlisteners.push(unlisten);
+        })
+        .catch(() => {});
+    } catch {
+      // pure browser dev mode
+    }
+
+    return () => {
+      isCancelled = true;
+      setIcsDropActive(false);
+      for (const unlisten of unlisteners) {
+        try {
+          unlisten();
+        } catch {
+          // ignore
+        }
+      }
+    };
+  }, [subscriptionOpen, handleLocalIcsText, t]);
+
+  const handleSubscriptionSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSubError(null);
+    const trimmedUrl = subUrl.trim();
+    const trimmedName = subName.trim();
+
+    if (subSource === "Abonnement ICS" && !trimmedUrl && !pendingIcsFile) {
+      setSubError(t("views.calendar.icsUrlOrFileRequired"));
+      return;
+    }
+
+    if (trimmedUrl) {
+      setSubLoading(true);
+      try {
+        const result = await invoke<CalendarFeedResult>("calendar_fetch_ics_url", {
+          url: trimmedUrl,
+        });
+        const finalName =
+          trimmedName || result.calendarName?.trim() || deriveFallbackCalendarName(trimmedUrl);
+        const calendarId = `cal-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        const newCal: CalendarItem = {
+          id: calendarId,
+          name: finalName,
+          color: subColor,
+          enabled: true,
+          source: subSource,
+          url: trimmedUrl,
+          lastSyncedAt: new Date().toISOString(),
+          builtIn: false,
+          timeOffsetMinutes: subOffsetMinutes || undefined,
+        };
+        const nextEvents = mapFeedEventsToIcsEvents(
+          calendarId,
+          finalName,
+          subColor,
+          result.events,
+        );
+        setCalendars((items) => [...items, newCal]);
+        setIcsEvents((items) => [...items, ...nextEvents]);
+        closeSubscriptionModal();
+      } catch (err) {
+        setSubError(t("views.calendar.icsFetchError", { error: String(err) }));
+      } finally {
+        setSubLoading(false);
+      }
+      return;
+    }
+
+    if (pendingIcsFile) {
+      const finalName =
+        trimmedName ||
+        pendingIcsFile.result.calendarName?.trim() ||
+        deriveFallbackCalendarName(undefined, pendingIcsFile.filename);
+      const calendarId = `cal-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const newCal: CalendarItem = {
+        id: calendarId,
+        name: finalName,
+        color: subColor,
+        enabled: true,
+        source: subSource || "Abonnement ICS",
+        lastSyncedAt: new Date().toISOString(),
+        builtIn: false,
+        timeOffsetMinutes: subOffsetMinutes || undefined,
+      };
+      const nextEvents = mapFeedEventsToIcsEvents(
+        calendarId,
+        finalName,
+        subColor,
+        pendingIcsFile.result.events,
+      );
+      setCalendars((items) => [...items, newCal]);
+      setIcsEvents((items) => [...items, ...nextEvents]);
+      closeSubscriptionModal();
+      return;
+    }
+
+    const finalName = trimmedName || subSource;
+    const calendarId = `cal-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setCalendars((items) => [
+      ...items,
+      {
+        id: calendarId,
+        name: finalName,
+        color: subColor,
+        enabled: true,
+        source: subSource,
+        builtIn: false,
+        timeOffsetMinutes: subOffsetMinutes || undefined,
+      },
+    ]);
+    closeSubscriptionModal();
+  };
+
   const selectedKey = useMemo(() => toIsoDateKey(selectedDate), [selectedDate]);
 
   const auraDeadlineEvents = useMemo<CalendarEventItem[]>(
@@ -230,8 +909,10 @@ export default function CalendarView({
           return {
             id: `deadline-${email.id}`,
             dateKey,
-            time: "Échéance",
+            time: t("views.calendar.deadlineTag"),
             hour: null,
+            startMinutes: null,
+            durationMinutes: 0,
             title: email.subject,
             calendar: "Échéances Aura",
             color: status === "past" ? "#8f7a81" : "#7161d0",
@@ -244,24 +925,96 @@ export default function CalendarView({
           } as CalendarEventItem;
         })
         .filter((ev): ev is CalendarEventItem => ev !== null),
-    [deadlineEmails, todayKey],
+    [deadlineEmails, todayKey, t],
   );
 
   const normalizedCustomEvents = useMemo<CalendarEventItem[]>(
     () =>
-      customEvents.map((ev) => ({
-        id: ev.id,
-        dateKey: ev.dateKey,
-        time: ev.time || "Journée",
-        hour: parseEventHour(ev.time),
-        title: ev.title,
-        calendar: ev.calendar,
-        color: ev.color,
-        notes: ev.notes,
-        isDeadline: false,
-        status: compareIsoToToday(ev.dateKey, todayKey),
-      })),
-    [customEvents, todayKey],
+      customEvents.map((ev) => {
+        const startMinutes = parseTimeToMinutes(ev.time);
+        const endMinutes = parseTimeToMinutes(ev.endTime);
+        let durationMinutes = ev.durationMinutes && ev.durationMinutes > 0 ? ev.durationMinutes : 60;
+        if (startMinutes !== null && endMinutes !== null && endMinutes > startMinutes) {
+          durationMinutes = endMinutes - startMinutes;
+        }
+        const computedEnd =
+          ev.endTime ||
+          (startMinutes !== null ? addMinutesToTime(ev.time, durationMinutes) : undefined);
+        return {
+          id: ev.id,
+          dateKey: ev.dateKey,
+          time: ev.time || t("views.calendar.allDay"),
+          endTime: computedEnd,
+          hour: parseEventHour(ev.time),
+          startMinutes,
+          durationMinutes,
+          title: ev.title,
+          calendar: ev.calendar,
+          color: ev.color,
+          notes: ev.notes,
+          isDeadline: false,
+          status: compareIsoToToday(ev.dateKey, todayKey),
+        };
+      }),
+    [customEvents, todayKey, t],
+  );
+
+  const updateCalendarOffset = useCallback((calendarId: string, nextOffsetMinutes: number) => {
+    const clamped = Math.max(-720, Math.min(720, nextOffsetMinutes));
+    setCalendars((items) =>
+      items.map((item) =>
+        item.id === calendarId
+          ? { ...item, timeOffsetMinutes: clamped === 0 ? undefined : clamped }
+          : item,
+      ),
+    );
+  }, []);
+
+  const calendarOffsetMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const cal of calendars) {
+      if (cal.timeOffsetMinutes) {
+        map.set(cal.id, cal.timeOffsetMinutes);
+      }
+    }
+    return map;
+  }, [calendars]);
+
+  const normalizedIcsEvents = useMemo<CalendarEventItem[]>(
+    () =>
+      icsEvents.map((ev) => {
+        const offset = calendarOffsetMap.get(ev.calendarId) ?? 0;
+        const adjusted = applyTimeOffset(ev.dateKey, ev.time, offset, ev.allDay);
+        const startMinutes = ev.allDay ? null : parseTimeToMinutes(adjusted.time);
+        const durationMinutes =
+          !ev.allDay && ev.durationMinutes && ev.durationMinutes > 0 ? ev.durationMinutes : 60;
+        const adjustedEndTime = ev.allDay
+          ? undefined
+          : ev.endTime
+            ? applyTimeOffset(ev.dateKey, ev.endTime, offset, false).time
+            : addMinutesToTime(adjusted.time, durationMinutes);
+        const displayTime = ev.allDay
+          ? t("views.calendar.allDay")
+          : adjusted.time || t("views.calendar.allDay");
+        return {
+          id: ev.id,
+          dateKey: adjusted.dateKey,
+          time: displayTime,
+          endTime: adjustedEndTime,
+          hour: ev.allDay ? null : parseEventHour(adjusted.time),
+          startMinutes,
+          durationMinutes,
+          title: ev.title,
+          calendar: ev.calendar,
+          color: ev.color,
+          location: ev.location,
+          notes: [ev.location, ev.description].filter(Boolean).join(" · ") || undefined,
+          isDeadline: false,
+          isIcs: true,
+          status: compareIsoToToday(adjusted.dateKey, todayKey),
+        };
+      }),
+    [icsEvents, calendarOffsetMap, todayKey, t],
   );
 
   const enabledCalendarNames = useMemo(
@@ -269,17 +1022,17 @@ export default function CalendarView({
     [calendars],
   );
 
-  const events = useMemo(
+  const allEvents = useMemo(
     () =>
-      [...auraDeadlineEvents, ...normalizedCustomEvents].filter((ev) =>
+      [...auraDeadlineEvents, ...normalizedCustomEvents, ...normalizedIcsEvents].filter((ev) =>
         enabledCalendarNames.has(ev.calendar),
       ),
-    [auraDeadlineEvents, normalizedCustomEvents, enabledCalendarNames],
+    [auraDeadlineEvents, normalizedCustomEvents, normalizedIcsEvents, enabledCalendarNames],
   );
 
   const eventsByDate = useMemo(() => {
     const map = new Map<string, CalendarEventItem[]>();
-    for (const ev of events) {
+    for (const ev of allEvents) {
       const list = map.get(ev.dateKey);
       if (list) {
         list.push(ev);
@@ -288,7 +1041,7 @@ export default function CalendarView({
       }
     }
     return map;
-  }, [events]);
+  }, [allEvents]);
 
   const monthDays = useMemo(() => buildMonthGrid(selectedDate), [selectedDate]);
   const miniMonthDays = useMemo(() => buildMonthGrid(miniCalMonth), [miniCalMonth]);
@@ -309,31 +1062,31 @@ export default function CalendarView({
 
   const periodTitle = useMemo(() => {
     if (calendarView === "Mois") {
-      return capitalizeFr(
-        selectedDate.toLocaleDateString("fr-FR", { month: "long", year: "numeric" }),
+      return capitalizeFirst(
+        selectedDate.toLocaleDateString(locale, { month: "long", year: "numeric" }),
       );
     }
     if (calendarView === "Jour") {
-      const weekday = capitalizeFr(selectedDate.toLocaleDateString("fr-FR", { weekday: "long" }));
+      const weekday = capitalizeFirst(selectedDate.toLocaleDateString(locale, { weekday: "long" }));
       return `${weekday} · ${formatAuraDate(selectedKey, dateFormat)}`;
     }
     if (weekDates.length === 0) return "";
     const first = weekDates[0].date;
     const last = weekDates[weekDates.length - 1].date;
     if (first.getMonth() === last.getMonth() && first.getFullYear() === last.getFullYear()) {
-      const monthYear = capitalizeFr(
-        first.toLocaleDateString("fr-FR", { month: "short", year: "numeric" }),
+      const monthYear = capitalizeFirst(
+        first.toLocaleDateString(locale, { month: "short", year: "numeric" }),
       );
       return `${first.getDate()} – ${last.getDate()} ${monthYear}`;
     }
-    const startPart = first.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
-    const endPart = last.toLocaleDateString("fr-FR", {
+    const startPart = first.toLocaleDateString(locale, { day: "numeric", month: "short" });
+    const endPart = last.toLocaleDateString(locale, {
       day: "numeric",
       month: "short",
       year: "numeric",
     });
     return `${startPart} – ${endPart}`;
-  }, [calendarView, selectedDate, selectedKey, dateFormat, weekDates]);
+  }, [calendarView, selectedDate, selectedKey, dateFormat, weekDates, locale]);
 
   const selectDay = useCallback((nextDate: Date) => {
     const normalized = new Date(
@@ -413,24 +1166,24 @@ export default function CalendarView({
         <div>
           <span className="section-kicker">
             <Icon name="calendar" size={13} />
-            Organisation
+            {t("views.calendar.kicker")}
           </span>
-          <h1>Calendrier</h1>
-          <p>Vos événements et les échéances détectées par Aura.</p>
+          <h1>{t("views.calendar.title")}</h1>
+          <p>{t("views.calendar.subtitle")}</p>
         </div>
         <div className="calendar-header-actions">
-          <div className="calendar-view-switch" role="tablist" aria-label="Mode d’affichage du calendrier">
+          <div className="calendar-view-switch" role="tablist" aria-label={t("views.calendar.viewModeAria")}>
             {(
               [
-                { id: "Mois", label: "Mois" },
-                { id: "Semaine", label: "Semaine" },
+                { id: "Mois", label: t("views.calendar.viewMonth") },
+                { id: "Semaine", label: t("views.calendar.viewWeek") },
                 {
                   id: "Lun–Ven",
                   label: isCustomWorkweekPreset
-                    ? "Lun–Ven"
-                    : `Perso (${customWeekDays.length}j)`,
+                    ? t("views.calendar.viewWorkweek")
+                    : t("views.calendar.viewCustomDays", { count: customWeekDays.length }),
                 },
-                { id: "Jour", label: "Jour" },
+                { id: "Jour", label: t("views.calendar.viewDay") },
               ] as const
             ).map((item) => (
               <button
@@ -454,25 +1207,25 @@ export default function CalendarView({
                 type="button"
                 className={`calendar-days-config-btn${customDaysPopoverOpen ? " active" : ""}`}
                 onClick={() => setCustomDaysPopoverOpen((open) => !open)}
-                title="Personnaliser les jours affichés"
+                title={t("views.calendar.customizeDaysTitle")}
               >
                 <Icon name="settings" size={13} />
-                Jours
+                {t("views.calendar.daysBtn")}
               </button>
               {customDaysPopoverOpen && (
-                <div className="calendar-custom-days-popover" role="dialog" aria-label="Jours affichés">
+                <div className="calendar-custom-days-popover" role="dialog" aria-label={t("views.calendar.daysDialogAria")}>
                   <div className="calendar-custom-days-head">
-                    <b>Jours de la semaine</b>
+                    <b>{t("views.calendar.weekdaysTitle")}</b>
                     <button
                       type="button"
                       onClick={() => setCustomDaysPopoverOpen(false)}
-                      aria-label="Fermer"
+                      aria-label={t("views.calendar.closeAria")}
                     >
                       <Icon name="close" size={13} />
                     </button>
                   </div>
                   <div className="calendar-custom-days-pills">
-                    {WEEKDAY_SHORT_FR.map((label, idx) => {
+                    {weekdayShort.map((label, idx) => {
                       const active = customWeekDays.includes(idx);
                       return (
                         <button
@@ -488,10 +1241,10 @@ export default function CalendarView({
                   </div>
                   <div className="calendar-custom-days-presets">
                     <button type="button" onClick={() => setCustomWeekDays([0, 1, 2, 3, 4])}>
-                      Lun–Ven (sans week-end)
+                      {t("views.calendar.presetWorkweek")}
                     </button>
                     <button type="button" onClick={() => setCustomWeekDays([0, 1, 2, 3, 4, 5])}>
-                      Lun–Sam
+                      {t("views.calendar.presetMonSat")}
                     </button>
                   </div>
                 </div>
@@ -504,7 +1257,7 @@ export default function CalendarView({
             onClick={() => openNewEventAt(selectedDate, "09:00")}
           >
             <span>+</span>
-            Nouvel événement
+            {t("views.calendar.newEvent")}
           </button>
         </div>
       </header>
@@ -512,26 +1265,26 @@ export default function CalendarView({
       <div className="calendar-layout">
         <aside className="calendar-sidebar">
           <button type="button" className="calendar-today-button" onClick={jumpToToday}>
-            Aujourd’hui
+            {t("views.calendar.today")}
           </button>
           <div className="mini-calendar">
             <div>
               <b>
-                {capitalizeFr(
-                  miniCalMonth.toLocaleDateString("fr-FR", { month: "long", year: "numeric" }),
+                {capitalizeFirst(
+                  miniCalMonth.toLocaleDateString(locale, { month: "long", year: "numeric" }),
                 )}
               </b>
               <span>
                 <button
                   type="button"
-                  aria-label="Mois précédent"
+                  aria-label={t("views.calendar.prevMonthAria")}
                   onClick={() => setMiniCalMonth((m) => addCalendarMonths(m, -1))}
                 >
                   ‹
                 </button>
                 <button
                   type="button"
-                  aria-label="Mois suivant"
+                  aria-label={t("views.calendar.nextMonthAria")}
                   onClick={() => setMiniCalMonth((m) => addCalendarMonths(m, 1))}
                 >
                   ›
@@ -539,7 +1292,7 @@ export default function CalendarView({
               </span>
             </div>
             <div className="mini-calendar-grid weekdays">
-              {WEEKDAY_TINY_FR.map((day, index) => (
+              {weekdayTiny.map((day, index) => (
                 <span key={`${day}-${index}`}>{day}</span>
               ))}
             </div>
@@ -566,55 +1319,249 @@ export default function CalendarView({
 
           <div className="calendar-sources">
             <div className="calendar-sources-title">
-              <span>Mes calendriers</span>
-              <button type="button" onClick={() => setSubscriptionOpen(true)}>
+              <span>{t("views.calendar.myCalendars")}</span>
+              <button type="button" onClick={openSubscriptionModal}>
                 +
               </button>
             </div>
-            {calendars.map((calendar, index) => (
-              <button
-                type="button"
-                key={`${calendar.name}-${index}`}
-                onClick={() =>
-                  setCalendars((items) =>
-                    items.map((item, itemIndex) =>
-                      itemIndex === index ? { ...item, enabled: !item.enabled } : item,
-                    ),
-                  )
-                }
-              >
-                <i
-                  className={calendar.enabled ? "enabled" : ""}
-                  style={{ "--calendar-color": calendar.color } as React.CSSProperties}
-                >
-                  {calendar.enabled && <Icon name="check" size={10} />}
-                </i>
-                <span>
-                  <b>{calendar.name}</b>
-                  <small>
-                    {calendar.source === "Google" && (
-                      <span className="calendar-source-brand">
-                        <GoogleLogo />
+            {calendars.map((calendar, index) => {
+              const isSyncing = Boolean(syncingCalendarIds[calendar.id]);
+              const offsetMinutes = calendar.timeOffsetMinutes ?? 0;
+              const isCalibrating = calibratingCalendarId === calendar.id;
+              return (
+                <div key={calendar.id || `${calendar.name}-${index}`}>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "4px",
+                      minHeight: "35px",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCalendars((items) =>
+                          items.map((item, itemIndex) =>
+                            itemIndex === index ? { ...item, enabled: !item.enabled } : item,
+                          ),
+                        )
+                      }
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        minHeight: "35px",
+                        display: "grid",
+                        gridTemplateColumns: "auto 1fr",
+                        alignItems: "center",
+                        gap: "7px",
+                        padding: "4px 3px",
+                        textAlign: "left",
+                      }}
+                    >
+                      <i
+                        className={calendar.enabled ? "enabled" : ""}
+                        style={{
+                          "--calendar-color": calendar.color,
+                          width: "13px",
+                          height: "13px",
+                          display: "grid",
+                          placeItems: "center",
+                          border: "1px solid var(--calendar-color)",
+                          borderRadius: "3px",
+                          color: "white",
+                          background: calendar.enabled ? "var(--calendar-color)" : undefined,
+                        } as React.CSSProperties}
+                      >
+                        {calendar.enabled && <Icon name="check" size={10} />}
+                      </i>
+                      <span style={{ minWidth: 0 }}>
+                        <b
+                          style={{
+                            display: "block",
+                            color: "var(--appearance-text, #554f5a)",
+                            fontSize: "7.5px",
+                            fontWeight: 500,
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {calendarDisplayName(calendar.name)}
+                        </b>
+                        <small
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "4px",
+                            marginTop: "1px",
+                            color: "#aaa4ae",
+                            fontSize: "6px",
+                          }}
+                        >
+                          {calendar.source === "Google" && (
+                            <span className="calendar-source-brand">
+                              <GoogleLogo />
+                            </span>
+                          )}
+                          {calendar.source === "iCloud" && (
+                            <span className="calendar-source-brand">
+                              <BrandLogo brand="apple" label="Apple" />
+                            </span>
+                          )}
+                          <span>{sourceDisplayName(calendar.source)}</span>
+                          {offsetMinutes !== 0 && (
+                            <span
+                              style={{
+                                padding: "0 4px",
+                                borderRadius: "4px",
+                                background: "rgba(110, 95, 202, 0.14)",
+                                color: "#6e5fca",
+                                fontWeight: 600,
+                              }}
+                            >
+                              {formatOffsetBadge(offsetMinutes)}
+                            </span>
+                          )}
+                        </small>
                       </span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={t("views.calendar.calibrateAria")}
+                      title={t("views.calendar.calibrateAria")}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setCalibratingCalendarId((prev) =>
+                          prev === calendar.id ? null : calendar.id,
+                        );
+                      }}
+                      style={{
+                        padding: "4px",
+                        borderRadius: "4px",
+                        color: isCalibrating || offsetMinutes !== 0 ? "#6e5fca" : "#8b8790",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <Icon name="clock" size={13} />
+                    </button>
+                    {calendar.url && (
+                      <button
+                        type="button"
+                        aria-label={t("views.calendar.syncCalendarAria")}
+                        title={
+                          calendar.lastSyncedAt
+                            ? `${t("views.calendar.syncCalendarAria")} (${t("views.calendar.lastSynced")})`
+                            : t("views.calendar.syncCalendarAria")
+                        }
+                        disabled={isSyncing}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void syncCalendar(calendar);
+                        }}
+                        style={{
+                          padding: "4px",
+                          borderRadius: "4px",
+                          color: isSyncing ? "#6e5fca" : "#8b8790",
+                          opacity: isSyncing ? 0.6 : 1,
+                          flexShrink: 0,
+                        }}
+                      >
+                        <Icon name="refresh" size={13} />
+                      </button>
                     )}
-                    {calendar.source === "iCloud" && (
-                      <span className="calendar-source-brand">
-                        <BrandLogo brand="apple" label="Apple" />
-                      </span>
+                    {!calendar.builtIn && (
+                      <button
+                        type="button"
+                        aria-label={t("views.calendar.deleteCalendarAria")}
+                        title={t("views.calendar.deleteCalendarAria")}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          deleteCalendar(calendar.id);
+                        }}
+                        style={{
+                          padding: "4px",
+                          borderRadius: "4px",
+                          color: "#b45a68",
+                          flexShrink: 0,
+                        }}
+                      >
+                        <Icon name="trash" size={13} />
+                      </button>
                     )}
-                    {calendar.source}
-                  </small>
-                </span>
-                <Icon name="more" size={15} />
-              </button>
-            ))}
+                  </div>
+                  {isCalibrating && (
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "4px",
+                        padding: "4px 6px 6px 22px",
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => updateCalendarOffset(calendar.id, offsetMinutes - 60)}
+                        style={{
+                          padding: "2px 6px",
+                          borderRadius: "4px",
+                          border: "1px solid var(--appearance-border, #d5d0da)",
+                          fontSize: "6.5px",
+                          color: "var(--appearance-text, #554f5a)",
+                        }}
+                      >
+                        -1h
+                      </button>
+                      <select
+                        aria-label={t("views.calendar.timeOffsetLabel")}
+                        value={offsetMinutes}
+                        onChange={(e) =>
+                          updateCalendarOffset(calendar.id, Number(e.target.value))
+                        }
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          padding: "2px 4px",
+                          borderRadius: "4px",
+                          border: "1px solid var(--appearance-border, #d5d0da)",
+                          fontSize: "6.5px",
+                          background: "transparent",
+                          color: "var(--appearance-text, #554f5a)",
+                        }}
+                      >
+                        {TIME_OFFSET_MINUTES_LIST.map((mins) => (
+                          <option key={mins} value={mins}>
+                            {mins === 0
+                              ? t("views.calendar.timeOffsetAuto")
+                              : formatOffsetBadge(mins)}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => updateCalendarOffset(calendar.id, offsetMinutes + 60)}
+                        style={{
+                          padding: "2px 6px",
+                          borderRadius: "4px",
+                          border: "1px solid var(--appearance-border, #d5d0da)",
+                          fontSize: "6.5px",
+                          color: "var(--appearance-text, #554f5a)",
+                        }}
+                      >
+                        +1h
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
             <button
               type="button"
               className="subscribe-calendar-button"
-              onClick={() => setSubscriptionOpen(true)}
+              onClick={openSubscriptionModal}
             >
               <Icon name="calendar" size={14} />
-              Ajouter un calendrier
+              {t("views.calendar.addCalendar")}
             </button>
           </div>
         </aside>
@@ -624,14 +1571,14 @@ export default function CalendarView({
             <div>
               <button
                 type="button"
-                aria-label="Période précédente"
+                aria-label={t("views.calendar.prevPeriodAria")}
                 onClick={() => navigatePeriod(-1)}
               >
                 <Icon name="arrowLeft" size={16} />
               </button>
               <button
                 type="button"
-                aria-label="Période suivante"
+                aria-label={t("views.calendar.nextPeriodAria")}
                 onClick={() => navigatePeriod(1)}
               >
                 <Icon name="arrowLeft" size={16} />
@@ -641,13 +1588,15 @@ export default function CalendarView({
                 className="calendar-toolbar-today"
                 onClick={jumpToToday}
               >
-                Aujourd’hui
+                {t("views.calendar.today")}
               </button>
               <h2>{periodTitle}</h2>
             </div>
             <span>
               <i />
-              {deadlineEmails.length} échéance{deadlineEmails.length > 1 ? "s" : ""} par Aura
+              {deadlineEmails.length === 1
+                ? t("views.calendar.deadlineOne")
+                : t("views.calendar.deadlineMany", { count: deadlineEmails.length })}
             </span>
           </div>
 
@@ -655,7 +1604,7 @@ export default function CalendarView({
             <>
               <div className="month-calendar">
                 <div className="month-weekdays">
-                  {WEEKDAY_SHORT_FR.map((day) => (
+                  {weekdayShort.map((day) => (
                     <span key={day}>{day}</span>
                   ))}
                 </div>
@@ -704,13 +1653,15 @@ export default function CalendarView({
                 <div className="calendar-selected-day-head">
                   <div>
                     <strong>
-                      {capitalizeFr(selectedDate.toLocaleDateString("fr-FR", { weekday: "long" }))}{" "}
+                      {capitalizeFirst(selectedDate.toLocaleDateString(locale, { weekday: "long" }))}{" "}
                       · {formatAuraDate(selectedKey, dateFormat)}
                     </strong>
                     <span>
                       {selectedDayEvents.length === 0
-                        ? "Aucun événement ni échéance"
-                        : `${selectedDayEvents.length} élément${selectedDayEvents.length > 1 ? "s" : ""}`}
+                        ? t("views.calendar.noEvents")
+                        : selectedDayEvents.length === 1
+                          ? t("views.calendar.itemOne")
+                          : t("views.calendar.itemMany", { count: selectedDayEvents.length })}
                     </span>
                   </div>
                   <div className="calendar-selected-day-actions">
@@ -718,14 +1669,14 @@ export default function CalendarView({
                       type="button"
                       onClick={() => setCalendarView("Jour")}
                     >
-                      Vue Jour
+                      {t("views.calendar.dayViewBtn")}
                     </button>
                     <button
                       type="button"
                       className="primary"
                       onClick={() => openNewEventAt(selectedDate, "09:00")}
                     >
-                      + Ajouter
+                      {t("views.calendar.addBtn")}
                     </button>
                   </div>
                 </div>
@@ -737,8 +1688,8 @@ export default function CalendarView({
                         <div className="calendar-selected-day-copy">
                           <b>{ev.title}</b>
                           <small>
-                            {ev.time}
-                            {ev.sender ? ` · ${ev.sender}` : ` · ${ev.calendar}`}
+                            {ev.endTime ? `${ev.time}–${ev.endTime}` : ev.time}
+                            {ev.sender ? ` · ${ev.sender}` : ` · ${calendarDisplayName(ev.calendar)}`}
                           </small>
                         </div>
                         {ev.urgencyLabel && (
@@ -752,17 +1703,17 @@ export default function CalendarView({
                             className="calendar-item-action"
                             onClick={() => onOpenDeadline(ev.emailId!)}
                           >
-                            Ouvrir l’e-mail
+                            {t("views.calendar.openEmail")}
                           </button>
-                        ) : (
+                        ) : !ev.isIcs ? (
                           <button
                             type="button"
                             className="calendar-item-action danger"
                             onClick={() => deleteCustomEvent(ev.id)}
                           >
-                            Supprimer
+                            {t("views.calendar.delete")}
                           </button>
-                        )}
+                        ) : null}
                       </div>
                     ))}
                   </div>
@@ -777,7 +1728,7 @@ export default function CalendarView({
               style={{ "--week-cols": Math.max(1, weekDates.length) } as React.CSSProperties}
             >
               <div className="week-header-row">
-                <div className="week-corner-cell">Heure</div>
+                <div className="week-corner-cell">{t("views.calendar.hourHeader")}</div>
                 {weekDates.map((wd) => {
                   const isToday = wd.key === todayKey;
                   const isSelected = wd.key === selectedKey;
@@ -794,7 +1745,7 @@ export default function CalendarView({
                         setCalendarView("Jour");
                       }}
                     >
-                      <span>{WEEKDAY_SHORT_FR[wd.offset]}</span>
+                      <span>{weekdayShort[wd.offset]}</span>
                       <strong>{wd.date.getDate()}</strong>
                     </button>
                   );
@@ -802,7 +1753,7 @@ export default function CalendarView({
               </div>
 
               <div className="week-allday-row">
-                <div className="week-allday-label">Journée</div>
+                <div className="week-allday-label">{t("views.calendar.allDay")}</div>
                 {weekDates.map((wd) => {
                   const allDayEvents = (eventsByDate.get(wd.key) || []).filter(
                     (ev) => ev.hour === null,
@@ -835,9 +1786,6 @@ export default function CalendarView({
                     <div key={`row-${hour}`} className="week-time-row">
                       <div className="week-hour-label">{`${String(hour).padStart(2, "0")}:00`}</div>
                       {weekDates.map((wd) => {
-                        const slotEvents = (eventsByDate.get(wd.key) || []).filter(
-                          (ev) => ev.hour === hour,
-                        );
                         const showNowLine = wd.key === todayKey && nowHour === hour;
                         return (
                           <div
@@ -853,27 +1801,52 @@ export default function CalendarView({
                                 style={{ top: `${nowPercent}%` }}
                               />
                             )}
-                            {slotEvents.map((ev) => (
-                              <button
-                                key={ev.id}
-                                type="button"
-                                className={`week-event-chip timed status-${ev.status}`}
-                                style={{ "--event-color": ev.color } as React.CSSProperties}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  selectDay(wd.date);
-                                  if (ev.emailId !== undefined) onOpenDeadline(ev.emailId);
-                                }}
-                              >
-                                <small>{ev.time}</small>
-                                <span>{ev.title}</span>
-                              </button>
-                            ))}
                           </div>
                         );
                       })}
                     </div>
                   ))}
+                  <div className="week-events-overlay">
+                    <div className="week-events-gutter" />
+                    {weekDates.map((wd) => {
+                      const laidOut = layoutDayTimedEvents(
+                        eventsByDate.get(wd.key) || [],
+                        weekHours[0],
+                        weekHours[weekHours.length - 1],
+                        48,
+                      );
+                      return (
+                        <div key={`col-${wd.key}`} className="week-events-col">
+                          {laidOut.map(({ event: ev, topPx, heightPx, leftPct, widthPct }) => (
+                            <button
+                              key={ev.id}
+                              type="button"
+                              className={`week-event-chip timed status-${ev.status}`}
+                              style={{
+                                "--event-color": ev.color,
+                                top: `${topPx}px`,
+                                height: `${heightPx}px`,
+                                left: `calc(${leftPct}% + 2px)`,
+                                width: `calc(${widthPct}% - 4px)`,
+                              } as React.CSSProperties}
+                              title={`${ev.endTime ? `${ev.time}–${ev.endTime}` : ev.time} · ${ev.title}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                selectDay(wd.date);
+                                if (ev.emailId !== undefined) onOpenDeadline(ev.emailId);
+                              }}
+                            >
+                              <small>{ev.endTime ? `${ev.time}–${ev.endTime}` : ev.time}</small>
+                              <span>{ev.title}</span>
+                              {heightPx >= 42 && ev.location && (
+                                <em className="week-event-loc">{ev.location}</em>
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             </div>
@@ -884,25 +1857,27 @@ export default function CalendarView({
               <div className="day-nav-bar">
                 <div className="day-nav-buttons">
                   <button type="button" onClick={() => selectDay(addCalendarDays(selectedDate, -1))}>
-                    ← Jour précédent
+                    {t("views.calendar.prevDay")}
                   </button>
                   <button type="button" className="today-pill" onClick={jumpToToday}>
-                    Aujourd’hui
+                    {t("views.calendar.today")}
                   </button>
                   <button type="button" onClick={() => selectDay(addCalendarDays(selectedDate, 1))}>
-                    Jour suivant →
+                    {t("views.calendar.nextDay")}
                   </button>
                 </div>
                 <span className="day-nav-count">
-                  {selectedDayEvents.length} élément{selectedDayEvents.length > 1 ? "s" : ""}
+                  {selectedDayEvents.length === 1
+                    ? t("views.calendar.itemOne")
+                    : t("views.calendar.itemMany", { count: selectedDayEvents.length })}
                 </span>
               </div>
 
               <div className="day-allday-section">
-                <div className="day-section-title">Échéances & journée entière</div>
+                <div className="day-section-title">{t("views.calendar.allDaySection")}</div>
                 {selectedDayEvents.filter((ev) => ev.hour === null).length === 0 ? (
                   <p className="day-allday-empty">
-                    Aucune échéance ou événement sans horaire pour ce jour.
+                    {t("views.calendar.noAllDayEvents")}
                   </p>
                 ) : (
                   <div className="day-allday-list">
@@ -918,7 +1893,7 @@ export default function CalendarView({
                             <b>{ev.title}</b>
                             <small>
                               {ev.sender ? `${ev.sender} · ` : ""}
-                              {ev.calendar}
+                              {calendarDisplayName(ev.calendar)}
                             </small>
                           </div>
                           {ev.urgencyLabel && (
@@ -932,17 +1907,17 @@ export default function CalendarView({
                               className="calendar-item-action"
                               onClick={() => onOpenDeadline(ev.emailId!)}
                             >
-                              Ouvrir l’e-mail
+                              {t("views.calendar.openEmail")}
                             </button>
-                          ) : (
+                          ) : !ev.isIcs ? (
                             <button
                               type="button"
                               className="calendar-item-action danger"
                               onClick={() => deleteCustomEvent(ev.id)}
                             >
-                              Supprimer
+                              {t("views.calendar.delete")}
                             </button>
-                          )}
+                          ) : null}
                         </div>
                       ))}
                   </div>
@@ -951,7 +1926,6 @@ export default function CalendarView({
 
               <div className="day-timeline">
                 {dayHours.map((hour) => {
-                  const slotEvents = selectedDayEvents.filter((ev) => ev.hour === hour);
                   const showNowLine = selectedKey === todayKey && nowHour === hour;
                   return (
                     <div
@@ -966,45 +1940,60 @@ export default function CalendarView({
                         {showNowLine && (
                           <span className="day-now-line" style={{ top: `${nowPercent}%` }} />
                         )}
-                        {slotEvents.map((ev) => (
-                          <div
-                            key={ev.id}
-                            className={`day-event-card timed status-${ev.status}`}
-                            style={{ "--event-color": ev.color } as React.CSSProperties}
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <div className="day-event-main">
-                              <b>
-                                {ev.time} · {ev.title}
-                              </b>
-                              <small>
-                                {ev.calendar}
-                                {ev.notes ? ` · ${ev.notes}` : ""}
-                              </small>
-                            </div>
-                            {ev.emailId !== undefined ? (
-                              <button
-                                type="button"
-                                className="calendar-item-action"
-                                onClick={() => onOpenDeadline(ev.emailId!)}
-                              >
-                                Ouvrir l’e-mail
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                className="calendar-item-action danger"
-                                onClick={() => deleteCustomEvent(ev.id)}
-                              >
-                                Supprimer
-                              </button>
-                            )}
-                          </div>
-                        ))}
                       </div>
                     </div>
                   );
                 })}
+                <div className="day-events-overlay">
+                  {layoutDayTimedEvents(
+                    selectedDayEvents,
+                    dayHours[0],
+                    dayHours[dayHours.length - 1],
+                    56,
+                  ).map(({ event: ev, topPx, heightPx, leftPct, widthPct }) => (
+                    <div
+                      key={ev.id}
+                      className={`day-event-card timed status-${ev.status}`}
+                      style={{
+                        "--event-color": ev.color,
+                        top: `${topPx}px`,
+                        height: `${heightPx}px`,
+                        left: `calc(${leftPct}% + 2px)`,
+                        width: `calc(${widthPct}% - 4px)`,
+                      } as React.CSSProperties}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="day-event-main">
+                        <b>
+                          {ev.endTime ? `${ev.time}–${ev.endTime}` : ev.time} · {ev.title}
+                        </b>
+                        {heightPx >= 36 && (
+                          <small>
+                            {calendarDisplayName(ev.calendar)}
+                            {ev.notes ? ` · ${ev.notes}` : ""}
+                          </small>
+                        )}
+                      </div>
+                      {ev.emailId !== undefined ? (
+                        <button
+                          type="button"
+                          className="calendar-item-action"
+                          onClick={() => onOpenDeadline(ev.emailId!)}
+                        >
+                          {t("views.calendar.openEmail")}
+                        </button>
+                      ) : !ev.isIcs ? (
+                        <button
+                          type="button"
+                          className="calendar-item-action danger"
+                          onClick={() => deleteCustomEvent(ev.id)}
+                        >
+                          {t("views.calendar.delete")}
+                        </button>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           )}
@@ -1024,12 +2013,22 @@ export default function CalendarView({
               const chosenDateKey = String(data.get("date") || selectedKey);
               const chosenDate = parseIsoDateLocal(chosenDateKey);
               if (chosenDate) selectDay(chosenDate);
+              const startTime = String(data.get("time") || "09:00");
+              const endTimeRaw = String(data.get("endTime") || "").trim();
+              const startMins = parseTimeToMinutes(startTime);
+              const endMins = parseTimeToMinutes(endTimeRaw);
+              const durationMinutes =
+                startMins !== null && endMins !== null && endMins > startMins
+                  ? endMins - startMins
+                  : 60;
               setCustomEvents((items) => [
                 ...items,
                 {
                   id: `evt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
                   dateKey: chosenDate ? toIsoDateKey(chosenDate) : selectedKey,
-                  time: String(data.get("time") || "09:00"),
+                  time: startTime,
+                  endTime: endTimeRaw || addMinutesToTime(startTime, 60),
+                  durationMinutes,
                   title: String(data.get("title") || "").trim(),
                   calendar: calendarName,
                   color: calendar.color,
@@ -1044,7 +2043,7 @@ export default function CalendarView({
                 <span>
                   <Icon name="calendar" size={17} />
                 </span>
-                <b>Nouvel événement</b>
+                <b>{t("views.calendar.newEvent")}</b>
               </div>
               <button type="button" onClick={() => setEventModalOpen(false)}>
                 <Icon name="close" size={17} />
@@ -1052,7 +2051,7 @@ export default function CalendarView({
             </header>
             <div className="calendar-event-body">
               <label className="event-title-field">
-                <input required name="title" autoFocus placeholder="Titre de l’événement" />
+                <input required name="title" autoFocus placeholder={t("views.calendar.eventTitlePlaceholder")} />
               </label>
               <div className="event-form-row">
                 <span>
@@ -1060,12 +2059,20 @@ export default function CalendarView({
                 </span>
                 <div>
                   <label>
-                    <span>Date</span>
+                    <span>{t("views.calendar.dateLabel")}</span>
                     <input name="date" type="date" defaultValue={selectedKey} required />
                   </label>
                   <label>
-                    <span>Heure</span>
+                    <span>{t("views.calendar.timeLabel")}</span>
                     <input required name="time" type="time" defaultValue={prefillTime} />
+                  </label>
+                  <label>
+                    <span>–</span>
+                    <input
+                      name="endTime"
+                      type="time"
+                      defaultValue={addMinutesToTime(prefillTime, 60) || "10:00"}
+                    />
                   </label>
                 </div>
               </div>
@@ -1074,10 +2081,12 @@ export default function CalendarView({
                   <Icon name="calendar" size={16} />
                 </span>
                 <label>
-                  <span>Calendrier</span>
+                  <span>{t("views.calendar.calendarLabel")}</span>
                   <select name="calendar">
                     {calendars.map((calendar) => (
-                      <option key={calendar.name}>{calendar.name}</option>
+                      <option key={calendar.name} value={calendar.name}>
+                        {calendarDisplayName(calendar.name)}
+                      </option>
                     ))}
                   </select>
                 </label>
@@ -1087,44 +2096,31 @@ export default function CalendarView({
                   <Icon name="users" size={16} />
                 </span>
                 <label>
-                  <span>Invités</span>
-                  <input name="guests" placeholder="Ajouter des adresses e-mail" />
+                  <span>{t("views.calendar.guestsLabel")}</span>
+                  <input name="guests" placeholder={t("views.calendar.guestsPlaceholder")} />
                 </label>
               </div>
               <label className="event-note-field">
-                <span>Notes</span>
-                <textarea name="notes" placeholder="Ajouter une description…" />
+                <span>{t("views.calendar.notesLabel")}</span>
+                <textarea name="notes" placeholder={t("views.calendar.notesPlaceholder")} />
               </label>
             </div>
             <footer>
               <button type="button" onClick={() => setEventModalOpen(false)}>
-                Annuler
+                {t("views.calendar.cancel")}
               </button>
-              <button type="submit">Créer l’événement</button>
+              <button type="submit">{t("views.calendar.createEvent")}</button>
             </footer>
           </form>
         </div>
       )}
 
       {subscriptionOpen && (
-        <div className="calendar-modal-backdrop" onMouseDown={() => setSubscriptionOpen(false)}>
+        <div className="calendar-modal-backdrop" onMouseDown={closeSubscriptionModal}>
           <form
             className="calendar-subscription-modal"
             onMouseDown={(event) => event.stopPropagation()}
-            onSubmit={(event) => {
-              event.preventDefault();
-              const data = new FormData(event.currentTarget);
-              setCalendars((items) => [
-                ...items,
-                {
-                  name: String(data.get("name")),
-                  color: String(data.get("color")),
-                  enabled: true,
-                  source: String(data.get("source")),
-                },
-              ]);
-              setSubscriptionOpen(false);
-            }}
+            onSubmit={handleSubscriptionSubmit}
           >
             <header>
               <div>
@@ -1132,65 +2128,216 @@ export default function CalendarView({
                   <Icon name="calendar" size={17} />
                 </span>
                 <div>
-                  <b>Ajouter un calendrier</b>
-                  <small>Connectez un compte ou abonnez-vous à un calendrier.</small>
+                  <b>{t("views.calendar.addCalendar")}</b>
+                  <small>{t("views.calendar.addCalendarSubtitle")}</small>
                 </div>
               </div>
-              <button type="button" onClick={() => setSubscriptionOpen(false)}>
+              <button type="button" onClick={closeSubscriptionModal}>
                 <Icon name="close" size={17} />
               </button>
             </header>
             <div className="subscription-body">
               <div className="calendar-provider-options">
                 <label>
-                  <input type="radio" name="source" value="Google Calendar" defaultChecked />
+                  <input
+                    type="radio"
+                    name="source"
+                    value="Google Calendar"
+                    checked={subSource === "Google Calendar"}
+                    onChange={() => setSubSource("Google Calendar")}
+                  />
                   <span className="provider-google">
                     <BrandLogo brand="google-calendar" label="Google Calendar" />
                   </span>
                   <b>Google</b>
-                  <small>Connecter un compte</small>
+                  <small>{t("views.calendar.connectAccountSub")}</small>
                 </label>
                 <label>
-                  <input type="radio" name="source" value="iCloud" />
+                  <input
+                    type="radio"
+                    name="source"
+                    value="iCloud"
+                    checked={subSource === "iCloud"}
+                    onChange={() => setSubSource("iCloud")}
+                  />
                   <span className="provider-icloud">
                     <BrandLogo brand="apple" label="Apple iCloud" />
                   </span>
                   <b>iCloud</b>
-                  <small>Calendrier Apple</small>
+                  <small>{t("views.calendar.appleCalendarSub")}</small>
                 </label>
                 <label>
-                  <input type="radio" name="source" value="Abonnement ICS" />
+                  <input
+                    type="radio"
+                    name="source"
+                    value="Abonnement ICS"
+                    checked={subSource === "Abonnement ICS"}
+                    onChange={() => setSubSource("Abonnement ICS")}
+                  />
                   <span className="provider-ics">ICS</span>
-                  <b>Abonnement</b>
-                  <small>URL ICS / iCal</small>
+                  <b>{t("views.calendar.subscriptionTitle")}</b>
+                  <small>{t("views.calendar.icsSub")}</small>
                 </label>
               </div>
+              {subError && (
+                <div
+                  role="alert"
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    marginBottom: "12px",
+                    padding: "8px 10px",
+                    borderRadius: "6px",
+                    border: "1px solid #e4b4bc",
+                    background: "#fdf2f4",
+                    color: "#9f3143",
+                    fontSize: "8px",
+                    lineHeight: 1.4,
+                  }}
+                >
+                  <Icon name="alertTriangle" size={14} />
+                  <span>{subError}</span>
+                </div>
+              )}
               <label>
-                <span>Nom du calendrier</span>
-                <input required name="name" placeholder="Ex. Abonnements SaaS" />
+                <span>{t("views.calendar.calendarNameLabel")}</span>
+                <input
+                  name="name"
+                  value={subName}
+                  onChange={(e) => setSubName(e.target.value)}
+                  placeholder={t("views.calendar.calendarNamePlaceholder")}
+                />
               </label>
               <label>
-                <span>URL du calendrier</span>
-                <input type="url" placeholder="https://exemple.com/calendrier.ics" />
-                <small>Formats ICS, iCal et calendriers web publics acceptés.</small>
+                <span>{t("views.calendar.calendarUrlLabel")}</span>
+                <input
+                  name="url"
+                  type="text"
+                  value={subUrl}
+                  onChange={(e) => {
+                    setSubUrl(e.target.value);
+                    if (e.target.value.trim()) setPendingIcsFile(null);
+                  }}
+                  placeholder={t("views.calendar.calendarUrlPlaceholder")}
+                />
+                <small>{t("views.calendar.calendarUrlHint")}</small>
               </label>
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIcsDropActive(true);
+                }}
+                onDragLeave={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIcsDropActive(false);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIcsDropActive(false);
+                  const file = Array.from(e.dataTransfer.files).find((f) =>
+                    /\.ics$/i.test(f.name) || f.type === "text/calendar",
+                  );
+                  if (file) {
+                    void file.text().then((text) => handleLocalIcsText(file.name, text));
+                  }
+                }}
+                onClick={() => icsFileInputRef.current?.click()}
+                style={{
+                  marginTop: "10px",
+                  padding: "10px 12px",
+                  border: `1px dashed ${icsDropActive ? "#6e5fca" : "var(--appearance-border, #d5d0da)"}`,
+                  borderRadius: "7px",
+                  background: icsDropActive ? "rgba(110, 95, 202, 0.08)" : "transparent",
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "8px",
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div
+                    style={{
+                      fontSize: "7.5px",
+                      fontWeight: 600,
+                      color: "var(--appearance-text, #4b4650)",
+                    }}
+                  >
+                    {t("views.calendar.icsFileLabel")}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: "7px",
+                      color: pendingIcsFile ? "#4f9a82" : "#85808a",
+                      marginTop: "2px",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {pendingIcsFile
+                      ? t("views.calendar.icsFileLoaded", {
+                          filename: pendingIcsFile.filename,
+                          count: pendingIcsFile.result.events.length,
+                        })
+                      : t("views.calendar.icsFileHint")}
+                  </div>
+                </div>
+                <Icon name="paperclip" size={14} />
+                <input
+                  ref={icsFileInputRef}
+                  type="file"
+                  accept=".ics,text/calendar"
+                  style={{ display: "none" }}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      void file.text().then((text) => handleLocalIcsText(file.name, text));
+                    }
+                    e.target.value = "";
+                  }}
+                />
+              </div>
               <label className="subscription-color">
-                <span>Couleur</span>
-                <input name="color" type="color" defaultValue="#4f9a82" />
+                <span>{t("views.calendar.colorLabel")}</span>
+                <input
+                  name="color"
+                  type="color"
+                  value={subColor}
+                  onChange={(e) => setSubColor(e.target.value)}
+                />
+              </label>
+              <label>
+                <span>{t("views.calendar.timeOffsetLabel")}</span>
+                <select
+                  name="timeOffsetMinutes"
+                  value={subOffsetMinutes}
+                  onChange={(e) => setSubOffsetMinutes(Number(e.target.value))}
+                >
+                  {TIME_OFFSET_MINUTES_LIST.map((mins) => (
+                    <option key={mins} value={mins}>
+                      {mins === 0 ? t("views.calendar.timeOffsetAuto") : formatOffsetBadge(mins)}
+                    </option>
+                  ))}
+                </select>
+                <small>{t("views.calendar.timeOffsetHint")}</small>
               </label>
               <div className="subscription-info">
                 <Icon name="sparkles" size={15} />
-                <p>
-                  Les échéances détectées dans vos mails restent synchronisées dans le calendrier
-                  Aura, sans modifier vos calendriers externes.
-                </p>
+                <p>{t("views.calendar.subscriptionInfo")}</p>
               </div>
             </div>
             <footer>
-              <button type="button" onClick={() => setSubscriptionOpen(false)}>
-                Annuler
+              <button type="button" onClick={closeSubscriptionModal} disabled={subLoading}>
+                {t("views.calendar.cancel")}
               </button>
-              <button type="submit">Ajouter le calendrier</button>
+              <button type="submit" disabled={subLoading}>
+                {subLoading ? t("views.calendar.icsAdding") : t("views.calendar.addCalendarSubmit")}
+              </button>
             </footer>
           </form>
         </div>

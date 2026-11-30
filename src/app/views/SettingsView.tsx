@@ -171,9 +171,9 @@ export default function SettingsView({
       });
       setNewRulePattern("");
       await refreshLearnedRules();
-      notify("Règle locale créée et activée");
+      notify(t("settings.rules.toastCreated"));
     } catch (err) {
-      notify(`Impossible d’enregistrer la règle : ${String(err)}`);
+      notify(t("settings.rules.toastSaveError", { error: String(err) }));
     }
   };
 
@@ -184,9 +184,13 @@ export default function SettingsView({
         enabled: !rule.enabled,
       });
       await refreshLearnedRules();
-      notify(!rule.enabled ? "Règle locale activée" : "Règle locale désactivée");
+      notify(
+        !rule.enabled
+          ? t("settings.rules.toastEnabled")
+          : t("settings.rules.toastDisabled"),
+      );
     } catch (err) {
-      notify(`Erreur de mise à jour : ${String(err)}`);
+      notify(t("settings.rules.toastToggleError", { error: String(err) }));
     }
   };
 
@@ -194,9 +198,9 @@ export default function SettingsView({
     try {
       await invoke("delete_learned_triage_rule", { id: rule.id });
       await refreshLearnedRules();
-      notify("Règle locale supprimée");
+      notify(t("settings.rules.toastDeleted"));
     } catch (err) {
-      notify(`Impossible de supprimer la règle : ${String(err)}`);
+      notify(t("settings.rules.toastDeleteError", { error: String(err) }));
     }
   };
   const tabs: [string, IconName][] = [
@@ -251,17 +255,19 @@ export default function SettingsView({
                     onClick={() => onDisconnectAccount(activeAccount.id)}
                     style={{ color: "#cf3636", borderColor: "#f3c7c7" }}
                   >
-                    Se déconnecter
+                    {t("settings.account.signOut")}
                   </button>
                 ) : (
-                  <button onClick={() => setAccountConnectionOpen(true)}>Se connecter</button>
+                  <button onClick={() => setAccountConnectionOpen(true)}>
+                    {t("settings.account.signIn")}
+                  </button>
                 )}
               </div>
               <div className="settings-card">
-                <h3>Comptes de messagerie</h3>
+                <h3>{t("settings.account.accountsTitle")}</h3>
                 {accounts.length === 0 ? (
                   <p style={{ fontSize: 11, color: "#8e8894", margin: "4px 0 12px" }}>
-                    Aucun compte enregistré. Cliquez sur « + Ajouter un compte » pour vous connecter.
+                    {t("settings.account.accountsEmpty")}
                   </p>
                 ) : (
                   accounts.map((acc) => {
@@ -280,18 +286,23 @@ export default function SettingsView({
                         <div>
                           <b>{acc.displayName || acc.email}</b>
                           <small>
-                            {acc.email} · {isActive ? "Session active" : "Enregistré"}
+                            {acc.email} ·{" "}
+                            {isActive
+                              ? t("settings.account.sessionActive")
+                              : t("settings.account.saved")}
                           </small>
                         </div>
                         {isActive && <i />}
                         {!isActive && (
-                          <button onClick={() => onSelectAccount(acc.id)}>Connecter</button>
+                          <button onClick={() => onSelectAccount(acc.id)}>
+                            {t("settings.account.connect")}
+                          </button>
                         )}
                         <button
                           onClick={() => onDisconnectAccount(acc.id)}
                           style={{ color: "#cf3636", borderColor: "#f3c7c7" }}
                         >
-                          Supprimer
+                          {t("settings.account.remove")}
                         </button>
                       </div>
                     );
@@ -301,40 +312,48 @@ export default function SettingsView({
                   className="secondary-setting-button"
                   onClick={() => setAccountConnectionOpen(true)}
                 >
-                  + Ajouter un compte
+                  {t("settings.account.addAccount")}
                 </button>
               </div>
               <div className="settings-card">
-                <h3>Stockage &amp; cache local</h3>
+                <h3>{t("settings.storage.title")}</h3>
                 <Toggle
-                  label="Afficher le quota de stockage du fournisseur (ex. 15 Go Google)"
-                  description="Affiche l’espace réel utilisé sur votre serveur mail en plus du cache SQLite local d’AuraMail."
+                  label={t("settings.quota.label")}
+                  description={t("settings.storage.quotaDesc")}
                   checked={showProviderQuota}
                   onChange={setShowProviderQuota}
                 />
                 {storageStats && (
                   <p className="setting-help" style={{ marginTop: 8 }}>
-                    Cache local actuel :{" "}
+                    {t("settings.storage.localCachePrefix")}{" "}
                     <strong>
-                      {storageStats.cachedMessagesCount} mail(s) · {formatBytes(storageStats.cacheBytes)}
+                      {storageStats.cachedMessagesCount}{" "}
+                      {storageStats.cachedMessagesCount <= 1
+                        ? t("settings.tags.mailSingular")
+                        : t("settings.tags.mailPlural")}{" "}
+                      · {formatBytes(storageStats.cacheBytes)}
                     </strong>{" "}
-                    sur disque
+                    {t("settings.storage.onDisk")}
                     {showProviderQuota && storageStats.quotaLimitBytes
-                      ? ` · Quota ${storageStats.quotaSource || "fournisseur"} : ${formatBytes(storageStats.quotaUsedBytes ?? 0)} / ${formatBytes(storageStats.quotaLimitBytes)}`
+                      ? t("settings.storage.quotaLabel", {
+                          source: storageStats.quotaSource || t("settings.storage.defaultSource"),
+                          used: formatBytes(storageStats.quotaUsedBytes ?? 0),
+                          limit: formatBytes(storageStats.quotaLimitBytes),
+                        })
                       : ""}
                   </p>
                 )}
               </div>
               <div className="settings-card">
-                <h3>Signature</h3>
+                <h3>{t("settings.signature.title")}</h3>
                 <div className="signature-preview">
-                  {activeAccount?.displayName || "Utilisateur AuraMail"}
+                  {activeAccount?.displayName || t("settings.signature.defaultName")}
                   <br />
-                  <span>{activeAccount?.email || "Envoyé depuis AuraMail"}</span>
+                  <span>{activeAccount?.email || t("settings.signature.defaultFooter")}</span>
                 </div>
                 <Toggle
-                  label="Ajouter automatiquement ma signature"
-                  description="Sur les nouveaux messages et les réponses."
+                  label={t("settings.signature.autoLabel")}
+                  description={t("settings.signature.autoDesc")}
                 />
               </div>
             </>
@@ -381,10 +400,10 @@ export default function SettingsView({
               <div className="settings-card ai-provider-settings">
                 <div className="ai-provider-heading">
                   <div>
-                    <h3>Fournisseur de modèles</h3>
-                    <p>Choisissez le moteur utilisé par Aura pour analyser et rédiger.</p>
+                    <h3>{t("settings.ai.providersTitle")}</h3>
+                    <p>{t("settings.ai.providersDesc")}</p>
                   </div>
-                  <span>{aiProvider ? "1 actif" : "Aucun actif"}</span>
+                  <span>{aiProvider ? t("settings.ai.oneActive") : t("settings.ai.noneActive")}</span>
                 </div>
                 <div className="ai-provider-grid">
                   {[
@@ -392,7 +411,7 @@ export default function SettingsView({
                       id: "auramate" as AIProvider,
                       name: "AuraMate",
                       mark: "A",
-                      detail: "Hybride privé",
+                      detail: t("settings.ai.provider.auramateDetail"),
                       tone: "auramate",
                     },
                     {
@@ -406,14 +425,14 @@ export default function SettingsView({
                       id: "openai" as AIProvider,
                       name: "OpenAI",
                       mark: "O",
-                      detail: "API compatible",
+                      detail: t("settings.ai.provider.openaiDetail"),
                       tone: "openai",
                     },
                     {
                       id: "local" as AIProvider,
-                      name: "Local",
+                      name: t("settings.ai.provider.localName"),
                       mark: "L",
-                      detail: "Endpoint privé",
+                      detail: t("settings.ai.provider.localDetail"),
                       tone: "local",
                     },
                   ].map((provider) => (
@@ -453,60 +472,62 @@ export default function SettingsView({
                   <Icon name="sparkles" size={20} />
                 </span>
                 <div>
-                  <b>Aura apprend de votre organisation</b>
-                  <p>
-                    L’analyse reste privée et s’adapte à vos décisions de tri sans utiliser le
-                    contenu à des fins publicitaires.
-                  </p>
+                  <b>{t("settings.ai.learnTitle")}</b>
+                  <p>{t("settings.ai.learnDesc")}</p>
                 </div>
               </div>
               <div className="settings-card">
-                <h3>Fonctions intelligentes</h3>
+                <h3>{t("settings.ai.smartFeaturesTitle")}</h3>
                 <Toggle
-                  label="Triage automatique"
-                  description="Classe les messages selon leur importance."
+                  label={t("settings.ai.autoTriageLabel")}
+                  description={t("settings.ai.autoTriageDesc")}
                 />
                 <Toggle
-                  label="Détection des échéances"
-                  description="Repère les dates et actions attendues dans vos mails."
+                  label={t("settings.ai.deadlinesLabel")}
+                  description={t("settings.ai.deadlinesDesc")}
                 />
                 <Toggle
-                  label="Réponses suggérées"
-                  description="Prépare des réponses courtes adaptées au contexte."
+                  label={t("settings.ai.suggestedRepliesLabel")}
+                  description={t("settings.ai.suggestedRepliesDesc")}
                 />
                 <Toggle
-                  label="Résumés de conversations"
-                  description="Condense les échanges de plus de trois messages."
+                  label={t("settings.ai.summariesLabel")}
+                  description={t("settings.ai.summariesDesc")}
                 />
               </div>
               <div className="settings-card">
-                <h3>Niveau d’autonomie</h3>
+                <h3>{t("settings.ai.autonomyTitle")}</h3>
                 <div className="segmented-setting">
-                  <button>Prudent</button>
-                  <button className="active">Équilibré</button>
-                  <button>Proactif</button>
+                  <button>{t("settings.ai.autonomyCautious")}</button>
+                  <button className="active">{t("settings.ai.autonomyBalanced")}</button>
+                  <button>{t("settings.ai.autonomyProactive")}</button>
                 </div>
-                <p className="setting-help">
-                  Aura propose des actions mais vous laisse toujours la décision finale.
-                </p>
+                <p className="setting-help">{t("settings.ai.autonomyHelp")}</p>
               </div>
               <div className={`settings-card full-scan-settings-card ${highlightFullScan ? "highlighted" : ""}`}>
-                <h3>Analyse complète de la boîte</h3>
+                <h3>{t("settings.ai.fullScanTitle")}</h3>
                 <p className="setting-help" style={{ marginTop: 0, marginBottom: 12 }}>
-                  Par défaut, Aura trie uniquement les 100 derniers messages et les nouveaux arrivants. Lancez une analyse complète avec <strong>auradecision-v3</strong> pour rattraper tout votre historique.
+                  {t("settings.ai.fullScanDescBefore")}
+                  <strong>auradecision-v3</strong>
+                  {t("settings.ai.fullScanDescAfter")}
                 </p>
                 {fullTriageProgress.status === "running" ? (
                   <div className="full-triage-settings-progress">
                     <div className="full-triage-settings-row">
                       <span>
-                        Traitement en cours… <strong>{fullTriageProgress.percentage}%</strong> ({fullTriageProgress.processed} / {fullTriageProgress.total} mails)
+                        {t("settings.ai.fullScanRunning")}{" "}
+                        <strong>{fullTriageProgress.percentage}%</strong>{" "}
+                        {t("settings.ai.fullScanEmailsCount", {
+                          processed: fullTriageProgress.processed,
+                          total: fullTriageProgress.total,
+                        })}
                       </span>
                       <button
                         type="button"
                         className="full-triage-stop-btn"
                         onClick={onStopFullScan}
                       >
-                        Arrêter
+                        {t("settings.ai.fullScanStop")}
                       </button>
                     </div>
                     <div className="full-triage-bar-track">
@@ -523,16 +544,22 @@ export default function SettingsView({
                       className={`secondary-setting-button ${highlightFullScan ? "highlight-pulse" : ""}`}
                       onClick={onRequestFullScan}
                     >
-                      Analyser la boîte entière
+                      {t("settings.ai.fullScanStart")}
                     </button>
                     {fullTriageProgress.status === "completed" && (
                       <span className="full-triage-status-note">
-                        Terminé ({fullTriageProgress.total} mails analysés)
+                        {t("settings.ai.fullScanCompleted", {
+                          total: fullTriageProgress.total,
+                        })}
                       </span>
                     )}
                     {fullTriageProgress.status === "cancelled" && (
                       <span className="full-triage-status-note cancelled">
-                        Interrompu à {fullTriageProgress.percentage}% ({fullTriageProgress.processed} / {fullTriageProgress.total})
+                        {t("settings.ai.fullScanCancelled", {
+                          percentage: fullTriageProgress.percentage,
+                          processed: fullTriageProgress.processed,
+                          total: fullTriageProgress.total,
+                        })}
                       </span>
                     )}
                   </div>
@@ -544,21 +571,24 @@ export default function SettingsView({
           {activeTab === "Tags & règles" && (
             <>
               <SettingsTitle
-                title="Tags & règles"
-                description="Règles déterministes locales et auto-apprentissage devant auradecision-v3."
+                title={t("settings.tags.title")}
+                description={t("settings.tags.desc")}
               />
               <div className="tag-explainer">
                 <Icon name="bolt" size={17} />
                 <p>
                   <strong>
                     {ollamaCallsSaved}{" "}
-                    {ollamaCallsSaved <= 1 ? "mail classé" : "mails classés"} instantanément
+                    {ollamaCallsSaved <= 1
+                      ? t("settings.tags.classifiedSingular")
+                      : t("settings.tags.classifiedPlural")}{" "}
+                    {t("settings.tags.instantly")}
                   </strong>{" "}
-                  par vos règles locales sans solliciter le CPU/Ollama.
+                  {t("settings.tags.explainerSuffix")}
                 </p>
               </div>
               <div className="settings-card">
-                <h3>Vos tags (barre latérale)</h3>
+                <h3>{t("settings.tags.yourTagsTitle")}</h3>
                 <form
                   className="tag-manager-form"
                   onSubmit={(event) => {
@@ -571,25 +601,25 @@ export default function SettingsView({
                 >
                   <input
                     type="color"
-                    aria-label="Couleur du nouveau tag"
+                    aria-label={t("settings.tags.newColorAria")}
                     value={newTagColor}
                     onChange={(event) => setNewTagColor(event.target.value)}
                   />
                   <input
                     type="text"
-                    aria-label="Nom du nouveau tag"
-                    placeholder="Nouveau tag (ex: Clients, Impôts, Projets…)"
+                    aria-label={t("settings.tags.newNameAria")}
+                    placeholder={t("settings.tags.newNamePlaceholder")}
                     value={newTagName}
                     onChange={(event) => setNewTagName(event.target.value)}
                   />
                   <button type="submit" className="primary-button">
-                    Ajouter un tag
+                    {t("settings.tags.addTag")}
                   </button>
                 </form>
                 <div className="tag-manager-list">
                   {userTags.length === 0 ? (
                     <p className="layout-setting-description">
-                      Aucun tag configuré. Ajoutez-en un ci-dessus pour l’afficher dans la barre latérale.
+                      {t("settings.tags.empty")}
                     </p>
                   ) : (
                     userTags.map((tag) => {
@@ -601,7 +631,7 @@ export default function SettingsView({
                         <div key={tag.id} className="tag-manager-row">
                           <input
                             type="color"
-                            aria-label={`Couleur de ${tag.name}`}
+                            aria-label={t("settings.tags.colorOfAria", { name: tag.name })}
                             value={draft.color}
                             onChange={(event) =>
                               setTagDrafts((prev) => ({
@@ -612,7 +642,7 @@ export default function SettingsView({
                           />
                           <input
                             type="text"
-                            aria-label={`Nom de ${tag.name}`}
+                            aria-label={t("settings.tags.nameOfAria", { name: tag.name })}
                             value={draft.name}
                             onChange={(event) =>
                               setTagDrafts((prev) => ({
@@ -622,7 +652,10 @@ export default function SettingsView({
                             }
                           />
                           <span className="tag-manager-count">
-                            {count} {count <= 1 ? "mail" : "mails"}
+                            {count}{" "}
+                            {count <= 1
+                              ? t("settings.tags.mailSingular")
+                              : t("settings.tags.mailPlural")}
                           </span>
                           {isDirty && (
                             <button
@@ -636,14 +669,14 @@ export default function SettingsView({
                                 })
                               }
                             >
-                              Enregistrer
+                              {t("settings.tags.saveTag")}
                             </button>
                           )}
                           <button
                             type="button"
                             className="tag-manager-delete"
-                            title={`Supprimer le tag ${tag.name}`}
-                            aria-label={`Supprimer ${tag.name}`}
+                            title={t("settings.tags.deleteTagTitle", { name: tag.name })}
+                            aria-label={t("settings.tags.deleteTagAria", { name: tag.name })}
                             onClick={() => void onDeleteUserTag(tag)}
                           >
                             <Icon name="trash" size={14} />
@@ -661,21 +694,21 @@ export default function SettingsView({
                   void handleAddLearnedRule();
                 }}
               >
-                <h3>Ajouter une règle locale instantanée</h3>
+                <h3>{t("settings.rules.addInstantTitle")}</h3>
                 <div className="learned-rule-form-row">
-                  <span>Si</span>
+                  <span>{t("settings.rules.if")}</span>
                   <select
-                    aria-label="Type de règle"
+                    aria-label={t("settings.rules.typeAria")}
                     value={newRuleType}
                     onChange={(event) =>
                       setNewRuleType(event.target.value as "sender" | "domain" | "keyword")
                     }
                   >
-                    <option value="sender">Expéditeur</option>
-                    <option value="domain">Domaine</option>
-                    <option value="keyword">Mot-clé</option>
+                    <option value="sender">{t("settings.rules.type.sender")}</option>
+                    <option value="domain">{t("settings.rules.type.domain")}</option>
+                    <option value="keyword">{t("settings.rules.type.keyword")}</option>
                   </select>
-                  <span>contient</span>
+                  <span>{t("settings.rules.contains")}</span>
                   <input
                     type="text"
                     required
@@ -683,27 +716,27 @@ export default function SettingsView({
                     onChange={(event) => setNewRulePattern(event.target.value)}
                     placeholder={
                       newRuleType === "sender"
-                        ? "ex: news@domaine.fr"
+                        ? t("settings.rules.placeholder.sender")
                         : newRuleType === "domain"
-                          ? "ex: stripe.com"
-                          : "ex: facture, unsubscribe"
+                          ? t("settings.rules.placeholder.domain")
+                          : t("settings.rules.placeholder.keyword")
                     }
                   />
-                  <span>→ Classer dans</span>
+                  <span>{t("settings.rules.classifyInto")}</span>
                   <select
-                    aria-label="Catégorie cible"
+                    aria-label={t("settings.rules.targetAria")}
                     value={newRuleCategory}
                     onChange={(event) => setNewRuleCategory(event.target.value)}
                   >
-                    <option value="newsletter">Newsletter</option>
-                    <option value="perso">Personnel</option>
-                    <option value="urgent">Urgent</option>
-                    <option value="phishing">Phishing</option>
+                    <option value="newsletter">{t("settings.rules.cat.newsletter")}</option>
+                    <option value="perso">{t("settings.rules.cat.personal")}</option>
+                    <option value="urgent">{t("settings.rules.cat.urgent")}</option>
+                    <option value="phishing">{t("settings.rules.cat.phishing")}</option>
                     {userTags
                       .filter(
-                        (t) =>
+                        (tagItem) =>
                           !["newsletter", "perso", "urgent", "phishing"].includes(
-                            normalizeTagKey(t.name),
+                            normalizeTagKey(tagItem.name),
                           ),
                       )
                       .map((tag) => (
@@ -713,14 +746,14 @@ export default function SettingsView({
                       ))}
                   </select>
                   <button type="submit" className="primary-button">
-                    Ajouter
+                    {t("settings.rules.add")}
                   </button>
                 </div>
               </form>
               <div className="rules-list">
                 {rulesLoading && learnedRules.length === 0 && (
                   <div className="settings-card">
-                    <p className="layout-setting-description">Chargement des règles locales…</p>
+                    <p className="layout-setting-description">{t("settings.rules.loading")}</p>
                   </div>
                 )}
                 {learnedRules.map((rule) => {
@@ -734,29 +767,33 @@ export default function SettingsView({
                           : "#7c67e7";
                   const sourceLabel =
                     rule.source === "user"
-                      ? "Utilisateur"
+                      ? t("settings.rules.source.user")
                       : rule.source === "auto_learned"
-                        ? "Apprise par IA"
-                        : "Système";
+                        ? t("settings.rules.source.autoLearned")
+                        : t("settings.rules.source.system");
                   const conditionLabel =
                     rule.ruleType === "sender"
-                      ? `Expéditeur contient “${rule.pattern}”`
+                      ? t("settings.rules.cond.sender", { pattern: rule.pattern })
                       : rule.ruleType === "domain"
-                        ? `Domaine expéditeur = “${rule.pattern}”`
-                        : `Sujet ou contenu contient “${rule.pattern}”`;
+                        ? t("settings.rules.cond.domain", { pattern: rule.pattern })
+                        : t("settings.rules.cond.keyword", { pattern: rule.pattern });
                   const detailLabel =
                     rule.source === "auto_learned"
-                      ? `Auto-apprise (${rule.confirmations} confirmations)`
-                      : `Priorité ${rule.source === "user" ? "maximale" : "par défaut"}`;
+                      ? t("settings.rules.detail.autoLearned", { count: rule.confirmations })
+                      : rule.source === "user"
+                        ? t("settings.rules.detail.priorityMax")
+                        : t("settings.rules.detail.priorityDefault");
                   return (
                     <RuleCard
                       key={rule.id}
                       color={categoryColor}
                       name={formatTriageTag(rule.targetCategory)}
-                      count={`${rule.hitCount} ${rule.hitCount <= 1 ? "mail" : "mails"}`}
+                      count={`${rule.hitCount} ${rule.hitCount <= 1 ? t("settings.tags.mailSingular") : t("settings.tags.mailPlural")}`}
                       condition={conditionLabel}
                       second={detailLabel}
-                      actionLabel={`Classer en ${formatTriageTag(rule.targetCategory)}`}
+                      actionLabel={t("settings.rules.action.classifyAs", {
+                        category: formatTriageTag(rule.targetCategory),
+                      })}
                       badge={sourceLabel}
                       source={rule.source}
                       enabled={rule.enabled}
@@ -770,7 +807,7 @@ export default function SettingsView({
                     key={`${rule.name}-${rule.condition}`}
                     color={rule.color}
                     name={rule.name}
-                    count="0 mail"
+                    count={`0 ${t("settings.tags.mailSingular")}`}
                     condition={rule.condition}
                     second={rule.action}
                   />
@@ -778,17 +815,17 @@ export default function SettingsView({
               </div>
               <button className="add-rule-button" onClick={() => setRuleModalOpen(true)}>
                 <span>+</span>
-                Créer une règle avancée
+                {t("settings.rules.createAdvanced")}
               </button>
               <div className="settings-card">
-                <h3>Comportement des tags</h3>
+                <h3>{t("settings.tags.behaviorTitle")}</h3>
                 <Toggle
-                  label="Autoriser Aura à suggérer de nouveaux tags"
-                  description="Une confirmation sera toujours demandée."
+                  label={t("settings.tags.suggestLabel")}
+                  description={t("settings.tags.suggestDesc")}
                 />
                 <Toggle
-                  label="Afficher les tags dans la liste des mails"
-                  description="Les couleurs apparaissent sous l’aperçu."
+                  label={t("settings.tags.showInListLabel")}
+                  description={t("settings.tags.showInListDesc")}
                 />
               </div>
             </>
@@ -997,35 +1034,35 @@ export default function SettingsView({
                 description={t("settings.notifications.desc")}
               />
               <div className="settings-card">
-                <h3>Notifications de bureau</h3>
+                <h3>{t("settings.notifications.desktopTitle")}</h3>
                 <Toggle
-                  label="Nouveaux messages importants"
-                  description="Uniquement les messages jugés prioritaires."
+                  label={t("settings.notifications.importantLabel")}
+                  description={t("settings.notifications.importantDesc")}
                 />
                 <Toggle
-                  label="Rappels d’échéance"
-                  description="24 heures puis 1 heure avant l’échéance."
+                  label={t("settings.notifications.deadlinesLabel")}
+                  description={t("settings.notifications.deadlinesDesc")}
                 />
                 <Toggle
                   defaultOn={false}
-                  label="Newsletters et promotions"
-                  description="Désactivé pour préserver votre concentration."
+                  label={t("settings.notifications.newslettersLabel")}
+                  description={t("settings.notifications.newslettersDesc")}
                 />
               </div>
               <div className="settings-card">
-                <h3>Mode concentration</h3>
+                <h3>{t("settings.notifications.focusTitle")}</h3>
                 <Toggle
-                  label="Pause intelligente"
-                  description="Suspend les alertes entre 19:00 et 08:30."
+                  label={t("settings.notifications.quietLabel")}
+                  description={t("settings.notifications.quietDesc")}
                 />
                 <div className="quiet-hours">
                   <span>
-                    De <b>19:00</b>
+                    {t("settings.notifications.from")} <b>19:00</b>
                   </span>
                   <span>
-                    à <b>08:30</b>
+                    {t("settings.notifications.to")} <b>08:30</b>
                   </span>
-                  <span>Lun — Ven</span>
+                  <span>{t("settings.notifications.weekdays")}</span>
                 </div>
               </div>
             </>
@@ -1034,42 +1071,40 @@ export default function SettingsView({
           {activeTab === "Confidentialité" && (
             <>
               <SettingsTitle
-                title="Confidentialité"
-                description="Contrôlez vos données, la sécurité et les intégrations."
+                title={t("settings.privacy.title")}
+                description={t("settings.privacy.desc")}
               />
               <div className="settings-card security-score">
                 <span>
                   <Icon name="check" size={20} />
                 </span>
                 <div>
-                  <b>Protection renforcée</b>
-                  <p>Tous les contrôles recommandés sont actifs.</p>
+                  <b>{t("settings.privacy.scoreTitle")}</b>
+                  <p>{t("settings.privacy.scoreDesc")}</p>
                 </div>
                 <strong>100%</strong>
               </div>
               <div className="settings-card">
-                <h3>Confidentialité des messages</h3>
+                <h3>{t("settings.privacy.messagesTitle")}</h3>
                 <Toggle
-                  label="Bloquer les pixels de suivi"
-                  description="Empêche les expéditeurs de savoir quand vous ouvrez un mail."
+                  label={t("settings.privacy.pixelsLabel")}
+                  description={t("settings.privacy.pixelsDesc")}
                 />
                 <Toggle
-                  label="Charger les images distantes en privé"
-                  description="Les images passent par un relais sécurisé."
+                  label={t("settings.privacy.remoteImagesLabel")}
+                  description={t("settings.privacy.remoteImagesDesc")}
                 />
                 <Toggle
-                  label="Analyse IA privée"
-                  description="Le contenu n’est jamais utilisé pour entraîner un modèle public."
+                  label={t("settings.privacy.privateAiLabel")}
+                  description={t("settings.privacy.privateAiDesc")}
                 />
               </div>
               <div className="settings-card danger-zone">
-                <h3>Données Aura</h3>
-                <p>
-                  Exportez ou supprimez l’historique utilisé pour personnaliser vos suggestions.
-                </p>
+                <h3>{t("settings.privacy.dataTitle")}</h3>
+                <p>{t("settings.privacy.dataDesc")}</p>
                 <div>
-                  <button>Exporter mes données</button>
-                  <button>Réinitialiser Aura</button>
+                  <button>{t("settings.privacy.exportData")}</button>
+                  <button>{t("settings.privacy.resetAura")}</button>
                 </div>
               </div>
             </>
@@ -1085,21 +1120,45 @@ export default function SettingsView({
               event.preventDefault();
               const data = new FormData(event.currentTarget);
               const name = String(data.get("name") || "").trim();
-              const field = String(data.get("field") || "L’expéditeur");
-              const operator = String(data.get("operator") || "contient");
+              const fieldKey = String(data.get("field") || "sender");
+              const operatorKey = String(data.get("operator") || "contains");
               const value = String(data.get("value") || "").trim();
-              const action = String(data.get("action") || "Ajouter le tag");
+              const actionKey = String(data.get("action") || "addTag");
+              const fieldLabelMap: Record<string, string> = {
+                sender: t("settings.ruleModal.field.sender"),
+                subject: t("settings.ruleModal.field.subject"),
+                body: t("settings.ruleModal.field.body"),
+                recipient: t("settings.ruleModal.field.recipient"),
+                attachment: t("settings.ruleModal.field.attachment"),
+              };
+              const operatorLabelMap: Record<string, string> = {
+                contains: t("settings.ruleModal.op.contains"),
+                equals: t("settings.ruleModal.op.equals"),
+                startsWith: t("settings.ruleModal.op.startsWith"),
+                endsWith: t("settings.ruleModal.op.endsWith"),
+                notContains: t("settings.ruleModal.op.notContains"),
+              };
+              const actionLabelMap: Record<string, string> = {
+                addTag: t("settings.ruleModal.action.addTag"),
+                markImportant: t("settings.ruleModal.action.markImportant"),
+                archive: t("settings.ruleModal.action.archive"),
+                snooze: t("settings.ruleModal.action.snooze"),
+                forward: t("settings.ruleModal.action.forward"),
+              };
+              const fieldLabel = fieldLabelMap[fieldKey] || fieldKey;
+              const operatorLabel = operatorLabelMap[operatorKey] || operatorKey;
+              const actionLabel = actionLabelMap[actionKey] || actionKey;
               const inferredRuleType =
-                field === "L’expéditeur"
+                fieldKey === "sender"
                   ? value.includes("@")
                     ? "sender"
                     : "domain"
                   : "keyword";
               const lowerName = name.toLowerCase();
               const targetCategory =
-                lowerName.includes("urgent") || action.includes("important")
+                lowerName.includes("urgent") || actionKey === "markImportant"
                   ? "urgent"
-                  : lowerName.includes("newsletter") || action.includes("Archiver")
+                  : lowerName.includes("newsletter") || actionKey === "archive"
                     ? "newsletter"
                     : lowerName.includes("phishing")
                       ? "phishing"
@@ -1123,13 +1182,13 @@ export default function SettingsView({
                 {
                   name,
                   color: String(data.get("color")),
-                  condition: `${field} ${operator} “${value}”`,
-                  action: `Alors · ${action}`,
+                  condition: `${fieldLabel} ${operatorLabel} “${value}”`,
+                  action: t("settings.ruleModal.thenAction", { action: actionLabel }),
                 },
               ]);
               setRuleModalOpen(false);
               setSecondCondition(false);
-              notify("Règle créée et activée");
+              notify(t("settings.ruleModal.toastCreated"));
             }}
           >
             <header>
@@ -1138,11 +1197,15 @@ export default function SettingsView({
                   <Icon name="bolt" size={17} />
                 </span>
                 <div>
-                  <b>Créer une règle</b>
-                  <small>Organisez automatiquement vos nouveaux messages.</small>
+                  <b>{t("settings.ruleModal.title")}</b>
+                  <small>{t("settings.ruleModal.subtitle")}</small>
                 </div>
               </div>
-              <button type="button" onClick={() => setRuleModalOpen(false)} aria-label="Fermer">
+              <button
+                type="button"
+                onClick={() => setRuleModalOpen(false)}
+                aria-label={t("settings.ruleModal.closeAria")}
+              >
                 <Icon name="close" size={18} />
               </button>
             </header>
@@ -1151,15 +1214,20 @@ export default function SettingsView({
               <div className="rule-form-section">
                 <span className="rule-form-step">1</span>
                 <div>
-                  <h3>Nom et apparence</h3>
-                  <p>Cette règle apparaîtra comme un tag dans la barre latérale.</p>
+                  <h3>{t("settings.ruleModal.step1Title")}</h3>
+                  <p>{t("settings.ruleModal.step1Desc")}</p>
                   <div className="rule-name-row">
                     <label>
-                      <span>Nom de la règle</span>
-                      <input required name="name" autoFocus placeholder="Ex. Factures clients" />
+                      <span>{t("settings.ruleModal.nameLabel")}</span>
+                      <input
+                        required
+                        name="name"
+                        autoFocus
+                        placeholder={t("settings.ruleModal.namePlaceholder")}
+                      />
                     </label>
                     <label className="rule-color-field">
-                      <span>Couleur</span>
+                      <span>{t("settings.ruleModal.colorLabel")}</span>
                       <input name="color" type="color" defaultValue="#7161d0" />
                     </label>
                   </div>
@@ -1169,47 +1237,47 @@ export default function SettingsView({
               <div className="rule-form-section">
                 <span className="rule-form-step">2</span>
                 <div>
-                  <h3>Conditions</h3>
-                  <p>La règle s’applique quand le message correspond aux critères.</p>
+                  <h3>{t("settings.ruleModal.step2Title")}</h3>
+                  <p>{t("settings.ruleModal.step2Desc")}</p>
                   <div className="rule-condition">
-                    <span>Si</span>
-                    <select name="field" defaultValue="L’expéditeur">
-                      <option>L’expéditeur</option>
-                      <option>L’objet</option>
-                      <option>Le contenu</option>
-                      <option>Le destinataire</option>
-                      <option>La pièce jointe</option>
+                    <span>{t("settings.rules.if")}</span>
+                    <select name="field" defaultValue="sender">
+                      <option value="sender">{t("settings.ruleModal.field.sender")}</option>
+                      <option value="subject">{t("settings.ruleModal.field.subject")}</option>
+                      <option value="body">{t("settings.ruleModal.field.body")}</option>
+                      <option value="recipient">{t("settings.ruleModal.field.recipient")}</option>
+                      <option value="attachment">{t("settings.ruleModal.field.attachment")}</option>
                     </select>
-                    <select name="operator" defaultValue="contient">
-                      <option>contient</option>
-                      <option>est exactement</option>
-                      <option>commence par</option>
-                      <option>finit par</option>
-                      <option>ne contient pas</option>
+                    <select name="operator" defaultValue="contains">
+                      <option value="contains">{t("settings.ruleModal.op.contains")}</option>
+                      <option value="equals">{t("settings.ruleModal.op.equals")}</option>
+                      <option value="startsWith">{t("settings.ruleModal.op.startsWith")}</option>
+                      <option value="endsWith">{t("settings.ruleModal.op.endsWith")}</option>
+                      <option value="notContains">{t("settings.ruleModal.op.notContains")}</option>
                     </select>
-                    <input required name="value" placeholder="Valeur…" />
+                    <input required name="value" placeholder={t("settings.ruleModal.valuePlaceholder")} />
                   </div>
                   {secondCondition && (
                     <div className="rule-condition secondary">
-                      <select defaultValue="Et">
-                        <option>Et</option>
-                        <option>Ou</option>
+                      <select defaultValue="and">
+                        <option value="and">{t("settings.ruleModal.logic.and")}</option>
+                        <option value="or">{t("settings.ruleModal.logic.or")}</option>
                       </select>
-                      <select defaultValue="L’objet">
-                        <option>L’expéditeur</option>
-                        <option>L’objet</option>
-                        <option>Le contenu</option>
+                      <select defaultValue="subject">
+                        <option value="sender">{t("settings.ruleModal.field.sender")}</option>
+                        <option value="subject">{t("settings.ruleModal.field.subject")}</option>
+                        <option value="body">{t("settings.ruleModal.field.body")}</option>
                       </select>
-                      <select defaultValue="contient">
-                        <option>contient</option>
-                        <option>est exactement</option>
-                        <option>ne contient pas</option>
+                      <select defaultValue="contains">
+                        <option value="contains">{t("settings.ruleModal.op.contains")}</option>
+                        <option value="equals">{t("settings.ruleModal.op.equals")}</option>
+                        <option value="notContains">{t("settings.ruleModal.op.notContains")}</option>
                       </select>
-                      <input placeholder="Valeur…" />
+                      <input placeholder={t("settings.ruleModal.valuePlaceholder")} />
                       <button
                         type="button"
                         onClick={() => setSecondCondition(false)}
-                        aria-label="Retirer la condition"
+                        aria-label={t("settings.ruleModal.removeConditionAria")}
                       >
                         <Icon name="close" size={14} />
                       </button>
@@ -1221,7 +1289,7 @@ export default function SettingsView({
                       className="add-condition-button"
                       onClick={() => setSecondCondition(true)}
                     >
-                      + Ajouter une condition
+                      {t("settings.ruleModal.addCondition")}
                     </button>
                   )}
                 </div>
@@ -1230,20 +1298,20 @@ export default function SettingsView({
               <div className="rule-form-section">
                 <span className="rule-form-step">3</span>
                 <div>
-                  <h3>Action automatique</h3>
-                  <p>Choisissez ce qu’AuraMail doit faire avec les messages correspondants.</p>
+                  <h3>{t("settings.ruleModal.step3Title")}</h3>
+                  <p>{t("settings.ruleModal.step3Desc")}</p>
                   <div className="rule-action-row">
-                    <span>Alors</span>
-                    <select name="action" defaultValue="Ajouter le tag">
-                      <option>Ajouter le tag</option>
-                      <option>Marquer comme important</option>
-                      <option>Archiver le message</option>
-                      <option>Mettre en attente</option>
-                      <option>Transférer vers…</option>
+                    <span>{t("settings.ruleModal.then")}</span>
+                    <select name="action" defaultValue="addTag">
+                      <option value="addTag">{t("settings.ruleModal.action.addTag")}</option>
+                      <option value="markImportant">{t("settings.ruleModal.action.markImportant")}</option>
+                      <option value="archive">{t("settings.ruleModal.action.archive")}</option>
+                      <option value="snooze">{t("settings.ruleModal.action.snooze")}</option>
+                      <option value="forward">{t("settings.ruleModal.action.forward")}</option>
                     </select>
                     <div className="rule-tag-preview">
                       <i />
-                      Le tag créé
+                      {t("settings.ruleModal.tagPreview")}
                     </div>
                   </div>
                 </div>
@@ -1252,19 +1320,19 @@ export default function SettingsView({
               <label className="rule-existing-toggle">
                 <input type="checkbox" />
                 <span>
-                  <b>Appliquer également aux messages existants</b>
-                  <small>Aura analysera les messages des 30 derniers jours.</small>
+                  <b>{t("settings.ruleModal.applyExistingTitle")}</b>
+                  <small>{t("settings.ruleModal.applyExistingDesc")}</small>
                 </span>
               </label>
             </div>
 
             <footer>
               <button type="button" onClick={() => setRuleModalOpen(false)}>
-                Annuler
+                {t("settings.ruleModal.cancel")}
               </button>
               <button type="submit">
                 <Icon name="check" size={15} />
-                Créer et activer
+                {t("settings.ruleModal.submit")}
               </button>
             </footer>
           </form>
@@ -1286,7 +1354,7 @@ export default function SettingsView({
             if (!aiProvider) {
               setAiFirstRunOpen(true);
             } else {
-              notify("Nouveau compte connecté");
+              notify(t("settings.account.toastConnected"));
             }
           }}
         />
@@ -1325,7 +1393,7 @@ export default function SettingsView({
                 .catch(() => {});
             }
             setAiProviderModal(null);
-            notify("Fournisseur IA configuré et activé");
+            notify(t("settings.ai.toastConfigured"));
           }}
         />
       )}
@@ -1333,12 +1401,12 @@ export default function SettingsView({
         <AIProviderFirstRun
           onSkip={() => {
             setAiFirstRunOpen(false);
-            notify("Compte connecté — fournisseur IA à configurer plus tard");
+            notify(t("settings.aiFirstRun.toastSkipped"));
           }}
           onComplete={(provider) => {
             setAiProvider(provider);
             setAiFirstRunOpen(false);
-            notify("Compte et fournisseur IA configurés");
+            notify(t("settings.aiFirstRun.toastCompleted"));
           }}
         />
       )}
@@ -1357,34 +1425,35 @@ function AIProviderModal({
   onClose: () => void;
   onSave: () => void;
 }) {
+  const { t } = useI18n();
   const [testStatus, setTestStatus] = useState<"idle" | "testing" | "success">("idle");
   const metadata = {
     claude: {
       name: "Claude",
       company: "Anthropic",
       mark: "C",
-      description: "Excellent pour la lecture de longs fils et les réponses nuancées.",
+      description: t("settings.aiModal.claudeDesc"),
       className: "claude",
     },
     openai: {
       name: "OpenAI",
-      company: "API compatible",
+      company: t("settings.aiModal.openaiCompany"),
       mark: "O",
-      description: "Utilisez OpenAI ou toute API compatible avec son protocole.",
+      description: t("settings.aiModal.openaiDesc"),
       className: "openai",
     },
     local: {
-      name: "Modèle local",
-      company: "Endpoint privé",
+      name: t("settings.aiModal.localName"),
+      company: t("settings.aiModal.localCompany"),
       mark: "L",
-      description: "Connectez AuraMail à Ollama, LM Studio, vLLM ou votre propre serveur.",
+      description: t("settings.aiModal.localDesc"),
       className: "local",
     },
     auramate: {
       name: "AuraMate",
-      company: "Architecture hybride",
+      company: t("settings.aiModal.auramateCompany"),
       mark: "A",
-      description: "Le moteur natif d’AuraMail, rapide, privé et spécialisé pour l’e-mail.",
+      description: t("settings.aiModal.auramateDesc"),
       className: "auramate",
     },
   }[provider];
@@ -1418,11 +1487,11 @@ function AIProviderModal({
               )}
             </span>
             <div>
-              <b>Configurer {metadata.name}</b>
+              <b>{t("settings.aiModal.configureTitle", { name: metadata.name })}</b>
               <small>{metadata.company}</small>
             </div>
           </div>
-          <button type="button" onClick={onClose}>
+          <button type="button" onClick={onClose} aria-label={t("settings.ruleModal.closeAria")}>
             <Icon name="close" size={18} />
           </button>
         </header>
@@ -1431,19 +1500,19 @@ function AIProviderModal({
           <div className="provider-description">
             <Icon name="sparkles" size={16} />
             <p>{metadata.description}</p>
-            {active && <span>Actif</span>}
+            {active && <span>{t("settings.aiModal.activeBadge")}</span>}
           </div>
 
           {provider === "claude" && (
             <>
               <div className="provider-config-fields">
                 <label className="full">
-                  <span>Clé API Anthropic</span>
+                  <span>{t("settings.aiModal.anthropicKey")}</span>
                   <input required type="password" placeholder="sk-ant-••••••••••••••••" />
-                  <small>La clé est chiffrée et n’est jamais incluse dans vos messages.</small>
+                  <small>{t("settings.aiModal.keyEncryptedHint")}</small>
                 </label>
                 <label>
-                  <span>Modèle</span>
+                  <span>{t("settings.aiModal.model")}</span>
                   <select defaultValue="Claude 3.5 Sonnet">
                     <option>Claude 3.5 Sonnet</option>
                     <option>Claude 3.5 Haiku</option>
@@ -1451,12 +1520,12 @@ function AIProviderModal({
                   </select>
                 </label>
                 <label>
-                  <span>Contexte maximal</span>
-                  <select defaultValue="Automatique">
-                    <option>Automatique</option>
-                    <option>32 000 tokens</option>
-                    <option>100 000 tokens</option>
-                    <option>200 000 tokens</option>
+                  <span>{t("settings.aiModal.maxContext")}</span>
+                  <select defaultValue="auto">
+                    <option value="auto">{t("settings.aiModal.contextAuto")}</option>
+                    <option value="32k">{t("settings.aiModal.context32k")}</option>
+                    <option value="100k">{t("settings.aiModal.context100k")}</option>
+                    <option value="200k">{t("settings.aiModal.context200k")}</option>
                   </select>
                 </label>
               </div>
@@ -1466,23 +1535,21 @@ function AIProviderModal({
           {provider === "openai" && (
             <div className="provider-config-fields">
               <label className="full">
-                <span>Clé API</span>
+                <span>{t("settings.aiModal.apiKey")}</span>
                 <input required type="password" placeholder="sk-••••••••••••••••" />
               </label>
               <label className="full endpoint-field">
-                <span>URL du point de terminaison</span>
+                <span>{t("settings.aiModal.endpointUrl")}</span>
                 <input required type="url" defaultValue="https://api.openai.com/v1" />
-                <small>
-                  Modifiable pour OpenRouter, Azure OpenAI, Groq ou toute API compatible.
-                </small>
+                <small>{t("settings.aiModal.openaiEndpointHint")}</small>
               </label>
               <label>
-                <span>Modèle</span>
+                <span>{t("settings.aiModal.model")}</span>
                 <input required defaultValue="gpt-4o-mini" />
               </label>
               <label>
-                <span>Organisation</span>
-                <input placeholder="Optionnel" />
+                <span>{t("settings.aiModal.organization")}</span>
+                <input placeholder={t("settings.aiModal.optional")} />
               </label>
             </div>
           )}
@@ -1492,28 +1559,28 @@ function AIProviderModal({
               <div className="local-provider-notice">
                 <Icon name="settings" size={16} />
                 <div>
-                  <b>Traitement entièrement local</b>
-                  <p>Le contenu de vos messages ne quitte pas votre réseau.</p>
+                  <b>{t("settings.aiModal.localNoticeTitle")}</b>
+                  <p>{t("settings.aiModal.localNoticeDesc")}</p>
                 </div>
               </div>
               <div className="provider-config-fields">
                 <label className="full endpoint-field">
-                  <span>URL de terminaison</span>
+                  <span>{t("settings.aiModal.localEndpointLabel")}</span>
                   <input required type="url" defaultValue="http://localhost:11434/v1" />
-                  <small>Ollama, LM Studio et endpoints compatibles OpenAI sont supportés.</small>
+                  <small>{t("settings.aiModal.localEndpointHint")}</small>
                 </label>
                 <label>
-                  <span>Nom du modèle</span>
+                  <span>{t("settings.aiModal.modelName")}</span>
                   <input required defaultValue="auramate-v1" />
                 </label>
                 <label>
-                  <span>Clé ou jeton</span>
-                  <input type="password" placeholder="Optionnel" />
+                  <span>{t("settings.aiModal.keyOrToken")}</span>
+                  <input type="password" placeholder={t("settings.aiModal.optional")} />
                 </label>
               </div>
               <Toggle
-                label="Autoriser les connexions réseau locales"
-                description="Nécessaire pour joindre un serveur sur votre réseau."
+                label={t("settings.aiModal.allowLanLabel")}
+                description={t("settings.aiModal.allowLanDesc")}
               />
             </>
           )}
@@ -1524,10 +1591,10 @@ function AIProviderModal({
                 <div>
                   <span className="auramate-node decision">L</span>
                   <div>
-                    <b>Laya léger</b>
-                    <small>Décisions, triage et routage</small>
+                    <b>{t("settings.aiModal.layaTitle")}</b>
+                    <small>{t("settings.aiModal.layaDesc")}</small>
                   </div>
-                  <em>Rapide</em>
+                  <em>{t("settings.aiModal.fast")}</em>
                 </div>
                 <i>
                   <Icon name="arrowLeft" size={14} />
@@ -1535,43 +1602,43 @@ function AIProviderModal({
                 <div>
                   <span className="auramate-node custom">A</span>
                   <div>
-                    <b>Modèle Aura sur mesure</b>
-                    <small>Résumé et rédaction d’e-mails</small>
+                    <b>{t("settings.aiModal.customAuraTitle")}</b>
+                    <small>{t("settings.aiModal.customAuraDesc")}</small>
                   </div>
-                  <em>Spécialisé</em>
+                  <em>{t("settings.aiModal.specialized")}</em>
                 </div>
               </div>
               <div className="auramate-benefits">
                 <div>
                   <Icon name="bolt" size={15} />
                   <span>
-                    <b>Décisions instantanées</b>
-                    <small>Laya choisit l’action et le modèle adapté à chaque demande.</small>
+                    <b>{t("settings.aiModal.instantTitle")}</b>
+                    <small>{t("settings.aiModal.instantDesc")}</small>
                   </span>
                 </div>
                 <div>
                   <Icon name="mail" size={15} />
                   <span>
-                    <b>Entraîné pour l’e-mail</b>
-                    <small>Un petit modèle optimisé pour résumer, classer et rédiger.</small>
+                    <b>{t("settings.aiModal.trainedTitle")}</b>
+                    <small>{t("settings.aiModal.trainedDesc")}</small>
                   </span>
                 </div>
                 <div>
                   <Icon name="check" size={15} />
                   <span>
-                    <b>Aucune configuration</b>
-                    <small>Mises à jour et routage gérés automatiquement par AuraMail.</small>
+                    <b>{t("settings.aiModal.zeroConfigTitle")}</b>
+                    <small>{t("settings.aiModal.zeroConfigDesc")}</small>
                   </span>
                 </div>
               </div>
               <div className="auramate-mode">
-                <span>Mode de confidentialité</span>
+                <span>{t("settings.aiModal.privacyMode")}</span>
                 <div className="segmented-setting">
                   <button type="button" className="active">
-                    Hybride
+                    {t("settings.aiModal.modeHybrid")}
                   </button>
-                  <button type="button">Local prioritaire</button>
-                  <button type="button">Performance</button>
+                  <button type="button">{t("settings.aiModal.modeLocalFirst")}</button>
+                  <button type="button">{t("settings.aiModal.modePerformance")}</button>
                 </div>
               </div>
             </>
@@ -1583,21 +1650,21 @@ function AIProviderModal({
                 {testStatus === "testing" ? (
                   <>
                     <i />
-                    Test en cours…
+                    {t("settings.aiModal.testing")}
                   </>
                 ) : testStatus === "success" ? (
                   <>
                     <Icon name="check" size={14} />
-                    Connexion réussie
+                    {t("settings.aiModal.testSuccess")}
                   </>
                 ) : (
                   <>
                     <Icon name="bolt" size={14} />
-                    Tester la connexion
+                    {t("settings.aiModal.testAction")}
                   </>
                 )}
               </button>
-              {testStatus === "success" && <span>Réponse reçue en 184 ms</span>}
+              {testStatus === "success" && <span>{t("settings.aiModal.testLatency")}</span>}
             </div>
           )}
         </div>
@@ -1605,13 +1672,15 @@ function AIProviderModal({
         <footer>
           <span>
             <Icon name="check" size={13} />
-            Configuration stockée de façon sécurisée
+            {t("settings.aiModal.storedSecurely")}
           </span>
           <div>
             <button type="button" onClick={onClose}>
-              Annuler
+              {t("settings.aiModal.cancel")}
             </button>
-            <button type="submit">{active ? "Enregistrer" : "Enregistrer et activer"}</button>
+            <button type="submit">
+              {active ? t("settings.aiModal.save") : t("settings.aiModal.saveAndEnable")}
+            </button>
           </div>
         </footer>
       </form>
@@ -1626,6 +1695,7 @@ function AIProviderFirstRun({
   onSkip: () => void;
   onComplete: (provider: AIProvider) => void;
 }) {
+  const { locale, t } = useI18n();
   const [selected, setSelected] = useState<AIProvider | null>(null);
   const [stage, setStage] = useState<"choose" | "configure" | "downloading" | "ready">("choose");
   const [progress, setProgress] = useState(0);
@@ -1655,6 +1725,8 @@ function AIProviderFirstRun({
     }
   };
 
+  const downloadedGb = (Math.round((progress / 100) * 1.1 * 10) / 10).toLocaleString(locale);
+
   return (
     <div className="ai-first-run-backdrop">
       <section className="ai-first-run-modal">
@@ -1662,12 +1734,12 @@ function AIProviderFirstRun({
           <div>
             <img src={auraMailDark} alt="" />
             <span>
-              <b>Votre boîte est connectée</b>
-              <small>Dernière étape facultative</small>
+              <b>{t("settings.aiFirstRun.connectedTitle")}</b>
+              <small>{t("settings.aiFirstRun.optionalStep")}</small>
             </span>
           </div>
           <button onClick={onSkip}>
-            Passer
+            {t("settings.aiFirstRun.skip")}
             <Icon name="arrowLeft" size={14} />
           </button>
         </header>
@@ -1679,11 +1751,8 @@ function AIProviderFirstRun({
                 <Icon name="sparkles" size={20} />
               </span>
               <div>
-                <h2>Souhaitez-vous configurer l’intelligence Aura ?</h2>
-                <p>
-                  Aucun fournisseur n’est activé par défaut. Vous pouvez choisir maintenant ou
-                  continuer sans IA.
-                </p>
+                <h2>{t("settings.aiFirstRun.chooseTitle")}</h2>
+                <p>{t("settings.aiFirstRun.chooseDesc")}</p>
               </div>
             </div>
             <div className="first-run-provider-grid">
@@ -1693,9 +1762,9 @@ function AIProviderFirstRun({
                 </span>
                 <div>
                   <b>AuraMate</b>
-                  <small>Laya léger + modèle Aura sur mesure</small>
+                  <small>{t("settings.aiFirstRun.auramateDesc")}</small>
                 </div>
-                <em>Recommandé</em>
+                <em>{t("settings.aiFirstRun.recommended")}</em>
               </button>
               <button onClick={() => choose("claude")}>
                 <span className="ai-provider-mark claude">
@@ -1703,7 +1772,7 @@ function AIProviderFirstRun({
                 </span>
                 <div>
                   <b>Claude</b>
-                  <small>Connexion avec une clé Anthropic</small>
+                  <small>{t("settings.aiFirstRun.claudeDesc")}</small>
                 </div>
               </button>
               <button onClick={() => choose("openai")}>
@@ -1711,8 +1780,8 @@ function AIProviderFirstRun({
                   <BrandLogo brand="openai" label="OpenAI" />
                 </span>
                 <div>
-                  <b>OpenAI compatible</b>
-                  <small>Clé API et URL personnalisable</small>
+                  <b>{t("settings.aiFirstRun.openaiTitle")}</b>
+                  <small>{t("settings.aiFirstRun.openaiDesc")}</small>
                 </div>
               </button>
               <button onClick={() => choose("local")}>
@@ -1720,16 +1789,16 @@ function AIProviderFirstRun({
                   <LocalMachineLogo />
                 </span>
                 <div>
-                  <b>Modèle local</b>
-                  <small>Ollama, LM Studio ou endpoint privé</small>
+                  <b>{t("settings.aiModal.localName")}</b>
+                  <small>{t("settings.aiFirstRun.localDesc")}</small>
                 </div>
               </button>
             </div>
             <div className="first-run-privacy">
               <Icon name="check" size={14} />
               <span>
-                <b>Vous gardez le contrôle</b>
-                <small>Le fournisseur peut être changé ou désactivé à tout moment.</small>
+                <b>{t("settings.aiFirstRun.controlTitle")}</b>
+                <small>{t("settings.aiFirstRun.controlDesc")}</small>
               </span>
             </div>
           </div>
@@ -1745,7 +1814,7 @@ function AIProviderFirstRun({
           >
             <button type="button" onClick={() => setStage("choose")}>
               <Icon name="arrowLeft" size={14} />
-              Retour aux fournisseurs
+              {t("settings.aiFirstRun.back")}
             </button>
             <div className="first-run-selected">
               <span className={`ai-provider-mark ${selected}`}>
@@ -1759,26 +1828,28 @@ function AIProviderFirstRun({
               </span>
               <div>
                 <h2>
-                  Configurer{" "}
-                  {selected === "claude"
-                    ? "Claude"
-                    : selected === "openai"
-                      ? "OpenAI compatible"
-                      : "le modèle local"}
+                  {t("settings.aiModal.configureTitle", {
+                    name:
+                      selected === "claude"
+                        ? "Claude"
+                        : selected === "openai"
+                          ? t("settings.aiFirstRun.openaiTitle")
+                          : t("settings.aiFirstRun.configureLocal"),
+                  })}
                 </h2>
-                <p>Les identifiants seront stockés de façon chiffrée.</p>
+                <p>{t("settings.aiFirstRun.encryptedNotice")}</p>
               </div>
             </div>
             <div className="first-run-fields">
               {selected !== "local" && (
                 <label>
-                  <span>Clé API</span>
+                  <span>{t("settings.aiModal.apiKey")}</span>
                   <input required type="password" placeholder="••••••••••••••••••••" />
                 </label>
               )}
               {(selected === "openai" || selected === "local") && (
                 <label>
-                  <span>URL du point de terminaison</span>
+                  <span>{t("settings.aiModal.endpointUrl")}</span>
                   <input
                     required
                     type="url"
@@ -1791,7 +1862,7 @@ function AIProviderFirstRun({
                 </label>
               )}
               <label>
-                <span>Modèle</span>
+                <span>{t("settings.aiModal.model")}</span>
                 <input
                   required
                   defaultValue={
@@ -1806,9 +1877,9 @@ function AIProviderFirstRun({
             </div>
             <footer>
               <button type="button" onClick={onSkip}>
-                Configurer plus tard
+                {t("settings.aiFirstRun.configureLater")}
               </button>
-              <button type="submit">Tester et activer</button>
+              <button type="submit">{t("settings.aiFirstRun.testAndEnable")}</button>
             </footer>
           </form>
         )}
@@ -1824,45 +1895,53 @@ function AIProviderFirstRun({
                 <LocalMachineLogo />
               </span>
             </div>
-            <h2>Installation d’AuraMate</h2>
-            <p>Téléchargement du combo optimisé pour votre appareil.</p>
+            <h2>{t("settings.aiFirstRun.installingTitle")}</h2>
+            <p>{t("settings.aiFirstRun.installingDesc")}</p>
             <div className="download-total">
               <div>
-                <span>Progression totale</span>
+                <span>{t("settings.aiFirstRun.totalProgress")}</span>
                 <b>{progress}%</b>
               </div>
               <i>
                 <em style={{ width: `${progress}%` }} />
               </i>
-              <small>{Math.round((progress / 100) * 1.1 * 10) / 10} Go sur 1,1 Go</small>
+              <small>{t("settings.aiFirstRun.gbProgress", { downloaded: downloadedGb })}</small>
             </div>
             <div className="download-models">
               <div>
                 <span className="auramate-node decision">L</span>
                 <div>
-                  <b>Laya léger</b>
-                  <small>Moteur de décision · 420 Mo</small>
+                  <b>{t("settings.aiModal.layaTitle")}</b>
+                  <small>{t("settings.aiFirstRun.layaSize")}</small>
                   <i>
                     <em style={{ width: `${Math.min(progress * 1.5, 100)}%` }} />
                   </i>
                 </div>
-                <strong>{progress >= 67 ? "Installé" : "Téléchargement"}</strong>
+                <strong>
+                  {progress >= 67
+                    ? t("settings.aiFirstRun.installed")
+                    : t("settings.aiFirstRun.downloading")}
+                </strong>
               </div>
               <div>
                 <span className="auramate-node custom">A</span>
                 <div>
-                  <b>Modèle Aura sur mesure</b>
-                  <small>Résumé et rédaction · 680 Mo</small>
+                  <b>{t("settings.aiModal.customAuraTitle")}</b>
+                  <small>{t("settings.aiFirstRun.customAuraSize")}</small>
                   <i>
                     <em style={{ width: `${Math.max(0, (progress - 35) * 1.54)}%` }} />
                   </i>
                 </div>
-                <strong>{progress < 35 ? "En attente" : "Téléchargement"}</strong>
+                <strong>
+                  {progress < 35
+                    ? t("settings.aiFirstRun.waiting")
+                    : t("settings.aiFirstRun.downloading")}
+                </strong>
               </div>
             </div>
             <div className="download-note">
               <Icon name="check" size={14} />
-              L’installation continue même si vous fermez cette fenêtre.
+              {t("settings.aiFirstRun.backgroundNote")}
             </div>
           </div>
         )}
@@ -1872,26 +1951,25 @@ function AIProviderFirstRun({
             <span>
               <Icon name="check" size={27} />
             </span>
-            <h2>AuraMate est prêt</h2>
-            <p>
-              Laya et le modèle Aura sont installés. AuraMail peut maintenant trier, résumer et
-              rédiger localement.
-            </p>
+            <h2>{t("settings.aiFirstRun.readyTitle")}</h2>
+            <p>{t("settings.aiFirstRun.readyDesc")}</p>
             <div>
               <span>
-                <b>1,1 Go</b>
-                <small>Espace utilisé</small>
+                <b>{t("settings.aiFirstRun.spaceUsedValue")}</b>
+                <small>{t("settings.aiFirstRun.spaceUsedLabel")}</small>
               </span>
               <span>
-                <b>2 modèles</b>
-                <small>Installés</small>
+                <b>{t("settings.aiFirstRun.modelsCountValue")}</b>
+                <small>{t("settings.aiFirstRun.modelsCountLabel")}</small>
               </span>
               <span>
-                <b>Privé</b>
-                <small>Traitement local</small>
+                <b>{t("settings.aiFirstRun.privateValue")}</b>
+                <small>{t("settings.aiFirstRun.privateLabel")}</small>
               </span>
             </div>
-            <button onClick={() => onComplete("auramate")}>Terminer la configuration</button>
+            <button onClick={() => onComplete("auramate")}>
+              {t("settings.aiFirstRun.finish")}
+            </button>
           </div>
         )}
       </section>
@@ -1944,6 +2022,7 @@ function RuleCard({
   onToggle?: () => void;
   onDelete?: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <article className={`rule-card${enabled ? "" : " disabled"}`}>
       <div className="rule-card-title">
@@ -1955,12 +2034,17 @@ function RuleCard({
           <div className="rule-card-actions">
             {onToggle && (
               <button type="button" onClick={onToggle}>
-                {enabled ? "Désactiver" : "Activer"}
+                {enabled ? t("settings.rules.disable") : t("settings.rules.enable")}
               </button>
             )}
             {onDelete && (
-              <button type="button" className="danger" onClick={onDelete} aria-label="Supprimer la règle">
-                Supprimer
+              <button
+                type="button"
+                className="danger"
+                onClick={onDelete}
+                aria-label={t("settings.rules.deleteAria")}
+              >
+                {t("settings.rules.delete")}
               </button>
             )}
           </div>
@@ -1971,14 +2055,14 @@ function RuleCard({
         )}
       </div>
       <div className="rule-flow">
-        <span>Si</span>
+        <span>{t("settings.rules.if")}</span>
         <p>
           {condition}
           <small>{second}</small>
         </p>
         <Icon name="arrowLeft" size={15} />
-        <span>Alors</span>
-        <b>{actionLabel || "Ajouter le tag"}</b>
+        <span>{t("settings.ruleModal.then")}</span>
+        <b>{actionLabel || t("settings.ruleModal.action.addTag")}</b>
       </div>
     </article>
   );
@@ -1996,6 +2080,7 @@ function AuraMateLocalCard({
   onSelectLocal: () => void;
   onSelectExternal: () => void;
 }) {
+  const { t } = useI18n();
   const [status, setStatus] = useState<{
     installed: boolean;
     ollamaAvailable: boolean;
@@ -2082,13 +2167,14 @@ function AuraMateLocalCard({
     <div className="settings-card" style={{ marginBottom: 16 }}>
       <div className="ai-provider-heading">
         <div>
-          <h3>Modèle local AuraMate (Optionnel · ~1,1 Go)</h3>
-          <p>
-            {status?.message ??
-              "Exécutez AuraMate (auramate-v1) 100 % hors-ligne via Ollama ou utilisez un fournisseur externe."}
-          </p>
+          <h3>{t("settings.auramateCard.title")}</h3>
+          <p>{status?.message ?? t("settings.auramateCard.defaultDesc")}</p>
         </div>
-        <span>{activeProvider === "auramate" ? "Local actif" : "API externe"}</span>
+        <span>
+          {activeProvider === "auramate"
+            ? t("settings.auramateCard.localActive")
+            : t("settings.auramateCard.externalApi")}
+        </span>
       </div>
 
       {downloading && progress && (
@@ -2096,7 +2182,8 @@ function AuraMateLocalCard({
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 4 }}>
             <span>{progress.status}</span>
             <span>
-              {progress.downloadedMb.toFixed(0)} / {progress.totalMb.toFixed(0)} Mo ({progress.percent.toFixed(1)}%)
+              {progress.downloadedMb.toFixed(0)} / {progress.totalMb.toFixed(0)}{" "}
+              {t("settings.auramateCard.mbUnit")} ({progress.percent.toFixed(1)}%)
             </span>
           </div>
           <div style={{ height: 6, borderRadius: 999, background: "rgba(128,128,128,0.2)", overflow: "hidden" }}>
@@ -2117,12 +2204,12 @@ function AuraMateLocalCard({
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
         {!status?.installed && !downloading && (
           <button type="button" className="btn-primary" onClick={handleInstall}>
-            Télécharger AuraMate (~1,1 Go)
+            {t("settings.auramateCard.download")}
           </button>
         )}
         {downloading && (
           <button type="button" className="btn-secondary" onClick={handleCancel}>
-            Annuler le téléchargement
+            {t("settings.auramateCard.cancelDownload")}
           </button>
         )}
         {status?.installed && (
@@ -2132,17 +2219,17 @@ function AuraMateLocalCard({
               className={activeProvider === "auramate" ? "btn-primary" : "btn-secondary"}
               onClick={onSelectLocal}
             >
-              Utiliser AuraMate (Local)
+              {t("settings.auramateCard.useLocal")}
             </button>
             <button
               type="button"
               className={activeProvider !== "auramate" ? "btn-primary" : "btn-secondary"}
               onClick={onSelectExternal}
             >
-              Fournisseur externe (API)
+              {t("settings.auramateCard.useExternal")}
             </button>
             <button type="button" className="btn-secondary" onClick={handleRemove}>
-              Supprimer le modèle
+              {t("settings.auramateCard.removeModel")}
             </button>
           </>
         )}

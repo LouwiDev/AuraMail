@@ -40,7 +40,7 @@ pub struct StoredCustomAccount {
 fn validate_email(email: &str) -> Result<(), String> {
     let email = email.trim();
     let Some((local, domain)) = email.split_once('@') else {
-        return Err("Adresse e-mail invalide.".into());
+        return Err("Invalid email address.".into());
     };
     if local.is_empty()
         || domain.is_empty()
@@ -52,7 +52,7 @@ fn validate_email(email: &str) -> Result<(), String> {
         || email.chars().any(char::is_control)
         || email.matches('@').count() != 1
     {
-        return Err("Adresse e-mail invalide.".into());
+        return Err("Invalid email address.".into());
     }
     Ok(())
 }
@@ -73,34 +73,29 @@ fn generate_account_id(email: &str) -> String {
 fn load_custom_account_ids() -> Result<Vec<String>, String> {
     match keyring::Entry::new(CUSTOM_ACCOUNT_KEYRING_SERVICE, CUSTOM_ACCOUNT_INDEX_KEY) {
         Ok(entry) => match entry.get_password() {
-            Ok(value) => serde_json::from_str(&value).map_err(|_| {
-                "Index des comptes personnalisés illisible dans le coffre-fort.".to_string()
-            }),
+            Ok(value) => serde_json::from_str(&value)
+                .map_err(|_| "Unreadable custom account index in system keyring.".to_string()),
             Err(keyring::Error::NoEntry) => Ok(Vec::new()),
-            Err(_) => {
-                Err("Impossible de lire l’index des comptes dans le coffre-fort système.".into())
-            }
+            Err(_) => Err("Unable to read account index from system keyring.".into()),
         },
-        Err(_) => Err("Le coffre-fort sécurisé du système est indisponible.".into()),
+        Err(_) => Err("System secure keyring is unavailable.".into()),
     }
 }
 
 fn save_custom_account_ids(ids: &[String]) -> Result<(), String> {
     let entry = keyring::Entry::new(CUSTOM_ACCOUNT_KEYRING_SERVICE, CUSTOM_ACCOUNT_INDEX_KEY)
-        .map_err(|_| "Impossible d’ouvrir le coffre-fort sécurisé du système.".to_string())?;
+        .map_err(|_| "Unable to open system secure keyring.".to_string())?;
     if ids.is_empty() {
         match entry.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(_) => {
-                Err("Impossible de mettre à jour l’index des comptes dans le coffre-fort.".into())
-            }
+            Err(_) => Err("Unable to update account index in system keyring.".into()),
         }
     } else {
         let serialized = serde_json::to_string(ids)
-            .map_err(|_| "Impossible de préparer l’index des comptes.".to_string())?;
-        entry.set_password(&serialized).map_err(|_| {
-            "Impossible de sauvegarder l’index des comptes dans le coffre-fort.".into()
-        })
+            .map_err(|_| "Unable to serialize account index.".to_string())?;
+        entry
+            .set_password(&serialized)
+            .map_err(|_| "Unable to save account index in system keyring.".into())
     }
 }
 
@@ -111,26 +106,26 @@ pub async fn save_custom_mailbox(
 ) -> Result<ConnectedMailboxInfo, String> {
     validate_email(&config.email)?;
     if config.imap_host.trim().is_empty() {
-        return Err("Le serveur IMAP est requis.".into());
+        return Err("IMAP server is required.".into());
     }
     if config.smtp_host.trim().is_empty() {
-        return Err("Le serveur SMTP est requis.".into());
+        return Err("SMTP server is required.".into());
     }
     if config.username.trim().is_empty() {
-        return Err("L'identifiant / nom d'utilisateur est requis.".into());
+        return Err("Username is required.".into());
     }
 
     let clean_pwd = if let Some(pwd) = password.filter(|p| !p.trim().is_empty()) {
         crate::db_core::normalize_password(&pwd)
     } else {
         crate::db_core::get_account_password("", &config.email)
-            .ok_or_else(|| "Mot de passe manquant et introuvable dans le coffre-fort".to_string())?
+            .ok_or_else(|| "Missing password and not found in keyring.".to_string())?
     };
 
     let imap_port = config
         .imap_port
         .parse::<u16>()
-        .map_err(|_| "Port IMAP invalide".to_string())?;
+        .map_err(|_| "Invalid IMAP port.".to_string())?;
     if !clean_pwd.starts_with("xoauth2:") {
         crate::net_mail::verify_imap_credentials(
             &config.imap_host,
@@ -139,7 +134,7 @@ pub async fn save_custom_mailbox(
             &clean_pwd,
         )
         .await
-        .map_err(|e| format!("Échec de l'authentification IMAP: {}", e))?;
+        .map_err(|e| format!("IMAP authentication failed: {}", e))?;
     }
 
     let smtp_port = config.smtp_port.parse::<u16>().unwrap_or(465);
@@ -186,7 +181,7 @@ pub async fn save_custom_mailbox(
 #[tauri::command]
 pub async fn get_custom_mailboxes() -> Result<Vec<ConnectedMailboxInfo>, String> {
     let db_accounts = crate::db_core::load_accounts_from_db()
-        .map_err(|e| format!("Erreur lors de la lecture des comptes: {}", e))?;
+        .map_err(|e| format!("Error reading accounts: {}", e))?;
 
     let mailboxes = db_accounts
         .into_iter()
@@ -195,7 +190,7 @@ pub async fn get_custom_mailboxes() -> Result<Vec<ConnectedMailboxInfo>, String>
             provider: a.provider,
             email: a.email,
             display_name: if a.name.is_empty() {
-                "Boîte personnalisée".into()
+                "Custom mailbox".into()
             } else {
                 a.name
             },
@@ -210,7 +205,7 @@ pub async fn get_custom_mailboxes() -> Result<Vec<ConnectedMailboxInfo>, String>
 #[tauri::command]
 pub async fn remove_custom_mailbox(id: String) -> Result<(), String> {
     crate::db_core::delete_account_from_db(&id)
-        .map_err(|e| format!("Erreur lors de la suppression du compte: {}", e))?;
+        .map_err(|e| format!("Error removing account: {}", e))?;
 
     if let Ok(entry) = keyring::Entry::new(CUSTOM_ACCOUNT_KEYRING_SERVICE, &format!("pwd:{id}")) {
         let _ = entry.delete_credential();
@@ -268,6 +263,6 @@ pub async fn update_account_signature(account_id: String, signature: String) -> 
         "UPDATE accounts SET signature = ?1 WHERE id = ?2",
         rusqlite::params![signature, account_id],
     )
-    .map_err(|e| format!("Erreur signature: {e}"))?;
+    .map_err(|e| format!("Signature error: {e}"))?;
     Ok(())
 }

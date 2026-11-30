@@ -105,18 +105,18 @@ pub async fn summarize_thread_content(
 
     if settings.enabled && settings.provider != "rules_only" {
         let system_prompt =
-            "Tu es Aura Copilot, assistant d'élite pour la boîte mail. Résume l'email fourni. \
-Réponds STRICTEMENT sous forme de JSON valide avec les clés suivantes :\n\
+            "You are Aura Copilot, an elite email assistant. Summarize the provided email in the email's language (default to English if unclear). \
+Respond STRICTLY with valid JSON using the following keys:\n\
 {\n\
-  \"summary\": \"Résumé clair en 2-3 phrases\",\n\
-  \"key_points\": [\"point clé 1\", \"point clé 2\"],\n\
-  \"next_action\": \"Action recommandée ou suite à donner (optionnel)\",\n\
-  \"sentiment\": \"Neutre\" | \"Urgent\" | \"Positif\" | \"Action requise\"\n\
+  \"summary\": \"Clear 2-3 sentence summary\",\n\
+  \"key_points\": [\"key point 1\", \"key point 2\"],\n\
+  \"next_action\": \"Recommended action or follow-up (optional)\",\n\
+  \"sentiment\": \"Neutral\" | \"Urgent\" | \"Positive\" | \"Action required\"\n\
 }";
 
         let bounded_content: String = content.chars().take(2000).collect();
         let user_prompt = format!(
-            "Sujet: {}\nExpéditeur: {}\nContenu du message:\n{}",
+            "Subject: {}\nSender: {}\nMessage content:\n{}",
             subject, sender, bounded_content
         );
 
@@ -158,14 +158,15 @@ Réponds STRICTEMENT sous forme de JSON valide avec les clés suivantes :\n\
     }
 
     if key_points.is_empty() {
-        key_points.push(format!("Message concernant : {}", subject));
+        key_points.push(format!("Message regarding: {}", subject));
     }
 
     let next_action = if clean_text.to_lowercase().contains("merci de")
         || clean_text.to_lowercase().contains("veuillez")
+        || clean_text.to_lowercase().contains("please")
         || clean_text.to_lowercase().contains("urgent")
     {
-        Some("Une réponse ou confirmation semble requise.".to_string())
+        Some("A reply or confirmation appears to be required.".to_string())
     } else {
         None
     };
@@ -176,10 +177,12 @@ Réponds STRICTEMENT sous forme de JSON valide avec les clés suivantes :\n\
         "Urgent".to_string()
     } else if clean_text.to_lowercase().contains("merci")
         || clean_text.to_lowercase().contains("félicitations")
+        || clean_text.to_lowercase().contains("thank")
+        || clean_text.to_lowercase().contains("congratulations")
     {
-        "Positif".to_string()
+        "Positive".to_string()
     } else {
-        "Neutre".to_string()
+        "Neutral".to_string()
     };
 
     let short_summary = if clean_text.len() > 180 {
@@ -187,7 +190,7 @@ Réponds STRICTEMENT sous forme de JSON valide avec les clés suivantes :\n\
     } else if !clean_text.is_empty() {
         clean_text
     } else {
-        format!("Message de {} au sujet de « {} ».", sender, subject)
+        format!("Message from {} regarding \"{}\".", sender, subject)
     };
 
     Ok(ThreadSummaryResult {
@@ -221,53 +224,53 @@ pub async fn draft_contextual_reply(
             String::new()
         } else {
             format!(
-                "\n\nExemples d'emails envoyés (SENT) pour reproduire fidèlement le ton, la structure et la signature de l'utilisateur :\n{}",
+                "\n\nExamples of sent emails (SENT) to match the user's tone, structure, and signature:\n{}",
                 sent_examples.join("\n---\n")
             )
         };
         let is_rewrite = matches!(intent, "warm" | "formal" | "concise" | "polish" | "rewrite");
         let (system_prompt, user_prompt) = if is_rewrite {
             let style_desc = match intent {
-                "warm" => "Rendre ce message chaleureux, bienveillant, agréable et naturel, tout en corrigeant l'orthographe et la grammaire.",
-                "formal" => "Rendre ce message formel, soigné, courtois et élégant, digne d'un échange professionnel de haut niveau.",
-                "concise" => "Rendre ce message direct, percutant et concis, en éliminant les redondances tout en restant courtois.",
-                _ => "Améliorer le style, la clarté et l'impact de ce message en français soigné.",
+                "warm" => "Make this message warm, friendly, pleasant, and natural while fixing spelling and grammar.",
+                "formal" => "Make this message formal, polished, courteous, and refined, suitable for high-level professional correspondence.",
+                "concise" => "Make this message direct, impactful, and concise, removing redundancies while remaining courteous.",
+                _ => "Improve the style, clarity, and impact of this message in polished language matching the original message's language (default to English).",
             };
             (
                 format!(
-                    "Tu es un assistant de rédaction d'élite pour la messagerie AuraMail. \
-Ta tâche est de réécrire et sublimer le message fourni selon le style demandé.\n\
-Style cible : {}\n\
-Directives spécifiques : {}{}\n\
-RÈGLE STRICTE : Réponds UNIQUEMENT avec le texte final réécrit, prêt à l'envoi. Ne mets aucun commentaire, préambule, ni guillemets.",
+                    "You are an elite writing assistant for AuraMail. \
+Your task is to rewrite and polish the provided message in the requested style, preserving the original language (or English by default).\n\
+Target style: {}\n\
+Specific instructions: {}{}\n\
+STRICT RULE: Respond ONLY with the final rewritten text, ready to send. Do not include any commentary, preamble, or quotation marks.",
                     style_desc,
-                    custom_instructions.unwrap_or("Conserver l'intention et le sens d'origine"),
+                    custom_instructions.unwrap_or("Preserve the original intent and meaning"),
                     style_block
                 ),
-                format!("Message à réécrire :\n{}", content)
+                format!("Message to rewrite:\n{}", content)
             )
         } else {
             let intent_desc = match intent {
-                "agree" => "Confirmer son accord / accepter la demande ou la proposition avec bienveillance.",
-                "decline" => "Refuser poliment et courtoisement avec regret.",
-                "request_info" => "Demander des précisions ou poser des questions complémentaires nécessaires.",
-                _ => "Répondre de manière adaptée et professionnelle.",
+                "agree" => "Confirm agreement / accept the request or proposal warmly.",
+                "decline" => "Politely and courteously decline with regret.",
+                "request_info" => "Ask for clarification or follow-up details needed.",
+                _ => "Reply appropriately and professionally.",
             };
 
             (
                 format!(
-                    "Tu es un assistant de rédaction d'emails d'élite. Rédige une réponse d'email en français professionnel, chaleureux et concis.\n\
-Intention : {}\n\
-Directives complémentaires : {}\n\
-Signature : {}{}\n\
-Réponds UNIQUEMENT avec le corps de l'email prêt à envoyer (sans préambule ni méta-commentaire).",
+                    "You are an elite email drafting assistant. Write a professional, warm, and concise email reply in the language of the received email (default to English if unclear).\n\
+Intent: {}\n\
+Additional instructions: {}\n\
+Signature: {}{}\n\
+Respond ONLY with the email body ready to send (no preamble or meta-commentary).",
                     intent_desc,
-                    custom_instructions.unwrap_or("Aucune"),
+                    custom_instructions.unwrap_or("None"),
                     signoff,
                     style_block
                 ),
                 format!(
-                    "Email reçu de : {}\nSujet : {}\nContenu :\n{}",
+                    "Email received from: {}\nSubject: {}\nContent:\n{}",
                     sender, subject, content
                 )
             )
@@ -287,45 +290,45 @@ Réponds UNIQUEMENT avec le corps de l'email prêt à envoyer (sans préambule n
 
     // Heuristic offline templates
     let sender_first_name = sender.split_whitespace().next().unwrap_or(sender);
-    let greeting = format!("Bonjour {},", sender_first_name);
+    let greeting = format!("Hello {},", sender_first_name);
 
     let draft_body = match intent {
         "warm" => {
             if content.trim().is_empty() {
-                format!("Bonjour {},\n\nJ'espère que vous allez très bien.\n\nBien chaleureusement,\n{}", sender_first_name, signoff)
+                format!("Hello {},\n\nI hope you are doing very well.\n\nWarm regards,\n{}", sender_first_name, signoff)
             } else {
-                format!("{}\n\nBien chaleureusement,\n{}", content.trim(), signoff)
+                format!("{}\n\nWarm regards,\n{}", content.trim(), signoff)
             }
         }
         "formal" => {
             if content.trim().is_empty() {
-                format!("Madame, Monsieur,\n\nJe vous prie d'agréer l'expression de mes salutations distinguées.\n\n{}", signoff)
+                format!("Dear Sir or Madam,\n\nYours faithfully,\n\n{}", signoff)
             } else {
-                format!("Madame, Monsieur,\n\n{}\n\nRestant à votre entière disposition,\n\nBien cordialement,\n{}", content.trim(), signoff)
+                format!("Dear Sir or Madam,\n\n{}\n\nPlease let me know if you need anything further.\n\nBest regards,\n{}", content.trim(), signoff)
             }
         }
         "concise" => content.trim().to_string(),
         "agree" => {
             format!(
-                "{}\n\nJe vous remercie pour votre message.\n\nJe vous confirme mon accord concernant {}.\n\nRestant à votre disposition,\n\nBien cordialement,\n{}",
+                "{}\n\nThank you for your message.\n\nI confirm my agreement regarding {}.\n\nPlease let me know if you need anything else.\n\nBest regards,\n{}",
                 greeting, subject, signoff
             )
         }
         "decline" => {
             format!(
-                "{}\n\nJe vous remercie pour votre message et l'intérêt porté à ce sujet.\n\nAprès examen, je ne pourrai malheureusement pas donner une suite favorable à cette demande pour le moment.\n\nEn vous souhaitant une excellente continuation,\n\nBien cordialement,\n{}",
+                "{}\n\nThank you for your message and interest.\n\nAfter careful consideration, I am unfortunately unable to move forward with this request at the moment.\n\nWishing you all the best,\n\nBest regards,\n{}",
                 greeting, signoff
             )
         }
         "request_info" => {
             format!(
-                "{}\n\nMerci pour votre retour au sujet de « {} ».\n\nPourriez-vous me préciser les détails suivants afin que je puisse avancer : \n- \n- \n\nMerci par avance pour votre retour,\n\nBien cordialement,\n{}",
+                "{}\n\nThank you for your message regarding \"{}\".\n\nCould you please clarify the following details so I can proceed:\n- \n- \n\nThank you in advance,\n\nBest regards,\n{}",
                 greeting, subject, signoff
             )
         }
         _ => {
             format!(
-                "{}\n\nBien reçu votre message concernant « {} ».\n\nJe reviens vers vous très prochainement.\n\nBien cordialement,\n{}",
+                "{}\n\nThank you for your message regarding \"{}\".\n\nI will get back to you shortly.\n\nBest regards,\n{}",
                 greeting, subject, signoff
             )
         }
@@ -372,16 +375,16 @@ pub async fn extract_action_items_from_text(
     let settings = get_ai_settings_from_db().unwrap_or_default();
 
     if settings.enabled && settings.provider != "rules_only" {
-        let system_prompt = "Tu es un extracteur d'entités et d'actions pour boîte mail. \
-Analyse le message et retourne STRICTEMENT un JSON valide avec :\n\
+        let system_prompt = "You are an entity and action extractor for an email client. \
+Analyze the message and return STRICTLY valid JSON (using the email's language for descriptions, defaulting to English) with:\n\
 {\n\
-  \"tasks\": [{\"task\": \"description de l'action\", \"assignee\": \"personne ou null\", \"priority\": \"haute\"|\"normale\"|\"basse\"}],\n\
-  \"deadlines\": [{\"title\": \"motif de l'échéance\", \"dateStr\": \"date ou délai\", \"isApproaching\": true|false}],\n\
-  \"contacts\": [{\"name\": \"Nom\", \"email\": \"email ou null\", \"role\": \"role ou null\"}],\n\
-  \"keyFigures\": [\"montant, numéro de dossier ou de suivi\"]\n\
+  \"tasks\": [{\"task\": \"action description\", \"assignee\": \"person or null\", \"priority\": \"high\"|\"normal\"|\"low\"}],\n\
+  \"deadlines\": [{\"title\": \"deadline reason\", \"dateStr\": \"date or timeframe\", \"isApproaching\": true|false}],\n\
+  \"contacts\": [{\"name\": \"Name\", \"email\": \"email or null\", \"role\": \"role or null\"}],\n\
+  \"keyFigures\": [\"amount, case number, or tracking number\"]\n\
 }";
 
-        let user_prompt = format!("Sujet: {}\nTexte:\n{}", subject, content);
+        let user_prompt = format!("Subject: {}\nText:\n{}", subject, content);
 
         if let Ok(response) = call_llm(&settings, system_prompt, &user_prompt, Some(0.2)).await {
             if let Some(start) = response.find('{') {
@@ -423,7 +426,7 @@ Analyse le message et retourne STRICTEMENT un JSON valide avec :\n\
             let first_line = slice.lines().next().unwrap_or(slice).trim();
             if !first_line.is_empty() {
                 deadlines.push(ExtractedDeadline {
-                    title: format!("Échéance mentionnée : {}", first_line),
+                    title: format!("Deadline mentioned: {}", first_line),
                     date_str: first_line
                         .split_whitespace()
                         .take(4)
@@ -557,12 +560,12 @@ pub async fn copilot_chat_turn(
 
     if is_greeting {
         return Ok(CopilotChatResponse {
-            reply: "Bonjour ! Je suis Aura Copilot, votre assistant intelligent et privé pour votre messagerie.\n\nJe peux vous aider à :\n• **Rechercher et trouver** vos courriels en langage naturel (ex: « les factures d'octobre », « les mails de mon prof », « billets de train »)\n• **Résumer** vos longs fils de discussion en quelques points clés\n• **Rédiger** des réponses professionnelles adaptées (accord, refus poli, demande de précisions)\n• **Extraire** les tâches, échéances, montants et contacts clés de vos messages\n\nQue souhaitez-vous faire ?".to_string(),
+            reply: "Hello! I'm Aura Copilot, your private intelligent email assistant.\n\nI can help you:\n• **Search and find** emails in natural language (e.g. \"invoices from October\", \"emails from my professor\", \"train tickets\")\n• **Summarize** long threads into key points\n• **Draft** tailored professional replies (accept, polite decline, request details)\n• **Extract** tasks, deadlines, amounts, and key contacts from your messages\n\nWhat would you like to do?".to_string(),
             citations: vec![],
             suggested_actions: vec![
-                "Rechercher mes factures récentes".to_string(),
-                "Afficher les messages prioritaires non lus".to_string(),
-                "Extraire les tâches de mon dernier email".to_string(),
+                "Search my recent invoices".to_string(),
+                "Show unread priority messages".to_string(),
+                "Extract tasks from my latest email".to_string(),
             ],
         });
     }
@@ -619,8 +622,8 @@ pub async fn copilot_chat_turn(
                         relevance_score: 25.0,
                         matched_reasons: r
                             .get::<_, Option<String>>(11)?
-                            .map(|d| vec![format!("Échéance : {d}")])
-                            .unwrap_or_else(|| vec!["Classé urgent".to_string()]),
+                            .map(|d| vec![format!("Deadline: {d}")])
+                            .unwrap_or_else(|| vec!["Tagged urgent".to_string()]),
                     })
                 }) {
                     for item in rows.flatten() {
@@ -654,7 +657,7 @@ pub async fn copilot_chat_turn(
                 format!(" [{}]", res.matched_reasons.join(", "))
             };
             context_text.push_str(&format!(
-                "- [Ref #{}] De: {} <{}> | Sujet: {} | Date: {}{}\nAperçu: {}\n\n",
+                "- [Ref #{}] From: {} <{}> | Subject: {} | Date: {}{}\nPreview: {}\n\n",
                 res.id, res.sender, res.from_address, res.subject, res.date, extra, res.snippet
             ));
         }
@@ -662,23 +665,23 @@ pub async fn copilot_chat_turn(
 
     if settings.enabled && settings.provider != "rules_only" {
         let mut system_prompt = String::from(
-            "Tu es Aura Copilot (propulsé par AuraMate), l'assistant intelligent de messagerie d'AuraMail. \
-Tu es précis, chaleureux, concis et factuel. Réponds toujours en français. \
-Ne jamais inventer d'emails, de noms ou de commandes absents du contexte fourni.\n",
+            "You are Aura Copilot (powered by AuraMate), AuraMail's intelligent email assistant. \
+You are accurate, warm, concise, and factual. Always respond in the same language as the user's message (default to English if unclear). \
+Never invent emails, names, or commands that are not in the provided context.\n",
         );
         if !thread_context.is_empty() {
-            system_prompt.push_str("\nContexte du fil actuellement ouvert :\n");
+            system_prompt.push_str("\nCurrently open thread context:\n");
             system_prompt.push_str(&thread_context);
             system_prompt.push('\n');
         }
-        system_prompt.push_str("\nCourriels trouvés dans la base SQLite de l'utilisateur :\n");
+        system_prompt.push_str("\nEmails found in the user's local SQLite database:\n");
         if context_text.is_empty() {
-            system_prompt.push_str("(Aucun courriel spécifique trouvé pour cette requête)\n");
+            system_prompt.push_str("(No specific email found for this query)\n");
         } else {
             system_prompt.push_str(&context_text);
         }
         system_prompt.push_str(
-            "\nConsigne : Si un ou plusieurs emails du contexte répondent à la demande, synthétise les informations clés (sujet, expéditeur, date, référence/statut) de manière claire. Sinon, indique honnêtement qu'aucun email correspondant n'a été trouvé en base locale et propose comment affiner la recherche.",
+            "\nInstruction: If one or more emails in the context answer the request, clearly summarize the key details (subject, sender, date, reference/status). Otherwise, honestly state that no matching email was found locally and suggest how to refine the search.",
         );
 
         let chat_history = messages
@@ -692,9 +695,9 @@ Ne jamais inventer d'emails, de noms ou de commandes absents du contexte fourni.
             let trimmed = reply.trim();
             if !trimmed.is_empty() {
                 let suggested_actions = vec![
-                    "Résumer les derniers messages".to_string(),
-                    "Afficher les factures en attente".to_string(),
-                    "Préparer une réponse".to_string(),
+                    "Summarize recent messages".to_string(),
+                    "Show pending invoices".to_string(),
+                    "Draft a reply".to_string(),
                 ];
                 return Ok(CopilotChatResponse {
                     reply: trimmed.to_string(),
@@ -708,21 +711,21 @@ Ne jamais inventer d'emails, de noms ou de commandes absents du contexte fourni.
     // Offline assistant response
     let offline_reply = if citations.is_empty() {
         format!(
-            "Je suis Aura Copilot. Je n'ai pas trouvé de courriels correspondant directement à votre recherche « {} ».\n\nVous pouvez reformuler avec d'autres mots-clés, un expéditeur (ex: « de sophie ») ou une date (ex: « factures d'octobre »).",
+            "I'm Aura Copilot. I couldn't find any emails directly matching \"{}\".\n\nTry rephrasing with different keywords, a sender (e.g., \"from sophie\"), or a date (e.g., \"october invoices\").",
             last_user_msg
         )
     } else {
         let mut msg = format!(
-            "J'ai trouvé {} message(s) correspondant à votre recherche :\n",
+            "I found {} message(s) matching your search:\n",
             citations.len()
         );
         for cit in &citations {
             msg.push_str(&format!(
-                "\n• **{}** (De : {})\n  _{}_\n",
+                "\n• **{}** (From: {})\n  _{}_\n",
                 cit.subject, cit.sender, cit.snippet
             ));
         }
-        msg.push_str("\nVous pouvez cliquer sur une citation ci-dessous pour ouvrir le courriel directement.");
+        msg.push_str("\nYou can click a citation below to open the email directly.");
         msg
     };
 
@@ -730,9 +733,9 @@ Ne jamais inventer d'emails, de noms ou de commandes absents du contexte fourni.
         reply: offline_reply,
         citations,
         suggested_actions: vec![
-            "Ouvrir la boîte de réception".to_string(),
-            "Rechercher les factures".to_string(),
-            "Messages urgents".to_string(),
+            "Open inbox".to_string(),
+            "Search invoices".to_string(),
+            "Urgent messages".to_string(),
         ],
     })
 }
@@ -771,7 +774,7 @@ mod tests {
 
         assert_eq!(res.subject, "Re: Invitation conférence IA");
         assert!(res.body.contains("Pierre"));
-        assert!(res.body.contains("accord") || res.body.contains("confirme"));
+        assert!(res.body.contains("agree") || res.body.contains("confirm"));
         assert!(res.body.contains("Alexandre"));
     }
 
@@ -789,7 +792,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(res.subject, "Re: Proposition commerciale");
-        assert!(res.body.contains("malheureusement") || res.body.contains("pas donner"));
+        assert!(res.body.contains("unfortunately") || res.body.contains("unable"));
     }
 
     #[tokio::test]

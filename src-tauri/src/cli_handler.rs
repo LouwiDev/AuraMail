@@ -10,7 +10,7 @@ pub async fn run_cli(args: Vec<String>) -> Result<(), String> {
     }
 
     // Initialize SQLite database
-    let _ = db_core::init_db().map_err(|e| format!("Erreur initialisation DB: {e}"))?;
+    let _ = db_core::init_db().map_err(|e| format!("DB initialization error: {e}"))?;
 
     let command = args[0].as_str();
     let cmd_args = &args[1..];
@@ -28,7 +28,7 @@ pub async fn run_cli(args: Vec<String>) -> Result<(), String> {
         "sync" => handle_sync(cmd_args).await,
         other => {
             eprintln!(
-                "Commande inconnue : '{}'. Tapez 'auramail-cli help' pour voir l'aide.",
+                "Unknown command: '{}'. Run 'auramail-cli help' for usage.",
                 other
             );
             std::process::exit(1);
@@ -40,54 +40,53 @@ fn print_help() {
     println!(
         r#"
 ╔═══════════════════════════════════════════════════════════════════════════════╗
-║                      AuraMail CLI — Diagnostic Moteur & IA                    ║
+║                      AuraMail CLI — Engine & AI Diagnostics                   ║
 ╚═══════════════════════════════════════════════════════════════════════════════╝
 
-UTILISATION:
-    auramail-cli <COMMANDE> [ARGUMENTS...]
-    cargo run --bin auramail-cli -- <COMMANDE> [ARGUMENTS...]
+USAGE:
+    auramail-cli <COMMAND> [ARGS...]
+    cargo run --bin auramail-cli -- <COMMAND> [ARGS...]
 
-COMMANDES DISPONIBLES:
+AVAILABLE COMMANDS:
 
     stats [account_id]
-        Affiche les statistiques globales de la boîte (chemin DB, total courriels,
-        courriels déjà triés, restants, répartition par dossier et par catégorie).
+        Show global mailbox statistics (DB path, total emails, triaged count,
+        remaining count, breakdown by folder and category).
 
     categories (alias: rules)
-        Liste toutes les catégories configurées (système et personnalisées),
-        leurs priorités, règles strictes d'expéditeurs et de mots-clés.
+        List all configured categories (system and custom), their priorities,
+        strict sender rules, and strict keyword rules.
 
-    classify <expéditeur> <sujet> [extrait]
-        Simule la classification locale instantanée Laya sur un courriel.
-        Affiche la catégorie prédite, le niveau de confiance, la règle appliquée
-        et la latence de calcul exacte en microsecondes.
+    classify <sender> <subject> [snippet]
+        Simulate instant local Laya classification on an email.
+        Shows predicted category, confidence level, matched rule, and exact
+        compute latency in microseconds.
 
-    inspect <id_ou_message_id>
-        Inspecte en profondeur un e-mail dans la base de données :
-        métadonnées complètes, statut dans triaged_email_records et historique ai_triage_feedback.
+    inspect <id_or_message_id>
+        Deep-inspect an email in the database: full metadata, status in
+        triaged_email_records, and ai_triage_feedback history.
 
-    reclassify <message_id> <nouvelle_catégorie> [--domain | --sender] [--keyword MOT_CLE]
-        Reclasse un e-mail et applique l'apprentissage automatique Laya.
-        Affiche la règle mémorisée et teste son effet immédiat.
+    reclassify <message_id> <new_category> [--domain | --sender] [--keyword KEYWORD]
+        Reclassify an email and apply Laya auto-learning.
+        Displays the learned rule and tests its immediate effect.
 
-    deep-triage [--limit N] [--folder DOSSIER]
-        Exécute un lot de triage Laya en profondeur directement en arrière-plan
-        et affiche le rapport de performance et de répartition.
+    deep-triage [--limit N] [--inbox-only]
+        Run a deep Laya triage batch in the background and display
+        performance and category distribution report.
 
     clear-tags [account_id]
-        Réinitialise et détague l'intégralité des courriels (tous dossiers compris)
-        pour repartir de zéro.
+        Reset and untag all emails (across all folders) to start fresh.
 
-    list-emails [--folder DOSSIER] [--limit N]
-        Liste les derniers messages enregistrés dans la base avec leur statut de tri.
+    list-emails [--folder FOLDER] [--limit N]
+        List the latest messages in the database with their triage status.
 
     accounts
-        Liste les boîtes et comptes configurés dans la base locale.
+        List configured mailboxes and accounts in the local database.
 
-    sync [account_id] [dossier]
-        Synchronise immédiatement via IMAP le dossier demandé (INBOX par défaut).
+    sync [account_id] [folder]
+        Immediately sync the requested folder via IMAP (INBOX by default).
 
-EXEMPLES:
+EXAMPLES:
     auramail-cli stats
     auramail-cli categories
     auramail-cli classify "scolarite@univ-ubs.fr" "Emploi du temps du semestre"
@@ -101,10 +100,10 @@ async fn handle_stats(args: &[String]) -> Result<(), String> {
     let account_id = args.first().cloned();
     let db_path = db_core::get_db_path();
 
-    println!("[DB] Base de données : {}", db_path.display());
+    println!("[DB] Database: {}", db_path.display());
     println!(
-        "[COMPTE] Compte filtré : {}",
-        account_id.as_deref().unwrap_or("Tous les comptes")
+        "[ACCOUNT] Filtered account: {}",
+        account_id.as_deref().unwrap_or("All accounts")
     );
     println!("--------------------------------------------------");
 
@@ -117,25 +116,25 @@ async fn handle_stats(args: &[String]) -> Result<(), String> {
     };
 
     println!(
-        "[STATS] Total courriels (tous dossiers) : {}",
+        "[STATS] Total emails (all folders)      : {}",
         stats.total_emails
     );
     println!(
-        "[OK] Déjà triés                         : {} ({:.1}%)",
+        "[OK] Already triaged                    : {} ({:.1}%)",
         stats.triaged_count, percent_done
     );
     println!(
-        "[INFO] Restants à trier                 : {}",
+        "[INFO] Remaining to triage              : {}",
         stats.remaining_count
     );
     println!(
-        "[DOSSIERS] Nombre de dossiers           : {}",
+        "[FOLDERS] Folder count                  : {}",
         stats.folders.len()
     );
 
-    println!("\n[DOSSIERS] Répartition par dossier :");
+    println!("\n[FOLDERS] Breakdown by folder:");
     for f in &stats.folders {
-        println!("   • {:<24} : {:>5} courriel(s)", f.folder, f.count);
+        println!("   • {:<24} : {:>5} email(s)", f.folder, f.count);
     }
 
     // Category distribution in triaged_email_records
@@ -155,14 +154,14 @@ async fn handle_stats(args: &[String]) -> Result<(), String> {
         })
         .map_err(|e| e.to_string())?;
 
-    println!("\n[CATEGORIES] Répartition par catégorie triée :");
+    println!("\n[CATEGORIES] Breakdown by triaged category:");
     let mut total_cats = 0;
     for cr in cat_rows.flatten() {
         total_cats += cr.1;
-        println!("   • #{:<20} : {:>5} courriel(s)", cr.0, cr.1);
+        println!("   • #{:<20} : {:>5} email(s)", cr.0, cr.1);
     }
     if total_cats == 0 {
-        println!("   (Aucun courriel trié actuellement dans triaged_email_records)");
+        println!("   (No triaged emails currently in triaged_email_records)");
     }
 
     Ok(())
@@ -171,41 +170,41 @@ async fn handle_stats(args: &[String]) -> Result<(), String> {
 async fn handle_categories() -> Result<(), String> {
     let categories = ai_triage::list_triage_categories().await?;
     println!(
-        "[REGLES] Catégories & Règles configurées ({} au total) :",
+        "[RULES] Configured Categories & Rules ({} total):",
         categories.len()
     );
     println!("===============================================================================");
 
     for cat in &categories {
         let tag = if cat.is_system {
-            "système"
+            "system"
         } else {
-            "personnalisée"
+            "custom"
         };
         println!(
-            "• #{} [{}] — Priorité {} — Action: {}",
+            "• #{} [{}] — Priority {} — Action: {}",
             cat.name, tag, cat.priority, cat.suggested_action
         );
         if !cat.description.is_empty() {
-            println!("  Description : {}", cat.description);
+            println!("  Description: {}", cat.description);
         }
         if !cat.strict_senders.is_empty() {
             println!(
-                "  Expéditeurs stricts ({}) : {}",
+                "  Strict senders ({}) : {}",
                 cat.strict_senders.split(',').count(),
                 cat.strict_senders
             );
         } else {
-            println!("  Expéditeurs stricts : (aucun)");
+            println!("  Strict senders : (none)");
         }
         if !cat.strict_keywords.is_empty() {
             println!(
-                "  Mots-clés stricts ({})   : {}",
+                "  Strict keywords ({}): {}",
                 cat.strict_keywords.split(',').count(),
                 cat.strict_keywords
             );
         } else {
-            println!("  Mots-clés stricts   : (aucun)");
+            println!("  Strict keywords: (none)");
         }
         println!("-------------------------------------------------------------------------------");
     }
@@ -215,7 +214,7 @@ async fn handle_categories() -> Result<(), String> {
 
 async fn handle_classify(args: &[String]) -> Result<(), String> {
     if args.len() < 2 {
-        eprintln!("Usage: auramail-cli classify <expéditeur> <sujet> [extrait]");
+        eprintln!("Usage: auramail-cli classify <sender> <subject> [snippet]");
         return Ok(());
     }
 
@@ -236,35 +235,35 @@ async fn handle_classify(args: &[String]) -> Result<(), String> {
     let score = ai_triage::laya_compute_score(&categories, &input);
     let elapsed = start.elapsed();
 
-    println!("[CLASSIFY] Résultat classification Laya :");
+    println!("[CLASSIFY] Laya classification result:");
     println!("--------------------------------------------------");
-    println!("Expéditeur        : {}", sender);
-    println!("Sujet             : {}", subject);
+    println!("Sender             : {}", sender);
+    println!("Subject            : {}", subject);
     if !snippet.is_empty() {
-        println!("Extrait           : {}", snippet);
+        println!("Snippet            : {}", snippet);
     }
-    println!("Catégorie prédite : #{}", score.category);
+    println!("Predicted category : #{}", score.category);
     println!(
-        "Niveau confiance  : {:.1}% ({})",
+        "Confidence         : {:.1}% ({})",
         score.confidence * 100.0,
         score.confidence
     );
-    println!("Action suggérée   : {}", score.action);
-    println!("Raison / Règle    : {}", score.reason);
+    println!("Suggested action   : {}", score.action);
+    println!("Reason / Rule      : {}", score.reason);
     if let Some(ref sec) = score.second_category {
-        println!("Seconde catégorie : #{} (marge: {:.2})", sec, score.margin);
+        println!("Second category    : #{} (margin: {:.2})", sec, score.margin);
     }
     println!(
-        "Temps de calcul   : {:?} ({} µs)",
+        "Compute time       : {:?} ({} µs)",
         elapsed,
         elapsed.as_micros()
     );
     println!(
-        "Ambiguïté / Grill : {}",
+        "Ambiguity / Grill  : {}",
         if score.is_ambiguous {
-            "OUI (dilemme serré)"
+            "YES (close tie)"
         } else {
-            "NON (classification autonome)"
+            "NO (autonomous classification)"
         }
     );
 
@@ -273,7 +272,7 @@ async fn handle_classify(args: &[String]) -> Result<(), String> {
 
 async fn handle_inspect(args: &[String]) -> Result<(), String> {
     if args.is_empty() {
-        eprintln!("Usage: auramail-cli inspect <id_ou_message_id>");
+        eprintln!("Usage: auramail-cli inspect <id_or_message_id>");
         return Ok(());
     }
 
@@ -315,34 +314,34 @@ async fn handle_inspect(args: &[String]) -> Result<(), String> {
             date,
             is_read,
         )) => {
-            println!("[RECHERCHE] Inspection e-mail :");
+            println!("[INSPECT] Email details:");
             println!("==================================================");
-            println!("ID interne SQLite  : {}", id);
+            println!("Internal SQLite ID : {}", id);
             println!("RFC Message-ID     : {}", message_id);
-            println!("Compte ID          : {}", acc_id);
-            println!("Dossier            : {}", folder);
+            println!("Account ID         : {}", acc_id);
+            println!("Folder             : {}", folder);
             println!(
                 "Thread ID          : {}",
                 thread_id.unwrap_or_else(|| "N/A".into())
             );
             println!(
-                "Expéditeur         : {} <{}>",
+                "Sender             : {} <{}>",
                 from_name.unwrap_or_default(),
                 from_addr
             );
             println!(
-                "Sujet              : {}",
-                subject.unwrap_or_else(|| "(Sans objet)".into())
+                "Subject            : {}",
+                subject.unwrap_or_else(|| "(No subject)".into())
             );
             println!("Date               : {}", date);
             println!(
-                "Lu                 : {}",
-                if is_read { "Oui" } else { "Non" }
+                "Read               : {}",
+                if is_read { "Yes" } else { "No" }
             );
-            println!("Extrait            : {}", snippet.unwrap_or_default());
+            println!("Snippet            : {}", snippet.unwrap_or_default());
 
             // Check triaged_email_records
-            println!("\n[CATEGORIES] Statut dans triaged_email_records :");
+            println!("\n[CATEGORIES] Status in triaged_email_records:");
             let mut tstmt = conn.prepare(
                 "SELECT category, action, confidence, triaged_at FROM triaged_email_records WHERE message_id = ?1 OR message_id = ?2"
             ).map_err(|e| e.to_string())?;
@@ -361,17 +360,17 @@ async fn handle_inspect(args: &[String]) -> Result<(), String> {
 
             for tr in rows.flatten() {
                 found_triage = true;
-                println!("   • Catégorie   : #{}", tr.0);
+                println!("   • Category    : #{}", tr.0);
                 println!("   • Action      : {}", tr.1);
-                println!("   • Confiance   : {:.1}%", tr.2 * 100.0);
-                println!("   • Trié le     : {}", tr.3);
+                println!("   • Confidence  : {:.1}%", tr.2 * 100.0);
+                println!("   • Triaged at  : {}", tr.3);
             }
             if !found_triage {
-                println!("   (Non présent dans triaged_email_records -> Non trié)");
+                println!("   (Not present in triaged_email_records -> Untriaged)");
             }
 
             // Check ai_triage_feedback
-            println!("\n[FEEDBACK] Historique ai_triage_feedback :");
+            println!("\n[FEEDBACK] ai_triage_feedback history:");
             let mut fstmt = conn.prepare(
                 "SELECT predicted_category, corrected_category, user_action, created_at FROM ai_triage_feedback WHERE email_id = ?1 OR email_id = ?2"
             ).map_err(|e| e.to_string())?;
@@ -391,17 +390,17 @@ async fn handle_inspect(args: &[String]) -> Result<(), String> {
             for fb in frows.flatten() {
                 found_feedback = true;
                 println!(
-                    "   • Prédit: #{} -> Corrigé: #{} [{}] le {}",
+                    "   • Predicted: #{} -> Corrected: #{} [{}] on {}",
                     fb.0, fb.1, fb.2, fb.3
                 );
             }
             if !found_feedback {
-                println!("   (Aucun feedback enregistré pour cet email)");
+                println!("   (No feedback recorded for this email)");
             }
         }
         Err(_) => {
             println!(
-                "[ERREUR] Aucun email trouvé avec l'identifiant '{}'",
+                "[ERROR] No email found with identifier '{}'",
                 query_id
             );
         }
@@ -412,7 +411,7 @@ async fn handle_inspect(args: &[String]) -> Result<(), String> {
 
 async fn handle_reclassify(args: &[String]) -> Result<(), String> {
     if args.len() < 2 {
-        eprintln!("Usage: auramail-cli reclassify <message_id> <nouvelle_catégorie> [--domain | --sender] [--keyword MOT_CLE]");
+        eprintln!("Usage: auramail-cli reclassify <message_id> <new_category> [--domain | --sender] [--keyword KEYWORD]");
         return Ok(());
     }
 
@@ -478,10 +477,10 @@ async fn handle_reclassify(args: &[String]) -> Result<(), String> {
     };
 
     let res = ai_triage::reclassify_email_and_learn(input).await?;
-    println!("[OK] Reclassement réussi !");
-    println!("Catégorie     : #{}", res.new_category);
+    println!("[OK] Reclassification succeeded!");
+    println!("Category     : #{}", res.new_category);
     if let Some(ref rule) = res.learned_rule {
-        println!("Règle apprise : {}", rule);
+        println!("Learned rule : {}", rule);
     }
 
     Ok(())
@@ -511,7 +510,7 @@ async fn handle_deep_triage(args: &[String]) -> Result<(), String> {
     }
 
     println!(
-        "[RUN] Lancement du triage par lot Laya (limite: {}, tous dossiers: {})...",
+        "[RUN] Starting Laya batch triage (limit: {}, all folders: {})...",
         limit, all_folders
     );
     let start = Instant::now();
@@ -519,13 +518,13 @@ async fn handle_deep_triage(args: &[String]) -> Result<(), String> {
     let elapsed = start.elapsed();
 
     println!(
-        "[OK] Lot terminé en {:?} (moteur: {} ms) !",
+        "[OK] Batch finished in {:?} (engine: {} ms)!",
         elapsed, res.duration_ms
     );
-    println!("Courriels triés  : {}", res.triaged_count);
-    println!("Cas ambigus      : {}", res.ambiguous_count);
-    println!("Restants en file : {}", res.remaining_count);
-    println!("\nRépartition par catégorie :");
+    println!("Triaged emails   : {}", res.triaged_count);
+    println!("Ambiguous cases  : {}", res.ambiguous_count);
+    println!("Remaining queued : {}", res.remaining_count);
+    println!("\nBreakdown by category:");
     for (cat, count) in &res.categories_breakdown {
         println!("   • #{:<18} : {:>4}", cat, count);
     }
@@ -535,12 +534,12 @@ async fn handle_deep_triage(args: &[String]) -> Result<(), String> {
 
 async fn handle_clear_tags(args: &[String]) -> Result<(), String> {
     let account_id = args.first().cloned();
-    println!("[ATTENTION] Nettoyage de tous les tags de triage...");
+    println!("[WARNING] Clearing all triage tags...");
     let res = ai_triage::deep_clear_all_triage_tags(account_id).await?;
-    println!("[OK] Nettoyage terminé avec succès !");
-    println!("Enregistrements effacés : {}", res.cleared_records);
-    println!("Total courriels boîte   : {}", res.total_emails_in_mailbox);
-    println!("Dossiers concernés      : {}", res.total_folders);
+    println!("[OK] Cleanup completed successfully!");
+    println!("Cleared records : {}", res.cleared_records);
+    println!("Total emails    : {}", res.total_emails_in_mailbox);
+    println!("Folders affected: {}", res.total_folders);
 
     Ok(())
 }
@@ -596,10 +595,10 @@ async fn handle_list_emails(args: &[String]) -> Result<(), String> {
         })
         .map_err(|e| e.to_string())?;
 
-    println!("[STATS] Derniers {} courriels enregistrés :", limit);
+    println!("[STATS] Latest {} recorded emails:", limit);
     println!(
         "{:<45} | {:<12} | {:<30} | {}",
-        "ID", "Dossier", "Expéditeur", "Sujet"
+        "ID", "Folder", "Sender", "Subject"
     );
     println!("---------------------------------------------------------------------------------------------------------");
 
@@ -643,23 +642,23 @@ async fn handle_accounts() -> Result<(), String> {
         })
         .map_err(|e| e.to_string())?;
 
-    println!("[COMPTES] Comptes et boîtes de messagerie configurés :");
+    println!("[ACCOUNTS] Configured accounts and mailboxes:");
     println!("--------------------------------------------------");
     let mut count = 0;
     for r in rows.flatten() {
         count += 1;
         let (id, email, name, provider, host) = r;
         println!("• {} [{}]", email, provider);
-        println!("  ID       : {}", id);
+        println!("  ID     : {}", id);
         if let Some(n) = name {
-            println!("  Nom      : {}", n);
+            println!("  Name   : {}", n);
         }
         if let Some(h) = host {
-            println!("  Serveur  : {}", h);
+            println!("  Server : {}", h);
         }
     }
     if count == 0 {
-        println!("(Aucun compte enregistré dans la table accounts)");
+        println!("(No accounts registered in the accounts table)");
     }
 
     Ok(())
@@ -673,11 +672,11 @@ async fn handle_sync(args: &[String]) -> Result<(), String> {
         accounts
             .first()
             .map(|a| a.id.clone())
-            .ok_or_else(|| "Aucun compte enregistré dans la base locale.".to_string())?
+            .ok_or_else(|| "No accounts registered in local database.".to_string())?
     };
     let folder = args.get(1).map(|s| s.as_str()).unwrap_or("INBOX");
-    println!("[SYNC] Synchronisation IMAP de {} ({})...", account_id, folder);
+    println!("[SYNC] Syncing IMAP {} ({})...", account_id, folder);
     let inserted = crate::net_mail::sync_imap_folder(&account_id, folder, 100).await?;
-    println!("[OK] {} message(s) synchronisé(s) dans SQLite.", inserted);
+    println!("[OK] {} message(s) synced to SQLite.", inserted);
     Ok(())
 }
