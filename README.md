@@ -186,7 +186,7 @@ AuraMail is built on top of open-source software. Each dependency remains the pr
 
 AuraMail uses a **Dual-AI architecture** that keeps intelligence local by default:
 
-- **Decision AI (`auradecision-v3`)**: Structured deterministic JSON classification, priority scoring, and deadline extraction via local **Ollama** (`MIT`).
+- **Decision AI (`auradecision-v3`)**: Structured deterministic JSON classification, priority scoring, and deadline extraction via an optional local GGUF model (`Owsil/auradecision-v3-gguf` on Hugging Face, ~986 MB, `Q4_K_M`) in **Ollama** (`MIT`).
 - **Assistant AI (`auramate-v1`)**: Morning briefings, thread summaries, and Copilot chat powered by an optional local GGUF model (`Owsil/auramate-v1-gguf` on Hugging Face, ~1.1 GB, `Q4_K_M`).
 - **Model & Provider Terms**:
   - Local GGUF models are **optional** downloads governed by their respective model cards and upstream open-weight licenses.

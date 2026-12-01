@@ -675,6 +675,11 @@ export const ru: TranslationDict = {
   "settings.auramateCard.useLocal": "Использовать AuraMate (локально)",
   "settings.auramateCard.useExternal": "Внешний провайдер (API)",
   "settings.auramateCard.removeModel": "Удалить модель",
+  "settings.auradecisionCard.title": "Локальная модель AuraDecision v3 (необязательно · ~986 МБ)",
+  "settings.auradecisionCard.defaultDesc": "Запускайте AuraDecision (auradecision-v3) на 100% офлайн через Ollama для умной сортировки и извлечения сроков.",
+  "settings.auradecisionCard.ready": "Готово",
+  "settings.auradecisionCard.notInstalled": "Не установлена",
+  "settings.auradecisionCard.download": "Скачать AuraDecision (~986 МБ)",
 
   // Views domain
   "views.search.title": "Расширенный поиск",

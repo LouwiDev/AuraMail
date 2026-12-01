@@ -366,7 +366,20 @@ export default function SettingsView({
                 description={t("settings.ai.desc")}
                 badge={aiProvider ? t("settings.ai.active") : t("settings.ai.notConfigured")}
               />
-              <AuraMateLocalCard
+              <LocalModelCard
+                title={t("settings.auramateCard.title")}
+                defaultDesc={t("settings.auramateCard.defaultDesc")}
+                downloadLabel={t("settings.auramateCard.download")}
+                badge={
+                  aiProvider === "auramate"
+                    ? t("settings.auramateCard.localActive")
+                    : t("settings.auramateCard.externalApi")
+                }
+                checkCmd="check_auramate_status"
+                installCmd="install_auramate_model"
+                cancelCmd="cancel_auramate_install"
+                removeCmd="remove_auramate_model"
+                progressEvent="auramate-download-progress"
                 activeProvider={aiProvider}
                 onSelectLocal={() => {
                   setAiProvider("auramate");
@@ -396,6 +409,18 @@ export default function SettingsView({
                     .catch(() => {});
                 }}
                 onSelectExternal={() => setAiProvider("openai")}
+              />
+              <LocalModelCard
+                title={t("settings.auradecisionCard.title")}
+                defaultDesc={t("settings.auradecisionCard.defaultDesc")}
+                downloadLabel={t("settings.auradecisionCard.download")}
+                readyLabel={t("settings.auradecisionCard.ready")}
+                notInstalledLabel={t("settings.auradecisionCard.notInstalled")}
+                checkCmd="check_auradecision_status"
+                installCmd="install_auradecision_model"
+                cancelCmd="cancel_auradecision_install"
+                removeCmd="remove_auradecision_model"
+                progressEvent="auradecision-download-progress"
               />
               <div className="settings-card ai-provider-settings">
                 <div className="ai-provider-heading">
@@ -2071,14 +2096,36 @@ function RuleCard({
 
 
 
-function AuraMateLocalCard({
+function LocalModelCard({
+  title,
+  defaultDesc,
+  downloadLabel,
+  badge,
+  readyLabel,
+  notInstalledLabel,
+  checkCmd,
+  installCmd,
+  cancelCmd,
+  removeCmd,
+  progressEvent,
   activeProvider,
   onSelectLocal,
   onSelectExternal,
 }: {
-  activeProvider: AIProvider | null;
-  onSelectLocal: () => void;
-  onSelectExternal: () => void;
+  title: string;
+  defaultDesc: string;
+  downloadLabel: string;
+  badge?: string;
+  readyLabel?: string;
+  notInstalledLabel?: string;
+  checkCmd: string;
+  installCmd: string;
+  cancelCmd: string;
+  removeCmd: string;
+  progressEvent: string;
+  activeProvider?: AIProvider | null;
+  onSelectLocal?: () => void;
+  onSelectExternal?: () => void;
 }) {
   const { t } = useI18n();
   const [status, setStatus] = useState<{
@@ -2101,7 +2148,7 @@ function AuraMateLocalCard({
         installed: boolean;
         ollamaAvailable: boolean;
         message: string;
-      }>("check_auramate_status");
+      }>(checkCmd);
       setStatus(res);
     } catch {
       // ignore in browser preview
@@ -2117,7 +2164,7 @@ function AuraMateLocalCard({
         downloadedMb: number;
         totalMb: number;
         status: string;
-      }>("auramate-download-progress", (ev) => {
+      }>(progressEvent, (ev) => {
         setProgress(ev.payload);
       }).then((fn) => {
         unlisten = fn;
@@ -2126,7 +2173,7 @@ function AuraMateLocalCard({
     return () => {
       unlisten?.();
     };
-  }, []);
+  }, [checkCmd, progressEvent]);
 
   const handleInstall = async () => {
     setError(null);
@@ -2136,9 +2183,9 @@ function AuraMateLocalCard({
         installed: boolean;
         ollamaAvailable: boolean;
         message: string;
-      }>("install_auramate_model", { url: null });
+      }>(installCmd, { url: null });
       setStatus(res);
-      onSelectLocal();
+      onSelectLocal?.();
     } catch (e) {
       setError(String(e));
     } finally {
@@ -2147,7 +2194,7 @@ function AuraMateLocalCard({
   };
 
   const handleCancel = async () => {
-    await invoke("cancel_auramate_install").catch(() => {});
+    await invoke(cancelCmd).catch(() => {});
   };
 
   const handleRemove = async () => {
@@ -2156,25 +2203,23 @@ function AuraMateLocalCard({
       installed: boolean;
       ollamaAvailable: boolean;
       message: string;
-    }>("remove_auramate_model");
+    }>(removeCmd);
     setStatus(res);
     if (activeProvider === "auramate") {
-      onSelectExternal();
+      onSelectExternal?.();
     }
   };
+
+  const resolvedBadge = badge ?? (status?.installed ? readyLabel : notInstalledLabel) ?? "";
 
   return (
     <div className="settings-card" style={{ marginBottom: 16 }}>
       <div className="ai-provider-heading">
         <div>
-          <h3>{t("settings.auramateCard.title")}</h3>
-          <p>{status?.message ?? t("settings.auramateCard.defaultDesc")}</p>
+          <h3>{title}</h3>
+          <p>{status?.message ?? defaultDesc}</p>
         </div>
-        <span>
-          {activeProvider === "auramate"
-            ? t("settings.auramateCard.localActive")
-            : t("settings.auramateCard.externalApi")}
-        </span>
+        {resolvedBadge && <span>{resolvedBadge}</span>}
       </div>
 
       {downloading && progress && (
@@ -2204,7 +2249,7 @@ function AuraMateLocalCard({
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
         {!status?.installed && !downloading && (
           <button type="button" className="btn-primary" onClick={handleInstall}>
-            {t("settings.auramateCard.download")}
+            {downloadLabel}
           </button>
         )}
         {downloading && (
@@ -2214,20 +2259,24 @@ function AuraMateLocalCard({
         )}
         {status?.installed && (
           <>
-            <button
-              type="button"
-              className={activeProvider === "auramate" ? "btn-primary" : "btn-secondary"}
-              onClick={onSelectLocal}
-            >
-              {t("settings.auramateCard.useLocal")}
-            </button>
-            <button
-              type="button"
-              className={activeProvider !== "auramate" ? "btn-primary" : "btn-secondary"}
-              onClick={onSelectExternal}
-            >
-              {t("settings.auramateCard.useExternal")}
-            </button>
+            {onSelectLocal && (
+              <button
+                type="button"
+                className={activeProvider === "auramate" ? "btn-primary" : "btn-secondary"}
+                onClick={onSelectLocal}
+              >
+                {t("settings.auramateCard.useLocal")}
+              </button>
+            )}
+            {onSelectExternal && (
+              <button
+                type="button"
+                className={activeProvider !== "auramate" ? "btn-primary" : "btn-secondary"}
+                onClick={onSelectExternal}
+              >
+                {t("settings.auramateCard.useExternal")}
+              </button>
+            )}
             <button type="button" className="btn-secondary" onClick={handleRemove}>
               {t("settings.auramateCard.removeModel")}
             </button>

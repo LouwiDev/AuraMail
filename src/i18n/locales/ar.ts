@@ -675,6 +675,11 @@ export const ar: TranslationDict = {
   "settings.auramateCard.useLocal": "استخدام AuraMate (محلي)",
   "settings.auramateCard.useExternal": "مزود خارجي (API)",
   "settings.auramateCard.removeModel": "إزالة النموذج",
+  "settings.auradecisionCard.title": "نموذج AuraDecision v3 المحلي (اختياري · ~986 ميغابايت)",
+  "settings.auradecisionCard.defaultDesc": "شغّل AuraDecision (auradecision-v3) دون اتصال 100% عبر Ollama للفرز الذكي واستخراج المواعيد النهائية.",
+  "settings.auradecisionCard.ready": "جاهز",
+  "settings.auradecisionCard.notInstalled": "غير مثبت",
+  "settings.auradecisionCard.download": "تنزيل AuraDecision (~986 ميغابايت)",
 
   // Views domain
   "views.search.title": "بحث متقدم",

@@ -573,9 +573,33 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::Emitter;
 
 static AURAMATE_CANCEL_FLAG: AtomicBool = AtomicBool::new(false);
+static AURADECISION_CANCEL_FLAG: AtomicBool = AtomicBool::new(false);
 
 const DEFAULT_AURAMATE_GGUF_URL: &str =
     "https://huggingface.co/Owsil/auramate-v1-gguf/resolve/main/auramate-v1-Q4_K_M.gguf";
+const DEFAULT_AURADECISION_GGUF_URL: &str =
+    "https://huggingface.co/Owsil/auradecision-v3-gguf/resolve/main/auradecision-v3-Q4_K_M.gguf";
+
+const AURADECISION_TEMPLATE: &str = r#"{{- if .Messages }}
+{{- if .System }}<|im_start|>system
+{{ .System }}<|im_end|>
+{{ end }}
+{{- range $i, $_ := .Messages }}
+{{- $last := eq (len (slice $.Messages $i)) 1 -}}
+{{- if and $last (eq .Role "user") }}<|im_start|>user
+{{ .Content }}<|im_end|>
+<|im_start|>assistant
+{{ end }}
+{{- end }}
+{{- else }}
+{{- if .System }}<|im_start|>system
+{{ .System }}<|im_end|>
+{{ end }}{{ if .Prompt }}<|im_start|>user
+{{ .Prompt }}<|im_end|>
+{{ end }}<|im_start|>assistant
+{{ end }}{{ .Response }}{{ if .Response }}<|im_end|>{{ end }}"#;
+
+const AURADECISION_SYSTEM: &str = "Tu es AuraDecision, un classifieur d'emails ultra-précis. Analyse le message et réponds UNIQUEMENT par un objet JSON valide contenant \"tag\" (parmi: \"urgent\", \"perso\", \"newsletter\", \"phishing\") et, UNIQUEMENT si une date limite ou un événement daté est explicitement mentionné, \"deadline\" au format \"YYYY-MM-DD\" calculé par rapport à la date du jour fournie. N'invente jamais de date.";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -605,10 +629,157 @@ fn auramate_models_dir() -> std::path::PathBuf {
     base.join("auramail").join("models")
 }
 
-#[tauri::command]
-pub async fn check_auramate_status() -> Result<AuraMateStatus, String> {
+async fn query_ollama_models(client: &reqwest::Client) -> (bool, Vec<String>) {
+    if let Ok(resp) = client.get("http://localhost:11434/api/tags").send().await {
+        if resp.status().is_success() {
+            let names = resp
+                .json::<serde_json::Value>()
+                .await
+                .ok()
+                .and_then(|json| json.get("models").and_then(|m| m.as_array()).cloned())
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|m| m.get("name").and_then(|n| n.as_str()).map(str::to_string))
+                .collect();
+            return (true, names);
+        }
+    }
+    (false, Vec::new())
+}
+
+async fn download_gguf_with_progress(
+    app: &tauri::AppHandle,
+    event_name: &str,
+    cancel_flag: &AtomicBool,
+    download_url: &str,
+    gguf_path: &std::path::Path,
+    tmp_path: &std::path::Path,
+    label: &str,
+) -> Result<(), String> {
+    use tokio::io::AsyncWriteExt;
+
+    let _ = app.emit(
+        event_name,
+        AuraMateProgressPayload {
+            percent: 0.0,
+            downloaded_mb: 0.0,
+            total_mb: 941.0,
+            status: format!("Connecting to download {label}…"),
+        },
+    );
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(3600))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let mut resp = client
+        .get(download_url)
+        .send()
+        .await
+        .map_err(|e| format!("Network error: {e}"))?;
+
+    if !resp.status().is_success() {
+        return Err(format!(
+            "Download failed (HTTP {}): {}",
+            resp.status(),
+            download_url
+        ));
+    }
+
+    let total_bytes = resp.content_length().unwrap_or(986_000_000);
+    let total_mb = total_bytes as f64 / (1024.0 * 1024.0);
+    let mut downloaded: u64 = 0;
+
+    let mut file = tokio::fs::File::create(tmp_path)
+        .await
+        .map_err(|e| format!("Unable to create temporary file: {e}"))?;
+
+    let mut last_emit = Instant::now();
+    while let Some(chunk) = resp.chunk().await.map_err(|e| format!("Stream read error: {e}"))? {
+        if cancel_flag.load(Ordering::SeqCst) {
+            let _ = tokio::fs::remove_file(tmp_path).await;
+            let _ = app.emit(
+                event_name,
+                AuraMateProgressPayload {
+                    percent: 0.0,
+                    downloaded_mb: 0.0,
+                    total_mb,
+                    status: "Download cancelled.".to_string(),
+                },
+            );
+            return Err("Download cancelled by user.".to_string());
+        }
+        file.write_all(&chunk)
+            .await
+            .map_err(|e| format!("Disk write error: {e}"))?;
+        downloaded += chunk.len() as u64;
+
+        if last_emit.elapsed() >= Duration::from_millis(250) {
+            let pct = ((downloaded as f64 / total_bytes as f64) * 100.0).min(99.5);
+            let _ = app.emit(
+                event_name,
+                AuraMateProgressPayload {
+                    percent: pct,
+                    downloaded_mb: downloaded as f64 / (1024.0 * 1024.0),
+                    total_mb,
+                    status: format!("Downloading {label}… {:.1}%", pct),
+                },
+            );
+            last_emit = Instant::now();
+        }
+    }
+
+    file.flush().await.map_err(|e| e.to_string())?;
+    drop(file);
+    tokio::fs::rename(tmp_path, gguf_path)
+        .await
+        .map_err(|e| format!("Unable to finalize GGUF file: {e}"))?;
+    Ok(())
+}
+
+fn create_ollama_model_from_modelfile(
+    app: &tauri::AppHandle,
+    event_name: &str,
+    model_name: &str,
+    modelfile_path: &std::path::Path,
+    modelfile_content: &str,
+    final_mb: f64,
+) -> Result<(), String> {
+    let _ = app.emit(
+        event_name,
+        AuraMateProgressPayload {
+            percent: 99.5,
+            downloaded_mb: final_mb,
+            total_mb: final_mb,
+            status: format!("Creating {model_name} model in Ollama…"),
+        },
+    );
+
+    std::fs::write(modelfile_path, modelfile_content)
+        .map_err(|e| format!("Failed to write Modelfile: {e}"))?;
+
+    let output = std::process::Command::new("ollama")
+        .args(["create", model_name, "-f"])
+        .arg(modelfile_path)
+        .output();
+
+    if let Ok(out) = output {
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            return Err(format!("Failed `ollama create {model_name}`: {stderr}"));
+        }
+    }
+    Ok(())
+}
+
+async fn check_local_model_status(
+    model_name: &str,
+    gguf_filename: &str,
+    display_name: &str,
+) -> Result<AuraMateStatus, String> {
     let dir = auramate_models_dir();
-    let gguf_path = dir.join("auramate-v1-Q4_K_M.gguf");
+    let gguf_path = dir.join(gguf_filename);
     let gguf_exists = gguf_path.exists();
     let gguf_size = std::fs::metadata(&gguf_path).ok().map(|m| m.len());
 
@@ -617,39 +788,24 @@ pub async fn check_auramate_status() -> Result<AuraMateStatus, String> {
         .build()
         .map_err(|e| e.to_string())?;
 
-    let mut ollama_available = false;
-    let mut ollama_has_model = false;
-    if let Ok(resp) = client.get("http://localhost:11434/api/tags").send().await {
-        if resp.status().is_success() {
-            ollama_available = true;
-            if let Ok(json) = resp.json::<serde_json::Value>().await {
-                if let Some(models) = json.get("models").and_then(|m| m.as_array()) {
-                    ollama_has_model = models.iter().any(|m| {
-                        m.get("name")
-                            .and_then(|n| n.as_str())
-                            .map(|s| s.starts_with("auramate-v1"))
-                            .unwrap_or(false)
-                    });
-                }
-            }
-        }
-    }
+    let (ollama_available, models) = query_ollama_models(&client).await;
+    let ollama_has_model = models.iter().any(|s| s.starts_with(model_name));
 
     let installed = ollama_has_model || gguf_exists;
     let message = if ollama_has_model {
-        "AuraMate (auramate-v1) ready in Ollama.".to_string()
+        format!("{display_name} ({model_name}) ready in Ollama.")
     } else if gguf_exists {
         "GGUF file present locally (pending Ollama import).".to_string()
     } else if !ollama_available {
         "Ollama not detected on localhost:11434. Optional download available.".to_string()
     } else {
-        "AuraMate not installed (optional · ~1.1 GB).".to_string()
+        format!("{display_name} not installed (optional · ~986 MB).")
     };
 
     Ok(AuraMateStatus {
         installed,
         ollama_available,
-        model_name: "auramate-v1".to_string(),
+        model_name: model_name.to_string(),
         gguf_path: if gguf_exists {
             Some(gguf_path.to_string_lossy().to_string())
         } else {
@@ -661,8 +817,24 @@ pub async fn check_auramate_status() -> Result<AuraMateStatus, String> {
 }
 
 #[tauri::command]
+pub async fn check_auramate_status() -> Result<AuraMateStatus, String> {
+    check_local_model_status("auramate-v1", "auramate-v1-Q4_K_M.gguf", "AuraMate").await
+}
+
+#[tauri::command]
+pub async fn check_auradecision_status() -> Result<AuraMateStatus, String> {
+    check_local_model_status("auradecision-v3", "auradecision-v3-Q4_K_M.gguf", "AuraDecision v3").await
+}
+
+#[tauri::command]
 pub async fn cancel_auramate_install() -> Result<(), String> {
     AURAMATE_CANCEL_FLAG.store(true, Ordering::SeqCst);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn cancel_auradecision_install() -> Result<(), String> {
+    AURADECISION_CANCEL_FLAG.store(true, Ordering::SeqCst);
     Ok(())
 }
 
@@ -671,8 +843,6 @@ pub async fn install_auramate_model(
     app: tauri::AppHandle,
     url: Option<String>,
 ) -> Result<AuraMateStatus, String> {
-    use tokio::io::AsyncWriteExt;
-
     AURAMATE_CANCEL_FLAG.store(false, Ordering::SeqCst);
     let download_url = url
         .as_deref()
@@ -685,7 +855,6 @@ pub async fn install_auramate_model(
     let gguf_path = dir.join("auramate-v1-Q4_K_M.gguf");
     let tmp_path = dir.join("auramate-v1-Q4_K_M.gguf.part");
 
-    // Si aucun URL explicite n'est fourni et que le GGUF entraîné est déjà présent localement, l'utiliser directement.
     let local_dist_gguf = std::path::PathBuf::from("ml/auramate/dist/auramate-v1-Q4_K_M.gguf");
     let parent_dist_gguf = std::path::PathBuf::from("../ml/auramate/dist/auramate-v1-Q4_K_M.gguf");
     let has_custom_url = url.as_deref().map(|u| !u.trim().is_empty()).unwrap_or(false);
@@ -715,118 +884,35 @@ pub async fn install_auramate_model(
     }
 
     if !gguf_path.exists() {
-        let _ = app.emit(
+        download_gguf_with_progress(
+            &app,
             "auramate-download-progress",
-            AuraMateProgressPayload {
-                percent: 0.0,
-                downloaded_mb: 0.0,
-                total_mb: 941.0,
-                status: "Connecting to download server…".to_string(),
-            },
-        );
-
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(3600))
-            .build()
-            .map_err(|e| e.to_string())?;
-
-        let mut resp = client
-            .get(&download_url)
-            .send()
-            .await
-            .map_err(|e| format!("Network error: {e}"))?;
-
-        if !resp.status().is_success() {
-            return Err(format!(
-                "Download failed (HTTP {}): {}",
-                resp.status(),
-                download_url
-            ));
-        }
-
-        let total_bytes = resp.content_length().unwrap_or(986_000_000);
-        let total_mb = total_bytes as f64 / (1024.0 * 1024.0);
-        let mut downloaded: u64 = 0;
-
-        let mut file = tokio::fs::File::create(&tmp_path)
-            .await
-            .map_err(|e| format!("Unable to create temporary file: {e}"))?;
-
-        let mut last_emit = Instant::now();
-        while let Some(chunk) = resp.chunk().await.map_err(|e| format!("Stream read error: {e}"))? {
-            if AURAMATE_CANCEL_FLAG.load(Ordering::SeqCst) {
-                let _ = tokio::fs::remove_file(&tmp_path).await;
-                let _ = app.emit(
-                    "auramate-download-progress",
-                    AuraMateProgressPayload {
-                        percent: 0.0,
-                        downloaded_mb: 0.0,
-                        total_mb,
-                        status: "Download cancelled.".to_string(),
-                    },
-                );
-                return Err("Download cancelled by user.".to_string());
-            }
-            file.write_all(&chunk)
-                .await
-                .map_err(|e| format!("Disk write error: {e}"))?;
-            downloaded += chunk.len() as u64;
-
-            if last_emit.elapsed() >= Duration::from_millis(250) {
-                let pct = ((downloaded as f64 / total_bytes as f64) * 100.0).min(99.5);
-                let _ = app.emit(
-                    "auramate-download-progress",
-                    AuraMateProgressPayload {
-                        percent: pct,
-                        downloaded_mb: downloaded as f64 / (1024.0 * 1024.0),
-                        total_mb,
-                        status: format!("Downloading AuraMate… {:.1}%", pct),
-                    },
-                );
-                last_emit = Instant::now();
-            }
-        }
-
-        file.flush().await.map_err(|e| e.to_string())?;
-        drop(file);
-        tokio::fs::rename(&tmp_path, &gguf_path)
-            .await
-            .map_err(|e| format!("Unable to finalize GGUF file: {e}"))?;
+            &AURAMATE_CANCEL_FLAG,
+            &download_url,
+            &gguf_path,
+            &tmp_path,
+            "AuraMate",
+        )
+        .await?;
     }
 
     let final_mb = std::fs::metadata(&gguf_path)
         .map(|m| m.len() as f64 / (1024.0 * 1024.0))
         .unwrap_or(941.0);
 
-    let _ = app.emit(
-        "auramate-download-progress",
-        AuraMateProgressPayload {
-            percent: 99.5,
-            downloaded_mb: final_mb,
-            total_mb: final_mb,
-            status: "Creating auramate-v1 model in Ollama…".to_string(),
-        },
-    );
-
     let modelfile_path = dir.join("Modelfile");
     let modelfile_content = format!(
         "FROM {}\nPARAMETER num_ctx 2048\nPARAMETER temperature 0.3\nPARAMETER top_p 0.9\nSYSTEM \"You are AuraMate, AuraMail's local AI assistant. Respond in the user's or email's language (default to English).\"\n",
         gguf_path.to_string_lossy()
     );
-    std::fs::write(&modelfile_path, modelfile_content)
-        .map_err(|e| format!("Failed to write Modelfile: {e}"))?;
-
-    let output = std::process::Command::new("ollama")
-        .args(["create", "auramate-v1", "-f"])
-        .arg(&modelfile_path)
-        .output();
-
-    if let Ok(out) = output {
-        if !out.status.success() {
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            return Err(format!("Failed `ollama create auramate-v1`: {stderr}"));
-        }
-    }
+    create_ollama_model_from_modelfile(
+        &app,
+        "auramate-download-progress",
+        "auramate-v1",
+        &modelfile_path,
+        &modelfile_content,
+        final_mb,
+    )?;
 
     let mut active_settings = get_ai_settings_from_db().unwrap_or_default();
     active_settings.provider = "ollama".to_string();
@@ -849,6 +935,72 @@ pub async fn install_auramate_model(
 }
 
 #[tauri::command]
+pub async fn install_auradecision_model(
+    app: tauri::AppHandle,
+    url: Option<String>,
+) -> Result<AuraMateStatus, String> {
+    AURADECISION_CANCEL_FLAG.store(false, Ordering::SeqCst);
+    let download_url = url
+        .as_deref()
+        .map(|u| u.trim().to_string())
+        .filter(|u| !u.is_empty())
+        .unwrap_or_else(|| DEFAULT_AURADECISION_GGUF_URL.to_string());
+
+    let dir = auramate_models_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Failed to create models directory: {e}"))?;
+    let decision_gguf = dir.join("auradecision-v3-Q4_K_M.gguf");
+    let decision_tmp = dir.join("auradecision-v3-Q4_K_M.gguf.part");
+
+    if !decision_gguf.exists() {
+        download_gguf_with_progress(
+            &app,
+            "auradecision-download-progress",
+            &AURADECISION_CANCEL_FLAG,
+            &download_url,
+            &decision_gguf,
+            &decision_tmp,
+            "AuraDecision v3",
+        )
+        .await?;
+    }
+
+    let decision_mb = std::fs::metadata(&decision_gguf)
+        .map(|m| m.len() as f64 / (1024.0 * 1024.0))
+        .unwrap_or(941.0);
+    let decision_modelfile_path = dir.join("Modelfile.auradecision");
+    let decision_modelfile_content = format!(
+        "FROM {}\nTEMPLATE \"\"\"{}\"\"\"\nSYSTEM \"{}\"\nPARAMETER temperature 0\nPARAMETER top_p 0.1\nPARAMETER num_predict 96\nPARAMETER repeat_penalty 1.1\nPARAMETER seed 42\nPARAMETER stop \"<|im_end|>\"\nPARAMETER stop \"<|endoftext|>\"\n",
+        decision_gguf.to_string_lossy(),
+        AURADECISION_TEMPLATE,
+        AURADECISION_SYSTEM.replace('"', "\\\"")
+    );
+    create_ollama_model_from_modelfile(
+        &app,
+        "auradecision-download-progress",
+        "auradecision-v3",
+        &decision_modelfile_path,
+        &decision_modelfile_content,
+        decision_mb,
+    )?;
+
+    let mut active_settings = get_ai_settings_from_db().unwrap_or_default();
+    active_settings.triage_model = "auradecision-v3".to_string();
+    let _ = save_ai_settings_to_db(&active_settings);
+
+    let _ = app.emit(
+        "auradecision-download-progress",
+        AuraMateProgressPayload {
+            percent: 100.0,
+            downloaded_mb: decision_mb,
+            total_mb: decision_mb,
+            status: "AuraDecision v3 installed and ready!".to_string(),
+        },
+    );
+
+    check_auradecision_status().await
+}
+
+#[tauri::command]
 pub async fn remove_auramate_model() -> Result<AuraMateStatus, String> {
     let _ = std::process::Command::new("ollama")
         .args(["rm", "auramate-v1"])
@@ -860,6 +1012,20 @@ pub async fn remove_auramate_model() -> Result<AuraMateStatus, String> {
     let _ = std::fs::remove_file(dir.join("Modelfile"));
 
     check_auramate_status().await
+}
+
+#[tauri::command]
+pub async fn remove_auradecision_model() -> Result<AuraMateStatus, String> {
+    let _ = std::process::Command::new("ollama")
+        .args(["rm", "auradecision-v3"])
+        .output();
+
+    let dir = auramate_models_dir();
+    let _ = std::fs::remove_file(dir.join("auradecision-v3-Q4_K_M.gguf"));
+    let _ = std::fs::remove_file(dir.join("auradecision-v3-Q4_K_M.gguf.part"));
+    let _ = std::fs::remove_file(dir.join("Modelfile.auradecision"));
+
+    check_auradecision_status().await
 }
 
 #[cfg(test)]

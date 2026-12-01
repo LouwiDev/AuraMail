@@ -675,6 +675,11 @@ export const bn: TranslationDict = {
   "settings.auramateCard.useLocal": "AuraMate (স্থানীয়) ব্যবহার করুন",
   "settings.auramateCard.useExternal": "বাহ্যিক প্রদানকারী (API)",
   "settings.auramateCard.removeModel": "মডেল সরান",
+  "settings.auradecisionCard.title": "AuraDecision v3 স্থানীয় মডেল (ঐচ্ছিক · ~986 MB)",
+  "settings.auradecisionCard.defaultDesc": "স্মার্ট ট্রায়াজ এবং ডেডলাইন নির্ধারণের জন্য Ollama-এর মাধ্যমে AuraDecision (auradecision-v3) 100% অফলাইনে চালান।",
+  "settings.auradecisionCard.ready": "প্রস্তুত",
+  "settings.auradecisionCard.notInstalled": "ইনস্টল করা নেই",
+  "settings.auradecisionCard.download": "AuraDecision ডাউনলোড করুন (~986 MB)",
 
   // VIEWS
   "views.search.title": "উন্নত অনুসন্ধান",

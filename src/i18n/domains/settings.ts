@@ -332,6 +332,13 @@ export const SETTINGS_FR = {
   "settings.auramateCard.useLocal": "Utiliser AuraMate (Local)",
   "settings.auramateCard.useExternal": "Fournisseur externe (API)",
   "settings.auramateCard.removeModel": "Supprimer le modèle",
+
+  "settings.auradecisionCard.title": "Modèle local AuraDecision v3 (Optionnel · ~986 Mo)",
+  "settings.auradecisionCard.defaultDesc":
+    "Exécutez AuraDecision (auradecision-v3) 100 % hors-ligne via Ollama pour le triage intelligent et l'extraction d'échéances.",
+  "settings.auradecisionCard.ready": "Prêt",
+  "settings.auradecisionCard.notInstalled": "Non installé",
+  "settings.auradecisionCard.download": "Télécharger AuraDecision (~986 Mo)",
 } as const;
 
 export const SETTINGS_EN: Record<keyof typeof SETTINGS_FR, string> = {
@@ -668,4 +675,11 @@ export const SETTINGS_EN: Record<keyof typeof SETTINGS_FR, string> = {
   "settings.auramateCard.useLocal": "Use AuraMate (Local)",
   "settings.auramateCard.useExternal": "External provider (API)",
   "settings.auramateCard.removeModel": "Remove model",
+
+  "settings.auradecisionCard.title": "AuraDecision v3 local model (Optional · ~986 MB)",
+  "settings.auradecisionCard.defaultDesc":
+    "Run AuraDecision (auradecision-v3) 100% offline via Ollama for smart triage and deadline extraction.",
+  "settings.auradecisionCard.ready": "Ready",
+  "settings.auradecisionCard.notInstalled": "Not installed",
+  "settings.auradecisionCard.download": "Download AuraDecision (~986 MB)",
 };

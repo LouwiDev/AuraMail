@@ -704,6 +704,11 @@ export const pt: TranslationDict = {
   "settings.auramateCard.useLocal": "Usar AuraMate (Local)",
   "settings.auramateCard.useExternal": "Provedor externo (API)",
   "settings.auramateCard.removeModel": "Remover modelo",
+  "settings.auradecisionCard.title": "Modelo local AuraDecision v3 (Opcional · ~986 MB)",
+  "settings.auradecisionCard.defaultDesc": "Execute o AuraDecision (auradecision-v3) 100% offline via Ollama para triagem inteligente e extração de prazos.",
+  "settings.auradecisionCard.ready": "Pronto",
+  "settings.auradecisionCard.notInstalled": "Não instalado",
+  "settings.auradecisionCard.download": "Baixar AuraDecision (~986 MB)",
 
   // Views domain
   "views.search.title": "Pesquisa avançada",

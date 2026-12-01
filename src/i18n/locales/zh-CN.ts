@@ -675,6 +675,11 @@ export const zhCN: TranslationDict = {
   "settings.auramateCard.useLocal": "使用 AuraMate（本地）",
   "settings.auramateCard.useExternal": "外部服务商 (API)",
   "settings.auramateCard.removeModel": "移除模型",
+  "settings.auradecisionCard.title": "AuraDecision v3 本地模型（可选 · ~986 MB）",
+  "settings.auradecisionCard.defaultDesc": "通过 Ollama 100% 离线运行 AuraDecision (auradecision-v3) 以进行智能分类和截止日期提取。",
+  "settings.auradecisionCard.ready": "就绪",
+  "settings.auradecisionCard.notInstalled": "未安装",
+  "settings.auradecisionCard.download": "下载 AuraDecision (~986 MB)",
 
   // Views domain
   "views.search.title": "高级搜索",
