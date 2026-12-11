@@ -67,3 +67,5 @@ promo-video/
 ml/**/.venv/
 ml/**/dist/
 *.gguf
+__pycache__/
+*.pyc

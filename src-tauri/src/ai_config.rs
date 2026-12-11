@@ -8,6 +8,10 @@ fn default_triage_model() -> String {
     "auradecision-v3".to_string()
 }
 
+fn default_hardware_profile() -> String {
+    "auto".to_string()
+}
+
 fn is_generic_local_model(model: &str) -> bool {
     let lower = model.trim().to_lowercase();
     ["qwen", "llama", "mistral", "gemma", "phi", "deepseek"]
@@ -70,13 +74,15 @@ pub struct AiSettings {
     pub api_key: String,
     pub enabled: bool,
     pub background_daemon: bool,
+    #[serde(default = "default_hardware_profile")]
+    pub hardware_profile: String,
 }
 
 impl Default for AiSettings {
     fn default() -> Self {
         Self {
             id: "default".to_string(),
-            provider: "ollama".to_string(),
+            provider: "embedded".to_string(),
             endpoint_url: "http://localhost:11434".to_string(),
             model_name: "auramate-v1".to_string(),
             triage_model: default_triage_model(),
@@ -84,6 +90,7 @@ impl Default for AiSettings {
             api_key: "".to_string(),
             enabled: true,
             background_daemon: false,
+            hardware_profile: default_hardware_profile(),
         }
     }
 }
@@ -103,7 +110,7 @@ pub struct AiConnectionStatus {
 pub fn get_ai_settings_from_db() -> Result<AiSettings, String> {
     let conn = open_db()?;
     let mut stmt = conn
-        .prepare("SELECT id, provider, endpoint_url, model_name, COALESCE(triage_model, 'auradecision-v3'), language, api_key, enabled, background_daemon FROM ai_settings WHERE id = 'default'")
+        .prepare("SELECT id, provider, endpoint_url, model_name, COALESCE(triage_model, 'auradecision-v3'), language, api_key, enabled, background_daemon, COALESCE(hardware_profile, 'auto') FROM ai_settings WHERE id = 'default'")
         .map_err(|e| e.to_string())?;
 
     let mut row = stmt
@@ -118,12 +125,13 @@ pub fn get_ai_settings_from_db() -> Result<AiSettings, String> {
                 api_key: r.get(6)?,
                 enabled: r.get(7)?,
                 background_daemon: r.get(8)?,
+                hardware_profile: r.get(9)?,
             })
         })
         .map_err(|e| e.to_string())?;
 
     let lower_provider = row.provider.trim().to_lowercase();
-    if (lower_provider == "ollama" || lower_provider == "auramate" || lower_provider.is_empty())
+    if (lower_provider == "embedded" || lower_provider == "ollama" || lower_provider == "auramate" || lower_provider.is_empty())
         && (row.model_name.trim().is_empty() || is_generic_local_model(&row.model_name))
     {
         row.model_name = "auramate-v1".to_string();
@@ -155,7 +163,7 @@ pub fn get_ai_settings_from_db() -> Result<AiSettings, String> {
 pub fn save_ai_settings_to_db(settings: &AiSettings) -> Result<(), String> {
     let conn = open_db()?;
     let lower_provider = settings.provider.trim().to_lowercase();
-    let effective_model_name = if (lower_provider == "ollama" || lower_provider == "auramate")
+    let effective_model_name = if (lower_provider == "embedded" || lower_provider == "ollama" || lower_provider == "auramate")
         && (settings.model_name.trim().is_empty() || is_generic_local_model(&settings.model_name))
     {
         "auramate-v1".to_string()
@@ -163,9 +171,14 @@ pub fn save_ai_settings_to_db(settings: &AiSettings) -> Result<(), String> {
         settings.model_name.clone()
     };
     let effective_triage_model = sanitize_triage_model(&settings.triage_model);
+    let effective_profile = if settings.hardware_profile.trim().is_empty() {
+        default_hardware_profile()
+    } else {
+        settings.hardware_profile.trim().to_lowercase()
+    };
     conn.execute(
-        "INSERT INTO ai_settings (id, provider, endpoint_url, model_name, triage_model, language, api_key, enabled, background_daemon) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) ON CONFLICT(id) DO UPDATE SET provider=excluded.provider, endpoint_url=excluded.endpoint_url, model_name=excluded.model_name, triage_model=excluded.triage_model, language=excluded.language, api_key=excluded.api_key, enabled=excluded.enabled, background_daemon=excluded.background_daemon",
-        params![settings.id, settings.provider, settings.endpoint_url, effective_model_name, effective_triage_model, settings.language, settings.api_key, settings.enabled, settings.background_daemon],
+        "INSERT INTO ai_settings (id, provider, endpoint_url, model_name, triage_model, language, api_key, enabled, background_daemon, hardware_profile) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) ON CONFLICT(id) DO UPDATE SET provider=excluded.provider, endpoint_url=excluded.endpoint_url, model_name=excluded.model_name, triage_model=excluded.triage_model, language=excluded.language, api_key=excluded.api_key, enabled=excluded.enabled, background_daemon=excluded.background_daemon, hardware_profile=excluded.hardware_profile",
+        params![settings.id, settings.provider, settings.endpoint_url, effective_model_name, effective_triage_model, settings.language, settings.api_key, settings.enabled, settings.background_daemon, effective_profile],
     ).map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -294,6 +307,9 @@ pub async fn call_llm(
     let provider = settings.provider.to_lowercase();
     if provider == "rules_only" {
         return Err("Strict rules-only mode is configured".to_string());
+    }
+    if provider == "embedded" {
+        return crate::ai_engine::call_embedded_llm(settings, system_prompt, user_prompt, temperature).await;
     }
 
     let client = reqwest::Client::builder()
@@ -622,11 +638,7 @@ pub struct AuraMateProgressPayload {
 }
 
 fn auramate_models_dir() -> std::path::PathBuf {
-    let base = std::env::var_os("XDG_DATA_HOME")
-        .map(std::path::PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".local/share")))
-        .unwrap_or_else(|| std::path::PathBuf::from("."));
-    base.join("auramail").join("models")
+    crate::db_core::get_models_dir()
 }
 
 async fn query_ollama_models(client: &reqwest::Client) -> (bool, Vec<String>) {
@@ -647,15 +659,17 @@ async fn query_ollama_models(client: &reqwest::Client) -> (bool, Vec<String>) {
     (false, Vec::new())
 }
 
-async fn download_gguf_with_progress(
+pub async fn download_file_with_progress(
     app: &tauri::AppHandle,
     event_name: &str,
     cancel_flag: &AtomicBool,
     download_url: &str,
-    gguf_path: &std::path::Path,
+    dest_path: &std::path::Path,
     tmp_path: &std::path::Path,
     label: &str,
+    expected_sha256: Option<&str>,
 ) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
     use tokio::io::AsyncWriteExt;
 
     let _ = app.emit(
@@ -663,7 +677,7 @@ async fn download_gguf_with_progress(
         AuraMateProgressPayload {
             percent: 0.0,
             downloaded_mb: 0.0,
-            total_mb: 941.0,
+            total_mb: 0.0,
             status: format!("Connecting to download {label}…"),
         },
     );
@@ -690,7 +704,11 @@ async fn download_gguf_with_progress(
     let total_bytes = resp.content_length().unwrap_or(986_000_000);
     let total_mb = total_bytes as f64 / (1024.0 * 1024.0);
     let mut downloaded: u64 = 0;
+    let mut hasher = Sha256::new();
 
+    if let Some(parent) = tmp_path.parent() {
+        let _ = tokio::fs::create_dir_all(parent).await;
+    }
     let mut file = tokio::fs::File::create(tmp_path)
         .await
         .map_err(|e| format!("Unable to create temporary file: {e}"))?;
@@ -710,13 +728,14 @@ async fn download_gguf_with_progress(
             );
             return Err("Download cancelled by user.".to_string());
         }
+        hasher.update(&chunk);
         file.write_all(&chunk)
             .await
             .map_err(|e| format!("Disk write error: {e}"))?;
         downloaded += chunk.len() as u64;
 
         if last_emit.elapsed() >= Duration::from_millis(250) {
-            let pct = ((downloaded as f64 / total_bytes as f64) * 100.0).min(99.5);
+            let pct = ((downloaded as f64 / total_bytes.max(1) as f64) * 100.0).min(99.5);
             let _ = app.emit(
                 event_name,
                 AuraMateProgressPayload {
@@ -732,10 +751,43 @@ async fn download_gguf_with_progress(
 
     file.flush().await.map_err(|e| e.to_string())?;
     drop(file);
-    tokio::fs::rename(tmp_path, gguf_path)
+
+    if let Some(expected) = expected_sha256.map(str::trim).filter(|s| !s.is_empty()) {
+        let actual = format!("{:x}", hasher.finalize());
+        if !actual.eq_ignore_ascii_case(expected) {
+            let _ = tokio::fs::remove_file(tmp_path).await;
+            return Err(format!(
+                "SHA-256 verification failed for {label}: expected {expected}, got {actual}"
+            ));
+        }
+    }
+
+    tokio::fs::rename(tmp_path, dest_path)
         .await
-        .map_err(|e| format!("Unable to finalize GGUF file: {e}"))?;
+        .map_err(|e| format!("Unable to finalize file: {e}"))?;
     Ok(())
+}
+
+async fn download_gguf_with_progress(
+    app: &tauri::AppHandle,
+    event_name: &str,
+    cancel_flag: &AtomicBool,
+    download_url: &str,
+    gguf_path: &std::path::Path,
+    tmp_path: &std::path::Path,
+    label: &str,
+) -> Result<(), String> {
+    download_file_with_progress(
+        app,
+        event_name,
+        cancel_flag,
+        download_url,
+        gguf_path,
+        tmp_path,
+        label,
+        None,
+    )
+    .await
 }
 
 fn create_ollama_model_from_modelfile(
@@ -900,23 +952,25 @@ pub async fn install_auramate_model(
         .map(|m| m.len() as f64 / (1024.0 * 1024.0))
         .unwrap_or(941.0);
 
-    let modelfile_path = dir.join("Modelfile");
-    let modelfile_content = format!(
-        "FROM {}\nPARAMETER num_ctx 2048\nPARAMETER temperature 0.3\nPARAMETER top_p 0.9\nSYSTEM \"You are AuraMate, AuraMail's local AI assistant. Respond in the user's or email's language (default to English).\"\n",
-        gguf_path.to_string_lossy()
-    );
-    create_ollama_model_from_modelfile(
-        &app,
-        "auramate-download-progress",
-        "auramate-v1",
-        &modelfile_path,
-        &modelfile_content,
-        final_mb,
-    )?;
-
     let mut active_settings = get_ai_settings_from_db().unwrap_or_default();
-    active_settings.provider = "ollama".to_string();
-    active_settings.endpoint_url = "http://localhost:11434".to_string();
+    if active_settings.provider.eq_ignore_ascii_case("ollama") {
+        let modelfile_path = dir.join("Modelfile");
+        let modelfile_content = format!(
+            "FROM {}\nPARAMETER num_ctx 2048\nPARAMETER temperature 0.3\nPARAMETER top_p 0.9\nSYSTEM \"You are AuraMate, AuraMail's local AI assistant. Respond in the user's or email's language (default to English).\"\n",
+            gguf_path.to_string_lossy()
+        );
+        create_ollama_model_from_modelfile(
+            &app,
+            "auramate-download-progress",
+            "auramate-v1",
+            &modelfile_path,
+            &modelfile_content,
+            final_mb,
+        )?;
+        active_settings.endpoint_url = "http://localhost:11434".to_string();
+    } else {
+        active_settings.provider = "embedded".to_string();
+    }
     active_settings.model_name = "auramate-v1".to_string();
     active_settings.enabled = true;
     let _ = save_ai_settings_to_db(&active_settings);
@@ -1035,7 +1089,8 @@ mod tests {
     #[test]
     fn test_ai_settings_default_and_serialization() {
         let default_settings = AiSettings::default();
-        assert_eq!(default_settings.provider, "ollama");
+        assert_eq!(default_settings.provider, "embedded");
+        assert_eq!(default_settings.hardware_profile, "auto");
         assert_eq!(default_settings.endpoint_url, "http://localhost:11434");
         assert_eq!(default_settings.triage_model, "auradecision-v3");
         assert!(default_settings.enabled);

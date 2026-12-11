@@ -5,11 +5,13 @@ use tauri_plugin_opener::OpenerExt;
 
 pub mod ai_config;
 pub mod ai_copilot;
+pub mod ai_engine;
 pub mod ai_search;
 pub mod ai_triage;
 pub mod calendar;
 pub mod cli_handler;
 mod custom_accounts;
+pub mod date_parser;
 pub mod db_core;
 pub mod db_queries;
 mod gmail;
@@ -17,6 +19,7 @@ mod gmail;
 mod linux_dnd;
 pub mod net_mail;
 pub mod oauth;
+pub mod onnx_triage;
 pub mod pgp;
 pub use custom_accounts::*;
 
@@ -24,10 +27,8 @@ pub use custom_accounts::*;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .manage(ai_engine::global_supervisor())
         .setup(|app| {
-            if let Err(err) = ai_config::migrate_triage_model_to_v3() {
-                eprintln!("[AuraMail] triage_model migration warning: {err}");
-            }
             match ai_triage::purge_invalid_and_legacy_deadlines() {
                 Ok(cleaned) if cleaned > 0 => {
                     eprintln!(
@@ -93,10 +94,13 @@ pub fn run() {
             ai_config::install_auramate_model,
             ai_config::cancel_auramate_install,
             ai_config::remove_auramate_model,
-            ai_config::check_auradecision_status,
-            ai_config::install_auradecision_model,
-            ai_config::cancel_auradecision_install,
-            ai_config::remove_auradecision_model,
+            ai_engine::get_ai_engine_status,
+            ai_engine::install_ai_engine,
+            ai_engine::restart_ai_engine,
+            ai_engine::stop_ai_engine,
+            ai_engine::set_hardware_profile,
+            ai_engine::cleanup_legacy_auradecision,
+            onnx_triage::install_onnx_triage_model,
             ai_triage::ai_test_connection,
             ai_triage::list_triage_categories,
             ai_triage::save_triage_category,
@@ -133,6 +137,11 @@ pub fn run() {
             calendar::calendar_fetch_ics_url,
             calendar::calendar_parse_ics_feed,
         ])
-        .run(tauri::generate_context!())
-        .expect("AuraMail desktop runtime failed");
+        .build(tauri::generate_context!())
+        .expect("AuraMail desktop runtime failed")
+        .run(|_app, event| {
+            if let tauri::RunEvent::Exit = event {
+                ai_engine::shutdown_sync();
+            }
+        });
 }

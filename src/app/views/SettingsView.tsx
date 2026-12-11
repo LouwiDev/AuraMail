@@ -366,6 +366,7 @@ export default function SettingsView({
                 description={t("settings.ai.desc")}
                 badge={aiProvider ? t("settings.ai.active") : t("settings.ai.notConfigured")}
               />
+              <EmbeddedAiEngineCard />
               <LocalModelCard
                 title={t("settings.auramateCard.title")}
                 defaultDesc={t("settings.auramateCard.defaultDesc")}
@@ -398,10 +399,8 @@ export default function SettingsView({
                       invoke("save_ai_settings", {
                         settings: {
                           ...s,
-                          provider: "ollama",
-                          endpointUrl: "http://localhost:11434",
+                          provider: "embedded",
                           modelName: "auramate-v1",
-                          triageModel: "auradecision-v3",
                           enabled: true,
                         },
                       }),
@@ -410,18 +409,7 @@ export default function SettingsView({
                 }}
                 onSelectExternal={() => setAiProvider("openai")}
               />
-              <LocalModelCard
-                title={t("settings.auradecisionCard.title")}
-                defaultDesc={t("settings.auradecisionCard.defaultDesc")}
-                downloadLabel={t("settings.auradecisionCard.download")}
-                readyLabel={t("settings.auradecisionCard.ready")}
-                notInstalledLabel={t("settings.auradecisionCard.notInstalled")}
-                checkCmd="check_auradecision_status"
-                installCmd="install_auradecision_model"
-                cancelCmd="cancel_auradecision_install"
-                removeCmd="remove_auradecision_model"
-                progressEvent="auradecision-download-progress"
-              />
+              <OnnxTriageCard />
               <div className="settings-card ai-provider-settings">
                 <div className="ai-provider-heading">
                   <div>
@@ -1407,10 +1395,8 @@ export default function SettingsView({
                   invoke("save_ai_settings", {
                     settings: {
                       ...s,
-                      provider: "ollama",
-                      endpointUrl: "http://localhost:11434",
+                      provider: "embedded",
                       modelName: "auramate-v1",
-                      triageModel: "auradecision-v3",
                       enabled: true,
                     },
                   }),
@@ -2248,12 +2234,12 @@ function LocalModelCard({
 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
         {!status?.installed && !downloading && (
-          <button type="button" className="btn-primary" onClick={handleInstall}>
+          <button type="button" style={aiBtnPrimaryStyle} onClick={handleInstall}>
             {downloadLabel}
           </button>
         )}
         {downloading && (
-          <button type="button" className="btn-secondary" onClick={handleCancel}>
+          <button type="button" style={aiBtnSecondaryStyle} onClick={handleCancel}>
             {t("settings.auramateCard.cancelDownload")}
           </button>
         )}
@@ -2262,7 +2248,7 @@ function LocalModelCard({
             {onSelectLocal && (
               <button
                 type="button"
-                className={activeProvider === "auramate" ? "btn-primary" : "btn-secondary"}
+                style={activeProvider === "auramate" ? aiBtnPrimaryStyle : aiBtnSecondaryStyle}
                 onClick={onSelectLocal}
               >
                 {t("settings.auramateCard.useLocal")}
@@ -2271,16 +2257,289 @@ function LocalModelCard({
             {onSelectExternal && (
               <button
                 type="button"
-                className={activeProvider !== "auramate" ? "btn-primary" : "btn-secondary"}
+                style={activeProvider !== "auramate" ? aiBtnPrimaryStyle : aiBtnSecondaryStyle}
                 onClick={onSelectExternal}
               >
                 {t("settings.auramateCard.useExternal")}
               </button>
             )}
-            <button type="button" className="btn-secondary" onClick={handleRemove}>
+            <button type="button" style={aiBtnSecondaryStyle} onClick={handleRemove}>
               {t("settings.auramateCard.removeModel")}
             </button>
           </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const aiBtnSecondaryStyle: React.CSSProperties = {
+  padding: "7px 14px",
+  borderRadius: 8,
+  border: "1px solid var(--appearance-border, rgba(128,128,128,0.28))",
+  background: "var(--appearance-chrome, rgba(128,128,128,0.08))",
+  color: "inherit",
+  fontSize: 13,
+  fontWeight: 500,
+  cursor: "pointer",
+};
+
+const aiBtnPrimaryStyle: React.CSSProperties = {
+  ...aiBtnSecondaryStyle,
+  background: "var(--accent, #6366f1)",
+  borderColor: "var(--accent, #6366f1)",
+  color: "#ffffff",
+};
+
+function OnnxTriageCard() {
+  const [installing, setInstalling] = useState(false);
+  const [installed, setInstalled] = useState(false);
+  const [statusText, setStatusText] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    void listen<{ status?: string }>("onnx-triage-install-progress", (e) => {
+      if (e.payload?.status) setStatusText(e.payload.status);
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, []);
+
+  const handleInstall = async () => {
+    setInstalling(true);
+    setError(null);
+    setStatusText("Téléchargement du classifieur ONNX QInt8 (~129 Mo)…");
+    try {
+      const ok = await invoke<boolean>("install_onnx_triage_model");
+      setInstalled(ok);
+      setStatusText(ok ? "Classifieur ONNX QInt8 installé." : null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setInstalling(false);
+    }
+  };
+
+  return (
+    <div className="settings-card" style={{ marginBottom: 14 }}>
+      <div className="ai-provider-heading" style={{ marginBottom: 10 }}>
+        <div>
+          <h3>Triage léger ONNX QInt8 (multilingual-MiniLM)</h3>
+          <p>
+            Classifieur CPU isolé (~113 Mo) + parseur de dates FR/EN, sans charger de second LLM.
+          </p>
+        </div>
+        <span>{installed ? "Installé" : "À la demande"}</span>
+      </div>
+      {statusText && <p style={{ fontSize: 12, opacity: 0.85, marginBottom: 8 }}>{statusText}</p>}
+      {error && <p style={{ color: "#ef4444", fontSize: 12, marginBottom: 8 }}>{error}</p>}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <button
+          type="button"
+          style={aiBtnPrimaryStyle}
+          disabled={installing}
+          onClick={() => void handleInstall()}
+        >
+          {installing ? "Installation…" : installed ? "Vérifier / Réinstaller ONNX" : "Installer le classifieur ONNX (~129 Mo)"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+type AiEngineStatusDto = {
+  state: string;
+  provider: string;
+  activeProfile: string;
+  backend: string;
+  rssMb: number;
+  binaryInstalled: boolean;
+  modelInstalled: boolean;
+  legacyAuradecisionMb: number;
+  message: string;
+};
+
+function EmbeddedAiEngineCard() {
+  const [status, setStatus] = useState<AiEngineStatusDto | null>(null);
+  const [profile, setProfile] = useState<string>("auto");
+  const [busy, setBusy] = useState<boolean>(false);
+  const [installProgress, setInstallProgress] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const refreshStatus = useCallback(async () => {
+    try {
+      const dto = await invoke<AiEngineStatusDto>("get_ai_engine_status");
+      setStatus(dto);
+    } catch {
+      // ignore outside Tauri
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshStatus();
+    void invoke<{ hardwareProfile?: string }>("get_ai_settings")
+      .then((s) => {
+        if (s?.hardwareProfile) setProfile(s.hardwareProfile);
+      })
+      .catch(() => {});
+
+    let unlistenStatus: (() => void) | undefined;
+    let unlistenProgress: (() => void) | undefined;
+    void listen("ai-engine-status", () => {
+      void refreshStatus();
+    })
+      .then((fn) => {
+        unlistenStatus = fn;
+      })
+      .catch(() => {});
+    void listen<{ status?: string }>("ai-engine-install-progress", (e) => {
+      if (e.payload?.status) setInstallProgress(e.payload.status);
+    })
+      .then((fn) => {
+        unlistenProgress = fn;
+      })
+      .catch(() => {});
+
+    return () => {
+      if (unlistenStatus) unlistenStatus();
+      if (unlistenProgress) unlistenProgress();
+    };
+  }, [refreshStatus]);
+
+  const handleInstall = async () => {
+    setBusy(true);
+    setError(null);
+    setInstallProgress("Téléchargement de llama-server…");
+    try {
+      const dto = await invoke<AiEngineStatusDto>("install_ai_engine");
+      setStatus(dto);
+      setInstallProgress(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRestart = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const dto = await invoke<AiEngineStatusDto>("restart_ai_engine");
+      setStatus(dto);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleStop = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await invoke("stop_ai_engine");
+      await refreshStatus();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleProfileChange = async (nextProfile: string) => {
+    setProfile(nextProfile);
+    setError(null);
+    try {
+      const dto = await invoke<AiEngineStatusDto>("set_hardware_profile", {
+        profile: nextProfile,
+      });
+      setStatus(dto);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const handleCleanupLegacy = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await invoke<number>("cleanup_legacy_auradecision");
+      await refreshStatus();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="settings-card" style={{ marginBottom: 14 }}>
+      <div className="ai-provider-heading" style={{ marginBottom: 10 }}>
+        <div>
+          <h3>Moteur IA Embarqué (llama-server)</h3>
+          <p>{status?.message || "Chargé à la demande et déchargé au repos (0 Mo)."}</p>
+        </div>
+        <span>
+          {status?.state === "running"
+            ? `Actif · ${status.rssMb} Mo`
+            : status?.state === "starting"
+              ? "Démarrage…"
+              : status?.state === "error"
+                ? "Erreur"
+                : "Veille · 0 Mo"}
+        </span>
+      </div>
+
+      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
+        <label style={{ fontSize: 12.5, opacity: 0.85 }}>
+          Profil matériel :
+          <select
+            value={profile}
+            onChange={(e) => void handleProfileChange(e.target.value)}
+            style={{ marginLeft: 8 }}
+          >
+            <option value="auto">Auto ({status?.activeProfile || "auto"})</option>
+            <option value="eco">Éco (≤ 8 Go RAM)</option>
+            <option value="balanced">Équilibré (8–24 Go RAM)</option>
+            <option value="performance">Performance (≥ 24 Go RAM)</option>
+          </select>
+        </label>
+      </div>
+
+      {installProgress && (
+        <p style={{ fontSize: 12, opacity: 0.85, marginBottom: 8 }}>{installProgress}</p>
+      )}
+      {error && (
+        <p style={{ color: "#ef4444", fontSize: 12, marginBottom: 8 }}>{error}</p>
+      )}
+
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {!status?.binaryInstalled && (
+          <button type="button" style={aiBtnPrimaryStyle} disabled={busy} onClick={() => void handleInstall()}>
+            Installer le moteur
+          </button>
+        )}
+        {status?.binaryInstalled && (
+          <>
+            <button type="button" style={aiBtnSecondaryStyle} disabled={busy} onClick={() => void handleRestart()}>
+              Redémarrer
+            </button>
+            <button type="button" style={aiBtnSecondaryStyle} disabled={busy} onClick={() => void handleStop()}>
+              Arrêter
+            </button>
+          </>
+        )}
+        {(status?.legacyAuradecisionMb ?? 0) > 0 && (
+          <button type="button" style={aiBtnSecondaryStyle} disabled={busy} onClick={() => void handleCleanupLegacy()}>
+            Supprimer l&apos;ancien auradecision-v3 ({status?.legacyAuradecisionMb} Mo)
+          </button>
         )}
       </div>
     </div>

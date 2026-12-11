@@ -1,6 +1,6 @@
 pkgbase = auramail
 	pkgdesc = Intelligent, private, and calm desktop email client built with Tauri and React
-	pkgver = 0.2.0
+	pkgver = 0.2.1
 	pkgrel = 1
 	url = https://github.com/LouwiDev/AuraMail
 	arch = x86_64
@@ -16,7 +16,7 @@ pkgbase = auramail
 	depends = openssl
 	depends = libsecret
 	options = !lto
-	source = auramail-0.2.0.tar.gz::https://github.com/LouwiDev/AuraMail/archive/refs/tags/v0.2.0.tar.gz
+	source = auramail-0.2.1.tar.gz::https://github.com/LouwiDev/AuraMail/archive/refs/tags/v0.2.1.tar.gz
 	source = auramail.desktop
 	sha256sums = SKIP
 	sha256sums = SKIP

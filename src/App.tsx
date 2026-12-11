@@ -51,6 +51,7 @@ import {
   resolveEmailTagColor,
   tagColorStyle,
 } from "./app/shared";
+import { SystemStatusBanner } from "./components/SystemStatusBanner";
 
 const SettingsView = lazy(() => import("./app/views/SettingsView"));
 const AccountConnectionModal = lazy(() => import("./app/views/AccountConnectionModal"));
@@ -362,6 +363,8 @@ export default function App() {
   );
 
   const inboxSyncInFlightRef = useRef<string | null>(null);
+  const inboxRequestSeqRef = useRef(0);
+  const sectionRequestSeqRef = useRef(0);
   const backgroundFoldersSyncedRef = useRef<Set<string>>(new Set());
   const sectionSyncInFlightRef = useRef<Map<string, Promise<void>>>(new Map());
   const activeSectionRef = useRef(section);
@@ -369,6 +372,17 @@ export default function App() {
   const activeAccountRef = useRef(selectedAccountId);
   activeAccountRef.current = selectedAccountId;
   const sectionLastSyncRef = useRef<Record<string, number>>({});
+  const notifyRef = useRef(notify);
+  notifyRef.current = notify;
+  const refreshStorageStatsRef = useRef(refreshStorageStats);
+  refreshStorageStatsRef.current = refreshStorageStats;
+
+  const [syncErrorsByAccount, setSyncErrorsByAccount] = useState<Record<string, string>>({});
+  const [offlineDismissedByAccount, setOfflineDismissedByAccount] = useState<Record<string, boolean>>({});
+  const [aiEngineError, setAiEngineError] = useState<string | null>(null);
+  const [aiSessionDisabled, setAiSessionDisabled] = useState(false);
+  const aiSessionDisabledRef = useRef(aiSessionDisabled);
+  aiSessionDisabledRef.current = aiSessionDisabled;
 
   const fetchMappedSectionEmails = useCallback(
     async (accountId: string, activeSection: string, searchQuery: string): Promise<Email[]> => {
@@ -432,6 +446,9 @@ export default function App() {
     async (accountId: string, syncRemote: boolean) => {
       if (isDemoMode) return;
       if (!accountId) return;
+      const reqSeq = ++inboxRequestSeqRef.current;
+      const isStale = () =>
+        activeAccountRef.current !== accountId || inboxRequestSeqRef.current !== reqSeq;
       try {
         const page = await invoke<BackendGmailThreadPage>("gmail_list_threads", {
           accountId,
@@ -441,6 +458,7 @@ export default function App() {
           labelId: null,
           includeBodies: false,
         });
+        if (isStale()) return;
         const mapped = (page?.threads || []).map(mapThreadToEmail);
         setEmails(mapped);
         setStarred(mapped.filter((m) => m.starred).map((m) => m.id));
@@ -448,8 +466,7 @@ export default function App() {
           mapped.some((m) => m.id === prev) ? prev : mapped[0]?.id ?? 0,
         );
         void refreshFolderCounts(accountId);
-        void refreshStorageStats(accountId);
-        void invoke("triage_unprocessed_inbox", { accountId, limit: 100 }).catch(() => {});
+        void refreshStorageStatsRef.current(accountId);
 
         // Load trashed cards for 3D bin consistency
         const trashPage = await invoke<BackendGmailThreadPage>("gmail_list_threads", {
@@ -460,6 +477,7 @@ export default function App() {
           labelId: null,
           includeBodies: false,
         }).catch(() => null);
+        if (isStale()) return;
         if (trashPage?.threads) {
           setTrashedCards(
             trashPage.threads.map((t) => {
@@ -491,6 +509,12 @@ export default function App() {
               accountId,
               folder: "INBOX",
             });
+            setSyncErrorsByAccount((prev) => {
+              if (!(accountId in prev)) return prev;
+              const next = { ...prev };
+              delete next[accountId];
+              return next;
+            });
             const refreshed = await invoke<BackendGmailThreadPage>("gmail_list_threads", {
               accountId,
               folder: "INBOX",
@@ -499,6 +523,7 @@ export default function App() {
               labelId: null,
               includeBodies: false,
             });
+            if (isStale()) return;
             const refreshedMapped = (refreshed?.threads || []).map(mapThreadToEmail);
             setEmails(refreshedMapped);
             setStarred(refreshedMapped.filter((m) => m.starred).map((m) => m.id));
@@ -508,8 +533,10 @@ export default function App() {
                 : refreshedMapped[0]?.id ?? 0,
             );
             void refreshFolderCounts(accountId);
-            void refreshStorageStats(accountId);
-            void invoke("triage_unprocessed_inbox", { accountId, limit: 100 }).catch(() => {});
+            void refreshStorageStatsRef.current(accountId);
+            if (!aiSessionDisabledRef.current) {
+              void invoke("triage_unprocessed_inbox", { accountId, limit: 100 }).catch(() => {});
+            }
 
             if (!backgroundFoldersSyncedRef.current.has(accountId)) {
               backgroundFoldersSyncedRef.current.add(accountId);
@@ -523,7 +550,7 @@ export default function App() {
                   sectionLastSyncRef.current[`${accountId}:${bgFolder}`] = Date.now();
                   if (activeAccountRef.current !== accountId) return;
                   void refreshFolderCounts(accountId);
-                  void refreshStorageStats(accountId);
+                  void refreshStorageStatsRef.current(accountId);
                   if (bgFolder === "Corbeille") {
                     const updatedTrash = await invoke<BackendGmailThreadPage>("gmail_list_threads", {
                       accountId,
@@ -566,23 +593,24 @@ export default function App() {
               })();
             }
           } catch (syncError) {
+            const reason =
+              syncError instanceof Error ? syncError.message : String(syncError);
+            setSyncErrorsByAccount((prev) => ({ ...prev, [accountId]: reason }));
             if (mapped.length === 0) {
-              const reason =
-                syncError instanceof Error ? syncError.message : String(syncError);
-              notify(t("app.toast.syncFailed", { reason }));
+              notifyRef.current(t("app.toast.syncFailed", { reason }));
             }
           } finally {
             if (inboxSyncInFlightRef.current === accountId) {
               inboxSyncInFlightRef.current = null;
+              setIsSyncing(false);
             }
-            setIsSyncing(false);
           }
         }
       } catch {
         // ignore in non-Tauri browser preview
       }
     },
-    [refreshFolderCounts, refreshStorageStats, fetchMappedSectionEmails, notify],
+    [refreshFolderCounts, fetchMappedSectionEmails],
   );
 
   const loadSectionFolder = useCallback(
@@ -608,9 +636,14 @@ export default function App() {
       if (!dedicatedFolders.includes(activeSection)) {
         return;
       }
+      const reqSeq = ++sectionRequestSeqRef.current;
       try {
         const mapped = await fetchMappedSectionEmails(accountId, activeSection, searchQuery);
-        if (activeAccountRef.current !== accountId || activeSectionRef.current !== activeSection) {
+        if (
+          activeAccountRef.current !== accountId ||
+          activeSectionRef.current !== activeSection ||
+          sectionRequestSeqRef.current !== reqSeq
+        ) {
           return;
         }
 
@@ -638,7 +671,11 @@ export default function App() {
             try {
               await existingInFlight;
               const refreshed = await fetchMappedSectionEmails(accountId, activeSection, searchQuery);
-              if (activeAccountRef.current === accountId && activeSectionRef.current === activeSection) {
+              if (
+                activeAccountRef.current === accountId &&
+                activeSectionRef.current === activeSection &&
+                sectionRequestSeqRef.current === reqSeq
+              ) {
                 setFolderEmails(refreshed);
                 setSelected((prev) =>
                   refreshed.some((m) => m.id === prev) ? prev : refreshed[0]?.id ?? 0,
@@ -669,7 +706,11 @@ export default function App() {
                 activeSection,
                 searchQuery,
               );
-              if (activeAccountRef.current === accountId && activeSectionRef.current === activeSection) {
+              if (
+                activeAccountRef.current === accountId &&
+                activeSectionRef.current === activeSection &&
+                sectionRequestSeqRef.current === reqSeq
+              ) {
                 setFolderEmails(refreshed);
                 setSelected((prev) =>
                   refreshed.some((m) => m.id === prev) ? prev : refreshed[0]?.id ?? 0,
@@ -710,7 +751,11 @@ export default function App() {
           }
         }
       } catch {
-        if (activeAccountRef.current === accountId && activeSectionRef.current === activeSection) {
+        if (
+          activeAccountRef.current === accountId &&
+          activeSectionRef.current === activeSection &&
+          sectionRequestSeqRef.current === reqSeq
+        ) {
           setFolderEmails([]);
         }
       }
@@ -824,10 +869,9 @@ export default function App() {
       localStorage.setItem("auramail-explicit-session-account-id", accountId);
       setSelectedAccountId(accountId);
       setShowOnboardingModal(false);
-      void loadInbox(accountId, true);
       notify(t("app.toast.accountActivated"));
     },
-    [loadInbox, notify, t],
+    [notify, t],
   );
 
   useEffect(() => {
@@ -845,6 +889,7 @@ export default function App() {
     void listen<EmailTriagedPayload>("email-triaged", (event) => {
       const payload = event.payload;
       if (!payload) return;
+      if (payload.accountId && payload.accountId !== activeAccountRef.current) return;
       setEmails((prev) =>
         prev.map((email) => {
           const matchesThread =
@@ -867,6 +912,28 @@ export default function App() {
           };
         }),
       );
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, []);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    void listen<{ state?: string; message?: string }>("ai-engine-status", (event) => {
+      const payload = event.payload;
+      if (!payload) return;
+      if (payload.state === "error") {
+        if (!aiSessionDisabledRef.current) {
+          setAiEngineError(payload.message || "Le moteur IA local s'est arrêté.");
+        }
+      } else if (payload.state === "running" || payload.state === "idle") {
+        setAiEngineError(null);
+      }
     })
       .then((fn) => {
         unlisten = fn;
@@ -1648,34 +1715,42 @@ export default function App() {
 
   const handleLoadOlderMessages = useCallback(async () => {
     if (!selectedAccountId || isLoadingOlder) return;
+    const targetAccountId = selectedAccountId;
+    const targetSection = section;
     const remoteSyncMap: Record<string, string> = {
       Archives: "Archivés",
       Corbeille: "Corbeille",
       Envoyés: "Envoyés",
       Brouillons: "Brouillons",
     };
-    const syncFolder = remoteSyncMap[section] || "INBOX";
+    const syncFolder = remoteSyncMap[targetSection] || "INBOX";
     setIsLoadingOlder(true);
     try {
       const added = await invoke<number>("sync_older_messages", {
-        accountId: selectedAccountId,
+        accountId: targetAccountId,
         folder: syncFolder,
         currentCount: filtered.length,
       });
+      if (activeAccountRef.current !== targetAccountId || activeSectionRef.current !== targetSection) {
+        return;
+      }
       if (isDedicatedFolderSection) {
-        const refreshed = await fetchMappedSectionEmails(selectedAccountId, section, search);
+        const refreshed = await fetchMappedSectionEmails(targetAccountId, targetSection, search);
+        if (activeAccountRef.current !== targetAccountId || activeSectionRef.current !== targetSection) {
+          return;
+        }
         setFolderEmails(refreshed);
         if (added > 0 && safePage >= totalPages && refreshed.length > safePage * PAGE_SIZE) {
           setCurrentPage(safePage + 1);
         }
       } else {
-        await loadInbox(selectedAccountId, false);
+        await loadInbox(targetAccountId, false);
         if (added > 0 && safePage >= totalPages) {
           setCurrentPage((p) => p + 1);
         }
       }
-      void refreshFolderCounts(selectedAccountId);
-      void refreshStorageStats(selectedAccountId);
+      void refreshFolderCounts(targetAccountId);
+      void refreshStorageStats(targetAccountId);
       if (added > 0) {
         notify(t("app.toast.olderLoaded", { count: added }));
       } else {
@@ -2613,6 +2688,40 @@ export default function App() {
           </button>
         </div>
       </div>
+
+      <SystemStatusBanner
+        networkError={
+          selectedAccountId && !offlineDismissedByAccount[selectedAccountId]
+            ? (syncErrorsByAccount[selectedAccountId] ?? null)
+            : null
+        }
+        aiError={!aiSessionDisabled ? aiEngineError : null}
+        onRetrySync={() => {
+          if (!selectedAccountId) return;
+          setOfflineDismissedByAccount((prev) => ({ ...prev, [selectedAccountId]: false }));
+          setSyncErrorsByAccount((prev) => {
+            const next = { ...prev };
+            delete next[selectedAccountId];
+            return next;
+          });
+          void loadInbox(selectedAccountId, true);
+        }}
+        onContinueOffline={() => {
+          if (!selectedAccountId) return;
+          setOfflineDismissedByAccount((prev) => ({ ...prev, [selectedAccountId]: true }));
+        }}
+        onRestartAiEngine={() => {
+          setAiSessionDisabled(false);
+          setAiEngineError(null);
+          invoke("restart_ai_engine").catch((err) => {
+            setAiEngineError(err instanceof Error ? err.message : String(err));
+          });
+        }}
+        onContinueWithoutAi={() => {
+          setAiSessionDisabled(true);
+          setAiEngineError(null);
+        }}
+      />
 
       <div className="workspace">
         {sidebarOpen && (

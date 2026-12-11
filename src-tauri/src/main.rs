@@ -3,6 +3,14 @@
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
 
+    if args.first().map(String::as_str) == Some("--triage-worker") {
+        if let Err(e) = auramail_lib::onnx_triage::run_triage_worker_stdio() {
+            eprintln!("Triage worker error: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+
     let cli_commands = [
         "stats",
         "categories",

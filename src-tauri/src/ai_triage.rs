@@ -58,6 +58,16 @@ pub fn should_auto_delete(confidence: f64, ambiguous: bool, category: &str) -> b
     confidence >= 0.95 && !ambiguous && category == "Newsletters"
 }
 
+/// Guardrail for ONNX predictions: blocks auto-deletion unless probabilities are temperature-calibrated.
+pub fn should_auto_delete_onnx(
+    confidence: f64,
+    ambiguous: bool,
+    category: &str,
+    calibrated: bool,
+) -> bool {
+    calibrated && should_auto_delete(confidence, ambiguous, category)
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LayaScoreInput {
@@ -2573,7 +2583,15 @@ pub fn spawn_background_auradecision_triage_with_limit(
     let clamped_limit = limit.clamp(1, 100) as i64;
     tokio::spawn(async move {
         let settings = match get_ai_settings_from_db() {
-            Ok(s) if s.enabled && (s.provider == "ollama" || s.provider == "auramate") => s,
+            Ok(s)
+                if s.enabled
+                    && matches!(
+                        s.provider.as_str(),
+                        "embedded" | "ollama" | "auramate" | "rules_only"
+                    ) =>
+            {
+                s
+            }
             _ => return,
         };
 
@@ -2623,6 +2641,8 @@ pub fn spawn_background_auradecision_triage_with_limit(
             return;
         }
 
+        let is_ollama_mode = settings.provider == "ollama" || settings.provider == "auramate";
+        let mut stage2_items: Vec<(String, Option<String>, String, String, String, String, String)> = Vec::new();
         let sem = get_triage_semaphore();
         for (message_id, thread_id, sender, subject, snippet, body, email_date) in pending {
             let excerpt = clean_email_excerpt(&snippet, &body);
@@ -2636,9 +2656,16 @@ pub fn spawn_background_auradecision_triage_with_limit(
                     &subject,
                     &excerpt,
                 ) {
+                    let deadline = if matched.target_category != "newsletter"
+                        && matched.target_category != "phishing"
+                    {
+                        crate::date_parser::extract_deadline(&subject, &excerpt, Some(&email_date))
+                    } else {
+                        None
+                    };
                     let decision = AuraDecisionResult {
                         tag: matched.target_category.clone(),
-                        deadline: None,
+                        deadline,
                     };
                     if save_auradecision_record_with_reason(
                         &account_id,
@@ -2668,6 +2695,11 @@ pub fn spawn_background_auradecision_triage_with_limit(
                     }
                     continue;
                 }
+            }
+
+            if !is_ollama_mode {
+                stage2_items.push((message_id, thread_id, sender, subject, excerpt, body, email_date));
+                continue;
             }
 
             let permit = match sem.clone().acquire_owned().await {
@@ -2746,6 +2778,59 @@ pub fn spawn_background_auradecision_triage_with_limit(
 
             // Thermal breather between background Ollama inferences
             tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        }
+
+        if !stage2_items.is_empty() && settings.provider == "embedded" {
+            let worker_inputs: Vec<(String, String)> = stage2_items
+                .iter()
+                .map(|(id, _, sender, subject, excerpt, _, _)| {
+                    (id.clone(), format!("From: {sender}\nSubject: {subject}\n{excerpt}"))
+                })
+                .collect();
+            if let Ok(results) = crate::onnx_triage::classify_batch_via_worker(&worker_inputs).await {
+                let by_id: HashMap<String, crate::onnx_triage::OnnxClassification> =
+                    results.into_iter().collect();
+                for (message_id, thread_id, sender, subject, excerpt, _, email_date) in stage2_items {
+                    if let Some(cls) = by_id.get(&message_id) {
+                        let deadline = if cls.tag != "newsletter" && cls.tag != "phishing" {
+                            crate::date_parser::extract_deadline(&subject, &excerpt, Some(&email_date))
+                        } else {
+                            None
+                        };
+                        let decision = AuraDecisionResult {
+                            tag: cls.tag.clone(),
+                            deadline,
+                        };
+                        let reason = format!("ONNX QInt8 ({:.0}%)", cls.confidence * 100.0);
+                        if save_auradecision_record_with_reason(
+                            &account_id,
+                            &message_id,
+                            thread_id.as_deref(),
+                            &sender,
+                            Some(&subject),
+                            &decision,
+                            Some(&reason),
+                        )
+                        .is_ok()
+                        {
+                            if let Some(ref handle) = app_handle {
+                                use tauri::Emitter;
+                                let _ = handle.emit(
+                                    "email-triaged",
+                                    serde_json::json!({
+                                        "accountId": account_id,
+                                        "messageId": message_id,
+                                        "threadId": thread_id,
+                                        "tag": decision.tag,
+                                        "deadline": decision.deadline,
+                                        "triageReason": reason,
+                                    }),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
         }
     });
 }
@@ -2951,6 +3036,69 @@ pub async fn start_full_mailbox_triage(
                     );
                     continue;
                 }
+            }
+
+            if settings.provider == "embedded" || settings.provider == "rules_only" {
+                let mut resolved: Option<(String, Option<String>, String)> = None;
+                if settings.provider == "embedded" && crate::onnx_triage::onnx_model_installed() {
+                    let input = vec![(
+                        message_id.clone(),
+                        format!("From: {sender}\nSubject: {subject}\n{excerpt}"),
+                    )];
+                    if let Ok(mut res) = crate::onnx_triage::classify_batch_via_worker(&input).await {
+                        if let Some((_, cls)) = res.pop() {
+                            let dl = if cls.tag != "newsletter" && cls.tag != "phishing" {
+                                crate::date_parser::extract_deadline(&subject, &excerpt, Some(&email_date))
+                            } else {
+                                None
+                            };
+                            resolved = Some((
+                                cls.tag,
+                                dl,
+                                format!("ONNX QInt8 ({:.0}%)", cls.confidence * 100.0),
+                            ));
+                        }
+                    }
+                }
+                if let Some((tag, dl, reason)) = resolved {
+                    let decision = AuraDecisionResult { tag, deadline: dl };
+                    if save_auradecision_record_with_reason(
+                        &acc_id,
+                        &message_id,
+                        thread_id.as_deref(),
+                        &sender,
+                        Some(&subject),
+                        &decision,
+                        Some(&reason),
+                    )
+                    .is_ok()
+                    {
+                        let _ = app_handle.emit(
+                            "email-triaged",
+                            serde_json::json!({
+                                "accountId": acc_id,
+                                "messageId": message_id,
+                                "threadId": thread_id,
+                                "tag": decision.tag,
+                                "deadline": decision.deadline,
+                                "triageReason": reason,
+                            }),
+                        );
+                    }
+                }
+                processed += 1;
+                let pct = (processed * 100) / total;
+                let status = if processed >= total { "completed" } else { "running" };
+                let _ = app_handle.emit(
+                    "full-triage-progress",
+                    serde_json::json!({
+                        "processed": processed,
+                        "total": total,
+                        "percentage": pct,
+                        "status": status,
+                    }),
+                );
+                continue;
             }
 
             let content = build_auradecision_user_prompt(

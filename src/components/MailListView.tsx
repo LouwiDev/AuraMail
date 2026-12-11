@@ -1,6 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { invoke } from '@tauri-apps/api/core';
 import { Icon } from '../coolicons';
 import {
   type Mail,
@@ -36,6 +35,7 @@ export interface MailListViewProps {
   onLoadMore?: () => void;
   loadingMore?: boolean;
   onNotify?: (msg: string) => void;
+  activeAccountId?: string;
 }
 
 export function MailListView({
@@ -62,6 +62,7 @@ export function MailListView({
   onLoadMore,
   loadingMore,
   onNotify,
+  activeAccountId,
 }: MailListViewProps) {
   const handleContextMenu = (event: React.MouseEvent, mailId: number) => {
     event.preventDefault();
@@ -157,8 +158,13 @@ export function MailListView({
   >({});
 
   useEffect(() => {
+    setLiveTriageMap({});
+  }, [activeAccountId]);
+
+  useEffect(() => {
     let unlisten: (() => void) | undefined;
     listen<{
+      accountId?: string;
       messageId?: string;
       threadId?: string;
       tag?: string;
@@ -166,6 +172,7 @@ export function MailListView({
     }>('email-triaged', (event) => {
       const payload = event.payload;
       if (!payload?.tag) return;
+      if (activeAccountId && payload.accountId && payload.accountId !== activeAccountId) return;
       const key = payload.messageId || payload.threadId;
       if (!key) return;
       setLiveTriageMap((prev) => ({
@@ -177,11 +184,10 @@ export function MailListView({
         unlisten = fn;
       })
       .catch(() => {});
-    invoke('triage_unprocessed_inbox', { accountId: null, limit: 30 }).catch(() => {});
     return () => {
       if (unlisten) unlisten();
     };
-  }, []);
+  }, [activeAccountId]);
 
 
 

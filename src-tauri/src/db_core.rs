@@ -44,6 +44,21 @@ thread_local! {
     };
 }
 
+fn resolve_os_data_base() -> PathBuf {
+    if let Some(dir) = dirs::data_local_dir().or_else(dirs::data_dir) {
+        return dir;
+    }
+    if let Ok(data_home) = std::env::var("XDG_DATA_HOME") {
+        if !data_home.trim().is_empty() {
+            return PathBuf::from(data_home);
+        }
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        return PathBuf::from(home).join(".local/share");
+    }
+    PathBuf::from(".")
+}
+
 pub fn get_data_dir() -> PathBuf {
     #[cfg(test)]
     {
@@ -63,16 +78,28 @@ pub fn get_data_dir() -> PathBuf {
         if legacy_dir.exists() {
             return legacy_dir;
         }
-        if let Ok(data_home) = std::env::var("XDG_DATA_HOME") {
-            if !data_home.trim().is_empty() {
-                return PathBuf::from(data_home).join("com.auramail.desktop");
-            }
+        let base = resolve_os_data_base();
+        let legacy_bundle_dir = base.join("com.auramail.desktop");
+        if legacy_bundle_dir.exists() {
+            return legacy_bundle_dir;
         }
-        if let Ok(home) = std::env::var("HOME") {
-            return PathBuf::from(home).join(".local/share/com.auramail.desktop");
-        }
-        PathBuf::from("./.auramail_data")
+        base.join("fr.auramail.desktop")
     }
+}
+
+pub fn get_models_dir() -> PathBuf {
+    #[cfg(not(test))]
+    {
+        let legacy_models = resolve_os_data_base().join("auramail").join("models");
+        if legacy_models.exists() {
+            return legacy_models;
+        }
+    }
+    get_data_dir().join("models")
+}
+
+pub fn get_bin_dir() -> PathBuf {
+    get_data_dir().join("bin")
 }
 
 pub fn get_db_path() -> PathBuf {
@@ -142,7 +169,7 @@ pub fn open_db() -> Result<Connection, String> {
     let _ = conn.pragma_update(None, "temp_store", "MEMORY");
     let _ = conn.pragma_update(None, "cache_size", -16000);
 
-    const CURRENT_SCHEMA_VERSION: i32 = 2;
+    const CURRENT_SCHEMA_VERSION: i32 = 3;
     let schema_version: i32 = conn
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap_or(0);
@@ -239,6 +266,7 @@ pub fn open_db() -> Result<Connection, String> {
             api_key TEXT NOT NULL,
             enabled BOOLEAN NOT NULL DEFAULT 1,
             background_daemon BOOLEAN NOT NULL DEFAULT 0,
+            hardware_profile TEXT NOT NULL DEFAULT 'auto',
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
         CREATE TABLE IF NOT EXISTS custom_categories (
@@ -289,7 +317,7 @@ pub fn open_db() -> Result<Connection, String> {
             UNIQUE(account_id, message_id)
         );
         CREATE INDEX IF NOT EXISTS idx_triaged_emails ON triaged_email_records(account_id, message_id);
-        INSERT OR IGNORE INTO ai_settings (id, provider, endpoint_url, model_name, language, api_key, enabled, background_daemon) VALUES ('default', 'ollama', 'http://localhost:11434', 'auramate-v1', 'en', '', 1, 0);
+        INSERT OR IGNORE INTO ai_settings (id, provider, endpoint_url, model_name, language, api_key, enabled, background_daemon) VALUES ('default', 'embedded', 'http://localhost:11434', 'auramate-v1', 'en', '', 1, 0);
         INSERT OR IGNORE INTO custom_categories (id, name, color, description, strict_senders, strict_keywords, priority, suggested_action, is_system) VALUES
             ('cat-urgent', 'Urgent', '#ef4444', 'Emails requiring immediate attention or reply', '', 'urgent,asap,immédiat,action requise', 5, 'pin', 1),
             ('cat-factures', 'Factures', '#10b981', 'Invoices, receipts, statements and payment notices', '', 'facture,invoice,reçu,receipt,paiement,prestation,prélèvement', 4, 'archive', 1),
@@ -346,6 +374,10 @@ pub fn open_db() -> Result<Connection, String> {
     );
     let _ = conn.execute(
         "ALTER TABLE ai_settings ADD COLUMN triage_model TEXT DEFAULT 'auradecision-v3'",
+        [],
+    );
+    let _ = conn.execute(
+        "ALTER TABLE ai_settings ADD COLUMN hardware_profile TEXT NOT NULL DEFAULT 'auto'",
         [],
     );
     // Older builds seeded an AI endpoint that does not exist by default; move those
@@ -1216,4 +1248,80 @@ pub fn save_attachment_records_batch(
         })?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn schema_v3_adds_hardware_profile_with_auto_default() {
+        let conn = open_db().expect("open_db should succeed");
+        let version: i32 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .expect("user_version query should succeed");
+        assert!(version >= 3, "expected schema_version >= 3, got {version}");
+
+        let profile: String = conn
+            .query_row(
+                "SELECT hardware_profile FROM ai_settings WHERE id = 'default'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("hardware_profile column should exist on default row");
+        assert_eq!(profile, "auto");
+    }
+
+    #[test]
+    fn models_and_bin_dirs_resolve_under_data_dir() {
+        let data = get_data_dir();
+        assert_eq!(get_models_dir(), data.join("models"));
+        assert_eq!(get_bin_dir(), data.join("bin"));
+    }
+
+    #[test]
+    fn migrates_legacy_v2_ai_settings_without_hardware_profile() {
+        let db_path = get_db_path();
+        if db_path.exists() {
+            let _ = std::fs::remove_file(&db_path);
+        }
+        {
+            let legacy_conn = Connection::open(&db_path).expect("create legacy db");
+            legacy_conn
+                .execute_batch(
+                    r#"
+                    CREATE TABLE ai_settings (
+                        id TEXT PRIMARY KEY DEFAULT 'default',
+                        provider TEXT NOT NULL,
+                        endpoint_url TEXT NOT NULL,
+                        model_name TEXT NOT NULL,
+                        language TEXT NOT NULL,
+                        api_key TEXT NOT NULL,
+                        enabled BOOLEAN NOT NULL DEFAULT 1,
+                        background_daemon BOOLEAN NOT NULL DEFAULT 0,
+                        triage_model TEXT DEFAULT 'auradecision-v3',
+                        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    );
+                    INSERT INTO ai_settings (id, provider, endpoint_url, model_name, language, api_key, enabled, background_daemon)
+                    VALUES ('default', 'ollama', 'http://localhost:11434', 'auramate-v1', 'en', '', 1, 0);
+                    PRAGMA user_version = 2;
+                    "#,
+                )
+                .expect("seed legacy v2 table");
+        }
+
+        let conn = open_db().expect("open_db should migrate legacy v2 db cleanly");
+        let version: i32 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .expect("user_version");
+        assert!(version >= 3);
+        let profile: String = conn
+            .query_row(
+                "SELECT hardware_profile FROM ai_settings WHERE id = 'default'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("hardware_profile migrated");
+        assert_eq!(profile, "auto");
+    }
 }

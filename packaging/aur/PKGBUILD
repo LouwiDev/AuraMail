@@ -1,6 +1,6 @@
 # Maintainer: LouwiDev <https://github.com/LouwiDev/AuraMail>
 pkgname=auramail
-pkgver=0.2.0
+pkgver=0.2.1
 pkgrel=1
 pkgdesc="Intelligent, private, and calm desktop email client built with Tauri and React"
 arch=('x86_64')
